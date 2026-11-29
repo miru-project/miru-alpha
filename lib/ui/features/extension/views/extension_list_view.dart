@@ -12,8 +12,7 @@ import 'package:miru_alpha/ui/core/empty_state.dart';
 import 'package:miru_alpha/ui/core/index.dart';
 import 'package:miru_alpha/ui/core/loading_state.dart';
 import 'package:miru_alpha/ui/features/extension/view_models/extension_view_model.dart';
-import 'package:miru_alpha/ui/features/extension/widget/clearable_select.dart';
-import 'package:miru_alpha/ui/features/extension/widget/extension_import_button.dart';
+import 'package:miru_alpha/ui/features/extension/widget/extension_desktop_view.dart';
 import 'package:miru_alpha/ui/features/extension/widget/extension_tile.dart';
 import 'package:miru_alpha/ui/features/search/widget/search_field.dart';
 import 'package:miru_alpha/ui/features/search/widget/search_filter_controls.dart';
@@ -163,25 +162,9 @@ class ExtensionListView extends HookConsumerWidget {
             ),
           ),
       ],
-      // Desktop uses the body (grid) while mobile uses the slivers above.
-      body: LayoutBuilder(
-        builder: (context, constraints) {
-          if (viewModel.isLoading && extensionsWithRepo.isEmpty) {
-            return const LoadingState();
-          }
-          if (extensionsWithRepo.isEmpty) {
-            return EmptyState(
-              icon: FLucideIcons.package,
-              message: 'extension.no_extensions_installed'.i18n,
-            );
-          }
-          return ExtensionGridView(
-            extensionsWithRepo: extensionsWithRepo,
-            constraints: constraints,
-            notifier: notifier,
-          );
-        },
-      ),
+      // Desktop uses the body (its own store-grid page) while mobile uses
+      // the slivers above.
+      body: const ExtensionDesktopView(),
     );
   }
 
@@ -481,128 +464,3 @@ class _HeaderIconButton extends StatelessWidget {
   }
 }
 
-class ExtensionGridView extends HookConsumerWidget {
-  const ExtensionGridView({
-    super.key,
-    required this.extensionsWithRepo,
-    required this.constraints,
-    required this.notifier,
-  });
-
-  final List<Map<String, dynamic>> extensionsWithRepo;
-  final BoxConstraints constraints;
-  final ExtensionViewModel notifier;
-
-  @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    return Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 10),
-      child: Stack(
-        children: [
-          Column(
-            children: [
-              Expanded(
-                child: MiruGridView(
-                  paddingHeightOffest: 60,
-                  desktopGridDelegate: SliverGridDelegateWithMaxCrossAxisExtent(
-                    maxCrossAxisExtent: 400,
-                    mainAxisExtent: 210,
-                    crossAxisSpacing: 12,
-                    mainAxisSpacing: 12,
-                  ),
-                  mobileGridDelegate: SliverGridDelegateWithMaxCrossAxisExtent(
-                    maxCrossAxisExtent: 200,
-                    mainAxisExtent: 150,
-                    crossAxisSpacing: 8,
-                    mainAxisSpacing: 8,
-                  ),
-                  itemBuilder: (context, index) {
-                    final pair = extensionsWithRepo[index];
-                    final data = pair['ext'] as DomainExtensionMeta;
-                    final repoUrl = pair['repoUrl'] as String;
-                    return ExtensionTile(data: data, repoUrl: repoUrl);
-                  },
-                  itemCount: extensionsWithRepo.length,
-                ),
-              ),
-            ],
-          ),
-          SizedBox(
-            height: 110,
-            width: constraints.maxWidth - 30,
-            child: Container(
-              padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 5),
-              decoration: BoxDecoration(
-                color: context.theme.colors.background.withAlpha(200),
-                borderRadius: context.theme.style.borderRadius.md,
-                border: Border.all(
-                  color: context.theme.colors.border.withAlpha(80),
-                ),
-              ),
-              child: Row(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Expanded(
-                    child: Row(
-                      mainAxisSize: MainAxisSize.max,
-                      children: [
-                        Row(
-                          children: [
-                            ClearableSelect(
-                              hintText: 'common.all'.i18n.toUpperCase(),
-                              title: "common.type".i18n,
-                              items: [
-                                'media.video'.i18n,
-                                'media.manga'.i18n,
-                                'media.novel'.i18n,
-                              ],
-                              onChange: (val) {
-                                if (val == 'media.video'.i18n) {
-                                  notifier.filterByType(.bangumi);
-                                } else if (val == 'media.manga'.i18n) {
-                                  notifier.filterByType(.manga);
-                                } else if (val == 'media.novel'.i18n) {
-                                  notifier.filterByType(.fikushon);
-                                } else {
-                                  notifier.filterByType(.all);
-                                }
-                              },
-                            ),
-                            const SizedBox(width: 10),
-                            ClearableSelect(
-                              hintText: 'common.all'.i18n.toUpperCase(),
-                              title: "common.status".i18n,
-                              items: [
-                                'extension.installed'.i18n,
-                                'extension.not_installed'.i18n,
-                              ],
-                              onChange: (val) {
-                                if (val == 'extension.installed'.i18n) {
-                                  notifier.filterByInstallStatus(
-                                    'extension.installed',
-                                  );
-                                } else if (val ==
-                                    'extension.not_installed'.i18n) {
-                                  notifier.filterByInstallStatus(
-                                    'extension.not_installed',
-                                  );
-                                } else {
-                                  notifier.filterByInstallStatus('ALL');
-                                }
-                              },
-                            ),
-                          ],
-                        ),
-                      ],
-                    ),
-                  ),
-                  const ExtensionImportButton(),
-                ],
-              ),
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-}
