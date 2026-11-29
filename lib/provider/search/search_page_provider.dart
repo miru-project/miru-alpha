@@ -59,6 +59,12 @@ enum SearchSourceSort {
   pinned,
   name,
   version,
+
+  /// Group by media type, then by name (mock: "Sort: Media Type").
+  type,
+
+  /// Group by language, then by name (mock: "Sort: Language").
+  lang,
 }
 
 /// The content types a query may be narrowed to.
@@ -387,6 +393,15 @@ class SearchPageNotifier extends _$SearchPageNotifier {
     state = state.copyWith(specificPackages: next);
   }
 
+  /// Desktop pinned-rail selection: exactly [packageName] in the specific
+  /// scope, or back to the pinned scope when [packageName] is null.
+  void setSpecificPackages(Set<String> packageNames) {
+    state = state.copyWith(
+      specificPackages: packageNames,
+      scopeMode: SearchScopeMode.specific,
+    );
+  }
+
   void setSelectedLang(String? lang) {
     state = state.copyWith(selectedLang: lang, clearLang: lang == null);
   }
@@ -403,6 +418,15 @@ class SearchPageNotifier extends _$SearchPageNotifier {
 
   /// Content-type chips: toggling the last selected chip off re-selects every
   /// type rather than leaving the search with nothing to query.
+  /// Single-type projection setter for the desktop bar's media select:
+  /// `null` restores every type, a type narrows the directory and the search
+  /// scope to it.
+  void setContentType(ExtensionType? type) {
+    state = state.copyWith(
+      contentTypes: type == null ? kSearchContentTypes.toSet() : {type},
+    );
+  }
+
   void toggleContentType(ExtensionType type) {
     if (!kSearchContentTypes.contains(type)) return;
     final next = {...state.contentTypes};

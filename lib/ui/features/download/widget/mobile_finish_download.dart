@@ -77,7 +77,11 @@ class _MobileFinishedDownloadSectionState
         loading: () => const [SliverFillRemaining(child: LoadingState())],
         error: (error, stack) => [
           SliverFillRemaining(
-            child: ErrorDisplay.grpc(err: error, stack: stack),
+            child: ErrorDisplay.grpc(
+              err: error,
+              stack: stack,
+              onRefresh: () => ref.invalidate(downloadProvider),
+            ),
           ),
         ],
         data: (data) {

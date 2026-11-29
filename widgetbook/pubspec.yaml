@@ -28,6 +28,8 @@ dependencies:
     path: ../
 
 dev_dependencies:
+  flutter_test:
+    sdk: flutter
   flutter_lints: ^6.0.0
   # Debug-only: lets the marionette CLI / MCP drive and SCREENSHOT the catalog
   # (main_debug.dart does the same for the main app). Widgetbook is launched

@@ -427,9 +427,12 @@ class _FakeFavorites extends FavoritePageNotifier {
       state = state.copyWith(favorites: [favorite, ...state.favorites]);
 
   @override
-  void deleteFavorite(Favorite favorite) => state = state.copyWith(
-    favorites: state.favorites.where((f) => f.id != favorite.id).toList(),
-  );
+  Future<bool> deleteFavorite(Favorite favorite) async {
+    state = state.copyWith(
+      favorites: state.favorites.where((f) => f.id != favorite.id).toList(),
+    );
+    return true;
+  }
 }
 
 /// [VideoPlayerNotifier] whose state carries a video-request error (the fvp

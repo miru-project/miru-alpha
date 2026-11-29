@@ -213,16 +213,34 @@ class DownloadNotifier extends _$DownloadNotifier {
     return ordered;
   }
 
+  /// The core boots asynchronously after the UI is interactive, so the first
+  /// build can land inside the connection window — a refused call there is
+  /// expected, not fatal, and must not strand the page in an error state.
+  static const _initMaxAttempts = 4;
+
   Future<void> _init() async {
-    try {
-      await _fetchInitialData();
-      // The fetch can outlive the provider (invalidation, container tear
-      // down) — never touch state or streams on a dead ref.
-      if (!ref.mounted) return;
-      _startStream();
-    } catch (e, stack) {
-      if (!ref.mounted) return;
-      state = AsyncError(e, stack);
+    for (var attempt = 1; attempt <= _initMaxAttempts; attempt++) {
+      try {
+        await _fetchInitialData();
+        // The fetch can outlive the provider (invalidation, container tear
+        // down) — never touch state or streams on a dead ref.
+        if (!ref.mounted) return;
+        _startStream();
+        return;
+      } catch (e, stack) {
+        if (!ref.mounted) return;
+        if (attempt == _initMaxAttempts) {
+          logger.severe(
+            'Failed to initialize downloads after $attempt attempts',
+            e,
+            stack,
+          );
+          state = AsyncError(e, stack);
+          return;
+        }
+        logger.warning('Download init attempt $attempt failed, retrying: $e');
+        await Future<void>.delayed(Duration(seconds: 2 * attempt));
+      }
     }
   }
 

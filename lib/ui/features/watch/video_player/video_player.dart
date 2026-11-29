@@ -12,7 +12,9 @@ import 'package:miru_alpha/ui/features/watch/video_player/widget/subtitle.dart';
 import 'package:miru_alpha/provider/watch/epidsode_provider.dart';
 import 'package:miru_alpha/ui/features/watch/video_player/widget/resolved_playback.dart';
 import 'package:miru_alpha/provider/watch/video_player_provider.dart';
+import 'package:miru_alpha/ui/features/watch/video_player/widget/player_overlay_atoms.dart';
 import 'package:miru_alpha/utils/core/device_util.dart';
+import 'package:miru_alpha/utils/store/miru_settings.dart';
 import 'package:miru_alpha/miru_core/proto/generate/proto/extension_model.pb.dart'
     as pb_extension;
 import 'package:video_player/video_player.dart';
@@ -224,9 +226,51 @@ class _VideoPlayer extends StatefulHookConsumerWidget {
 }
 
 class _DesktopVideoPlayerState extends ConsumerState<_VideoPlayer> {
+  /// The seek burst currently on screen, re-keyed per key press so the
+  /// animation replays. Null while no keyboard seek is showing feedback.
+  ({bool forward, int stamp})? _seekBurst;
+
   void _updateTimer() {
     // delegate to provider
     ref.read(widget.vidPr.notifier).setShowControls(true);
+  }
+
+  /// Applies one keyboard seek: the configured step, clamped to the stream,
+  /// with the shared burst as feedback when the setting is on.
+  void _keyboardSeek(bool forward) {
+    final notifier = ref.read(widget.vidPr.notifier);
+    final step = MiruSettings.getSettingSync<int>(SettingKey.playerSeekStep);
+    final feedback = MiruSettings.getSettingSync<bool>(
+      SettingKey.playerSeekFeedback,
+    );
+    final duration = ref.read(widget.vidPr).duration;
+    final target =
+        notifier.position + Duration(seconds: forward ? step : -step);
+    notifier.seek(
+      target < Duration.zero
+          ? Duration.zero
+          : (target > duration ? duration : target),
+    );
+    if (!feedback) return;
+    setState(() {
+      _seekBurst = (
+        forward: forward,
+        stamp: DateTime.now().microsecondsSinceEpoch,
+      );
+    });
+  }
+
+  void _onKey(KeyEvent value) {
+    if (value is! KeyDownEvent) return;
+    switch (value.logicalKey) {
+      case LogicalKeyboardKey.space:
+        ref.read(widget.vidPr.notifier).playOrPause();
+      case LogicalKeyboardKey.arrowRight:
+        _keyboardSeek(true);
+      case LogicalKeyboardKey.arrowLeft:
+        _keyboardSeek(false);
+      default:
+    }
   }
 
   @override
@@ -253,22 +297,24 @@ class _DesktopVideoPlayerState extends ConsumerState<_VideoPlayer> {
     final focusNode = useFocusNode();
     return KeyboardListener(
       focusNode: focusNode,
-      onKeyEvent: (value) {
-        switch (value.logicalKey) {
-          case LogicalKeyboardKey.space:
-            ref.read(widget.vidPr.notifier).playOrPause();
-            break;
-          case LogicalKeyboardKey.arrowRight:
-            ref.read(widget.vidPr.notifier).seekBy(10);
-            break;
-          case LogicalKeyboardKey.arrowLeft:
-            ref.read(widget.vidPr.notifier).seekBy(-10);
-            break;
-          default:
-        }
-      },
+      onKeyEvent: _onKey,
       child: Stack(
         children: [
+          if (_seekBurst case final burst?)
+            Positioned.fill(
+              child: Align(
+                alignment: burst.forward
+                    ? Alignment(0.62, 0)
+                    : Alignment(-0.62, 0),
+                child: PlayerSeekBurst(
+                  key: ValueKey('keyboard-seek-${burst.stamp}'),
+                  forward: burst.forward,
+                  seconds: MiruSettings.getSettingSync<int>(
+                    SettingKey.playerSeekStep,
+                  ),
+                ),
+              ),
+            ),
           if (DeviceUtil.isMobile)
             MobileGestureOverlay(
               vidPr: widget.vidPr,

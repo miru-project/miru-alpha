@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart' show TargetPlatform;
 import 'package:forui/forui.dart';
 // Debug-only: initialize the marionette binding so the marionette CLI / MCP
 // can drive AND screenshot the catalog. Must run before any other plugin
@@ -17,6 +18,7 @@ import 'use_cases/core/components.dart';
 import 'use_cases/core_tests/core_tests_folder.dart';
 import 'use_cases/home/home_folder.dart';
 import 'use_cases/library/library_folder.dart';
+import 'use_cases/app_pages/app_pages.dart';
 import 'use_cases/prototyping/prototyping_folder.dart';
 import 'use_cases/reader/reader_folder.dart';
 import 'use_cases/search/search_folder.dart';
@@ -107,9 +109,24 @@ class DesignSystemCatalog extends StatelessWidget {
         buildReaderMirroredFolder(),
         buildLibraryMirroredFolder(),
         buildPrototypingFolder(),
+        buildAppPagesFolder(),
       ],
       addons: [
-        ViewportAddon(Viewports.all),
+        // Desktop-first viewport: the app-page stories and the mirrored
+        // desktop surfaces need a MediaQuery wider than forui's `lg`
+        // breakpoint (1536) or PlatformWidget routes them to the MOBILE
+        // branch (round-4/5 layout bug). Phone stories carry their own
+        // PhoneFrame and ignore this.
+        ViewportAddon([
+          const ViewportData(
+            name: 'Desktop 1600×900',
+            width: 1600,
+            height: 900,
+            pixelRatio: 1.0,
+            platform: TargetPlatform.linux,
+          ),
+          ...Viewports.all,
+        ]),
         AlignmentAddon(),
         ThemeAddon<FThemeData>(
           themes: miruThemeEntries(),

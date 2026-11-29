@@ -182,6 +182,27 @@ class ApplicationController extends _$ApplicationController {
     }
   }
 
+  /// Re-resolves the theme after a window-metrics change: crossing forui's
+  /// `sm` breakpoint flips the touch/desktop twin, and a theme captured on
+  /// one side keeps mobile (or desktop) control sizes after the window
+  /// grows past it. Wired from [App] via `didChangeMetrics`; state only
+  /// updates when the resolution actually flips, so the continuous stream
+  /// of resize events stays free of rebuild churn. The twins are told
+  /// apart by their typography (forui does not expose the touch flag on
+  /// [FThemeData], and the twins' typographies are deep-equal within a
+  /// twin and different across them).
+  void onWindowMetricsChanged() {
+    final resolved = currentThemeData(
+      state.themeText,
+      state.baseColor,
+      state.primaryColor,
+      tintStrength: state.tintStrength,
+    );
+    if (resolved.typography != state.themeData.typography) {
+      state = state.copyWith(themeData: resolved);
+    }
+  }
+
   void changeBaseColor(String color) {
     MiruSettings.setSettingSync(SettingKey.baseColor, color);
     final baseColor = baseColorNames.contains(color) ? color : 'zinc';

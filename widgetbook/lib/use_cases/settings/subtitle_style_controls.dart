@@ -127,9 +127,7 @@ ProviderContainer _container(SubtitleTrackKind kind) => ProviderContainer(
         ),
       ),
     ),
-    videoPlayerProvider(
-      _url,
-    ).overrideWith(() => _FakeVideoPlayer(kind)),
+    videoPlayerProvider(_url).overrideWith(() => _FakeVideoPlayer(kind)),
   ],
 );
 
@@ -140,11 +138,7 @@ ProviderContainer _container(SubtitleTrackKind kind) => ProviderContainer(
 /// it stretch over the whole 1600×900 viewport: a settings menu is judged at
 /// menu width, and a panel floating in an empty desktop reads as stretched
 /// gutters rather than density. The rest of the canvas stays neutral.
-Widget _frame(
-  ProviderContainer container,
-  Widget child, {
-  Size? canvas,
-}) {
+Widget _frame(ProviderContainer container, Widget child, {Size? canvas}) {
   MiruSettings.seedDefaults();
   // Pin only the WIDTH. The catalog's workbench area is shorter than the app
   // window, so a fixed height here overflows the story slot and paints

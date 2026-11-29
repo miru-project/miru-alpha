@@ -8,6 +8,7 @@ import 'package:miru_alpha/provider/application_controller_provider.dart';
 import 'package:miru_alpha/provider/download_provider.dart';
 import 'package:miru_alpha/ui/core/index.dart';
 import 'package:miru_alpha/ui/core/empty_state.dart';
+import 'package:miru_alpha/ui/core/error_state.dart';
 import 'package:miru_alpha/ui/core/widget/miru_card.dart';
 import 'package:miru_alpha/utils/core/i18n.dart';
 import 'package:miru_alpha/utils/download/download_utils.dart';
@@ -53,9 +54,11 @@ class MobileDownloadView extends HookConsumerWidget {
         },
         child: downloadAsync.when(
           loading: () => const Center(child: FCircularProgress()),
-          error: (error, _) => EmptyState(
+          error: (error, _) => ErrorState(
             icon: FLucideIcons.download,
             message: 'download.error_loading_downloads'.i18n,
+            onRetry: () => ref.invalidate(downloadProvider),
+            retryLabel: 'common.retry'.i18n,
           ),
           data: (state) => _buildContentBody(state, downloadPath),
         ),

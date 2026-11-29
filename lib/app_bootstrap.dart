@@ -253,11 +253,11 @@ class _App extends ConsumerState<App> with WidgetsBindingObserver {
         'player': {'buffer': '2000+600000'},
         // mdk's own verbosity: 'all' (fvp's default) emits a per-frame
         // "VideoFrame@… to be destroyed is not rendered" FINEST line while a
-        // hidden surface plays — ~15 lines/s into miru.log. 'debug' keeps
-        // the FFmpeg/hls diagnostics (fvp maps them to FINE) and drops only
-        // the per-frame spam. fvp applies the 'global' options AFTER its
+        // hidden surface plays — ~15 lines/s into miru.log. 'info' drops the
+        // FINE/FINEST flood (per-frame, demuxer, FFmpeg hls chatter) and keeps
+        // only INFO+ milestones. fvp applies the 'global' options AFTER its
         // own hardcoded log:"all", so this wins.
-        'global': {'log': 'debug'},
+        'global': {'log': 'info'},
       },
     );
 
@@ -315,6 +315,10 @@ class _App extends ConsumerState<App> with WidgetsBindingObserver {
 
   @override
   void didChangeMetrics() {
+    // Desktop windows crossing forui's `sm` breakpoint must flip the forui
+    // twin (touch tokens below sm, desktop above) — a theme resolved at
+    // launch keeps its control sizes after the window is resized across it.
+    ref.read(applicationControllerProvider.notifier).onWindowMetricsChanged();
     // Android: pulling down the notification shade (or any inset change —
     // keyboard, rotation) re-shows the status bar and the app's hidden state
     // is NOT re-asserted when the shade closes, so the bar stays on every

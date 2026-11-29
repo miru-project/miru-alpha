@@ -50,7 +50,9 @@ class _SubtitleStyleFlagsTileState extends State<SubtitleStyleFlagsTile> {
         MiruSettings.getSettingSync<String>(SettingKey.subtitleFontWeight) ==
         'bold';
     _italic = MiruSettings.getSettingSync<bool>(SettingKey.subtitleItalic);
-    _underline = MiruSettings.getSettingSync<bool>(SettingKey.subtitleUnderline);
+    _underline = MiruSettings.getSettingSync<bool>(
+      SettingKey.subtitleUnderline,
+    );
     _strikeout = MiruSettings.getSettingSync<bool>(
       SettingKey.subtitleStrikeout,
     );
@@ -86,12 +88,8 @@ class _SubtitleStyleFlagsTileState extends State<SubtitleStyleFlagsTile> {
             on: _bold,
             enabled: widget.enabled,
             semanticsLabel: 'settings.player.subtitle_weight.bold'.i18n,
-            onToggle: (_) => _toggle(
-              _bold,
-              SettingKey.subtitleFontWeight,
-              'bold',
-              'normal',
-            ),
+            onToggle: (_) =>
+                _toggle(_bold, SettingKey.subtitleFontWeight, 'bold', 'normal'),
           ),
           const SizedBox(width: 6),
           _FlagButton(
@@ -99,7 +97,8 @@ class _SubtitleStyleFlagsTileState extends State<SubtitleStyleFlagsTile> {
             on: _italic,
             enabled: widget.enabled,
             semanticsLabel: 'settings.player.subtitle_italic.name'.i18n,
-            onToggle: (_) => _toggle(_italic, SettingKey.subtitleItalic, 'true', 'false'),
+            onToggle: (_) =>
+                _toggle(_italic, SettingKey.subtitleItalic, 'true', 'false'),
           ),
           const SizedBox(width: 6),
           _FlagButton(
@@ -107,8 +106,12 @@ class _SubtitleStyleFlagsTileState extends State<SubtitleStyleFlagsTile> {
             on: _underline,
             enabled: widget.enabled,
             semanticsLabel: 'settings.player.subtitle_underline.name'.i18n,
-            onToggle: (_) =>
-                _toggle(_underline, SettingKey.subtitleUnderline, 'true', 'false'),
+            onToggle: (_) => _toggle(
+              _underline,
+              SettingKey.subtitleUnderline,
+              'true',
+              'false',
+            ),
           ),
           const SizedBox(width: 6),
           _FlagButton(
@@ -116,8 +119,12 @@ class _SubtitleStyleFlagsTileState extends State<SubtitleStyleFlagsTile> {
             on: _strikeout,
             enabled: widget.enabled,
             semanticsLabel: 'settings.player.subtitle_strikeout.name'.i18n,
-            onToggle: (_) =>
-                _toggle(_strikeout, SettingKey.subtitleStrikeout, 'true', 'false'),
+            onToggle: (_) => _toggle(
+              _strikeout,
+              SettingKey.subtitleStrikeout,
+              'true',
+              'false',
+            ),
           ),
         ],
       ),

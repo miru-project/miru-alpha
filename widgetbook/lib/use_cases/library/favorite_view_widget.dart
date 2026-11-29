@@ -114,7 +114,7 @@ class _FakeFavoritePageNotifier extends FavoritePageNotifier {
   }
 
   @override
-  void deleteFavorite(Favorite favorite) {
+  Future<bool> deleteFavorite(Favorite favorite) async {
     _commit(
       _initial.copyWith(
         favorites: _initial.favorites
@@ -125,6 +125,7 @@ class _FakeFavoritePageNotifier extends FavoritePageNotifier {
             .toList(),
       ),
     );
+    return true;
   }
 }
 

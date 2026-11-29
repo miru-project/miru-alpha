@@ -94,7 +94,7 @@ class SearchTrigger extends HookConsumerWidget {
                   displayText,
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
-                  style: context.theme.typography.body.xs2.copyWith(
+                  style: context.theme.typography.body.sm.copyWith(
                     color: hasText ? colors.foreground : colors.mutedForeground,
                   ),
                 ),
@@ -127,8 +127,7 @@ class SearchTrigger extends HookConsumerWidget {
                   ),
                   child: Text(
                     'Ctrl K',
-                    style: context.theme.typography.body.xs2.copyWith(
-                      fontSize: 10,
+                    style: context.theme.typography.body.xs.copyWith(
                       color: colors.foreground,
                       fontWeight: FontWeight.w500,
                     ),

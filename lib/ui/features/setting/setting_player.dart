@@ -91,9 +91,24 @@ List<FTileMixin> buildSubtitleStyleTiles(
   VideoPlayerNotifierProvider? vidPr,
   bool enabled = true,
 }) => [
-  ...buildSubtitleTypographyTiles(ref, isMobileLayout: isMobileLayout, vidPr: vidPr, enabled: enabled),
-  ...buildSubtitleColorTiles(ref, isMobileLayout: isMobileLayout, vidPr: vidPr, enabled: enabled),
-  ...buildSubtitleLayoutTiles(ref, isMobileLayout: isMobileLayout, vidPr: vidPr, enabled: enabled),
+  ...buildSubtitleTypographyTiles(
+    ref,
+    isMobileLayout: isMobileLayout,
+    vidPr: vidPr,
+    enabled: enabled,
+  ),
+  ...buildSubtitleColorTiles(
+    ref,
+    isMobileLayout: isMobileLayout,
+    vidPr: vidPr,
+    enabled: enabled,
+  ),
+  ...buildSubtitleLayoutTiles(
+    ref,
+    isMobileLayout: isMobileLayout,
+    vidPr: vidPr,
+    enabled: enabled,
+  ),
 ];
 
 /// Delay — the one style property that applies to EVERY subtitle type,
@@ -103,13 +118,15 @@ List<FTileMixin> buildSubtitleTimingTiles(
   bool isMobileLayout = false,
   VideoPlayerNotifierProvider? vidPr,
 }) {
-  final delay = MiruSettings.getSetting<double>(SettingKey.subtitleDelay) ?? 0.0;
+  final delay =
+      MiruSettings.getSetting<double>(SettingKey.subtitleDelay) ?? 0.0;
   return [
     SettingsSliderTile(
       isMobileLayout: isMobileLayout,
       title: 'settings.player.subtitle_delay.name',
       subtitle: 'settings.player.subtitle_delay.information',
-      value: (delay - kSubtitleDelayMin) / (kSubtitleDelayMax - kSubtitleDelayMin),
+      value:
+          (delay - kSubtitleDelayMin) / (kSubtitleDelayMax - kSubtitleDelayMin),
       min: 0,
       max: 1,
       stepPercentage: 1 / (kSubtitleDelayMax - kSubtitleDelayMin),

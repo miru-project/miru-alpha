@@ -12,6 +12,7 @@ import 'package:miru_alpha/utils/router/router_util.dart';
 
 import 'setting_extension.dart';
 import 'setting_log.dart';
+import 'setting_player.dart';
 
 import 'package:miru_alpha/utils/core/i18n.dart';
 import 'package:miru_alpha/ui/core/index.dart';
@@ -43,6 +44,7 @@ class SettingsPage extends HookWidget {
 const settingsSections = <(SideBarName, String, IconData)>[
   (SideBarName.general, 'common.general', FLucideIcons.menu),
   (SideBarName.extension, 'settings.extension.name', FLucideIcons.blocks),
+  (SideBarName.player, 'settings.player.name', FLucideIcons.tv),
   (SideBarName.network, 'settings.miru_core.name', FLucideIcons.serverCog),
   (SideBarName.advanced, 'settings.logging.name', FLucideIcons.scrollText),
   (SideBarName.developer, 'common.developer', FLucideIcons.code),
@@ -68,8 +70,10 @@ class SettingsSectionBody extends ConsumerWidget {
           child: SettingExtension(),
         );
       case SideBarName.player:
-        // return SettingPlayer();
-        return const Center();
+        return SettingScaffold(
+          title: 'settings.player.name'.i18n,
+          child: SettingPlayer(),
+        );
       case SideBarName.network:
         return SettingNetwork();
       case SideBarName.reader:
@@ -207,9 +211,16 @@ class _SettingItemsState extends ConsumerState<SettingPage> {
                     prefix: Icon(FLucideIcons.tv),
                     title: Text('common.player'.i18n),
                     subtitle: Text('settings.watch.information'.i18n),
-                    // details: const Text('Forus Labs (5G)'),
                     suffix: Icon(FLucideIcons.chevronRight),
-                    onPress: () {},
+                    onPress: () {
+                      _pushtoPage(
+                        context,
+                        SettingScaffold(
+                          title: 'settings.player.name'.i18n,
+                          child: SettingPlayer(isMobileLayout: true),
+                        ),
+                      );
+                    },
                   ),
                   FTile(
                     prefix: Icon(FLucideIcons.bookOpen),

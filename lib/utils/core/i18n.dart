@@ -124,7 +124,17 @@ extension I18nString on String {
 
   String fill(Map<String, String> params) {
     final context = RouterUtil.rootNavigatorKey.currentContext;
-    if (context == null) return I18nStatic.translate(this, params);
-    return FlutterI18n.translate(context, this, translationParams: params);
+    final translated = context == null
+        ? I18nStatic.translate(this, params)
+        : FlutterI18n.translate(context, this, translationParams: params);
+    // Hosts without the easy_localization delegate (the widgetbook) resolve
+    // the template but never substitute the params — finish the job locally
+    // so a placeholder never reaches the screen.
+    if (params.isEmpty || !translated.contains('{')) return translated;
+    var out = translated;
+    params.forEach((name, value) {
+      out = out.replaceAll('{$name}', value);
+    });
+    return out;
   }
 }

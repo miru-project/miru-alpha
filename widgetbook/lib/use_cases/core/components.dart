@@ -43,6 +43,17 @@ List<WidgetbookTheme<FThemeData>> miruThemeEntries() => [
     name: 'Dark (zinc · mobile)',
     data: ThemeUtils.resolveDarkTheme('zinc', 'none').touch,
   ),
+  // Desktop twins: the mirrored folders' stories inherit the addon's theme,
+  // so reviewing desktop-token components outside the prototyping folder
+  // (whose DesktopFrame pins its own desktop twin) needs these entries.
+  WidgetbookTheme(
+    name: 'Light (zinc · desktop)',
+    data: ThemeUtils.resolveTheme('zinc', 'none').desktop,
+  ),
+  WidgetbookTheme(
+    name: 'Dark (zinc · desktop)',
+    data: ThemeUtils.resolveDarkTheme('zinc', 'none').desktop,
+  ),
 ];
 
 WidgetbookComponent _badgeComponent() {

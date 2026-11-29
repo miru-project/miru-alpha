@@ -22,7 +22,7 @@ class TMDBNotifier extends _$TMDBNotifier {
       final cache = await MiruGrpcClient.dbClient.getTrack(
         proto.GetTrackRequest()
           ..trackingId = tmdbId.toString()
-          ..provider = "TMDB",
+          ..provider = "tmdb",
       );
       if (cache.hasTrack() && cache.track.data.isNotEmpty) {
         return TMDBDetail.fromJson(jsonDecode(cache.track.data));
@@ -41,7 +41,7 @@ class TMDBNotifier extends _$TMDBNotifier {
           ..trackingId = tmdbId.toString()
           ..data = jsonEncode(detail.toJson())
           ..mediaType = mediaType
-          ..provider = "TMDB",
+          ..provider = "tmdb",
       );
     } catch (e) {
       // Ignore save error
@@ -63,7 +63,7 @@ class TMDBNotifier extends _$TMDBNotifier {
           ..trackingId = detail.id.toString()
           ..data = jsonEncode(detail.toJson())
           ..mediaType = mediaType
-          ..provider = "TMDB",
+          ..provider = "tmdb",
       );
     } catch (e) {
       // A cache miss must never break the detail page.

@@ -300,9 +300,13 @@ class PlayerSkipButton extends HookWidget {
 /// Plays ONCE per mount — the gesture overlay re-keys it on every
 /// double-tap so each tap replays.
 class PlayerSeekBurst extends HookWidget {
-  const PlayerSeekBurst({super.key, required this.forward});
+  const PlayerSeekBurst({super.key, required this.forward, this.seconds = 10});
 
   final bool forward;
+
+  /// Seconds the burst names under the glyph — the player's configured seek
+  /// step, so the feedback always matches what the seek actually did.
+  final int seconds;
 
   /// Total feedback: 200ms fade in, hold, fade out through the tail while
   /// the icon jog (plain 500ms like animate-ui) settles inside it.
@@ -364,7 +368,7 @@ class PlayerSeekBurst extends HookWidget {
                 ),
               const SizedBox(height: 3),
               Text(
-                forward ? '+10s' : '-10s',
+                '${forward ? '+' : '-'}${seconds}s',
                 style: TextStyle(
                   color: Colors.white,
                   fontSize: 13,

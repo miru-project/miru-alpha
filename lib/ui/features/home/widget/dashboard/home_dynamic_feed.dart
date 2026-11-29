@@ -59,9 +59,14 @@ class HomeDynamicFeed extends ConsumerWidget {
         ? visibleFavorites
         // Read, not watch: the watched selects above already trigger the
         // rebuild when the selection, the favorites or the hidden set change.
+        // The hidden set is applied here, not inside the provider: the
+        // favorites page keeps favorites from hidden sources, only the home
+        // shelves narrow.
         : ref
               .read(favoritePageProvider.notifier)
-              .favoritesInGroups(selectedGroups);
+              .favoritesInGroups(selectedGroups)
+              .where((f) => !hidden.contains(f.package))
+              .toList();
     final items = scoped
         .where(
           (f) =>

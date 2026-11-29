@@ -34,6 +34,7 @@ export 'grid_view/miru_grid_tile.dart';
 export 'grid_view/miru_grid_tile_loading_box.dart';
 export 'grid_view/miru_grid_view.dart';
 export 'scaffold/custom_silver_header.dart';
+export 'scaffold/collapsing_page_title.dart';
 export 'scaffold/snapsheet_header.dart';
 export 'scale_widget.dart';
 export 'sidebar/category_group.dart';

@@ -176,5 +176,4 @@ class SubtitleStyle {
     final rgba = (r << 24) | (g << 16) | (b << 8) | a;
     return '0x${rgba.toRadixString(16).padLeft(8, '0')}';
   }
-
 }

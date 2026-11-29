@@ -182,6 +182,51 @@ void main() {
     }
   });
 
+  test(
+    'favoritesInGroups keeps hidden-extension favorites (page vs home split)',
+    () {
+      // The favorites page must keep showing a favorite whose source the user
+      // hid in /search; only the home shelves narrow by the hidden set, and
+      // they do it in the widget, not in this provider.
+      final hiddenPkg = 'hidden.package';
+      MiruSettings.setSettingSync(
+        SettingKey.hiddenExtension,
+        {hiddenPkg}.toString(),
+      );
+      final hiddenFav = Favorite(
+        package: hiddenPkg,
+        url: 'h',
+        type: 'manga',
+        title: 'T h',
+        date: DateTime(2026, 1, 1),
+      );
+      final group = FavoriteGroup(
+        name: 'g',
+        date: DateTime(2026, 1, 1),
+        favorites: [_fav('a'), hiddenFav],
+      );
+      final c = container(
+        FavoritePageState(
+          favorites: [_fav('a'), hiddenFav],
+          favoriteGroups: [group],
+          filteredFavorites: [_fav('a'), hiddenFav],
+          selectedFavoriteGroups: const [],
+        ),
+      );
+
+      c.read(favoritePageProvider.notifier).toggleGroupName('g');
+
+      expect(
+        c
+            .read(favoritePageProvider)
+            .filteredFavorites
+            .map((f) => f.url)
+            .toSet(),
+        {'a', 'h'},
+      );
+    },
+  );
+
   test('Favorite equality joins the flat list to a group edge by value', () {
     // Two distinct instances of the same (package, url) — the shape the two
     // DB reads produce — must compare equal, while a different url must not.

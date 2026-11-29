@@ -396,7 +396,7 @@ packages:
     source: hosted
     version: "2.4.0"
   flutter_test:
-    dependency: transitive
+    dependency: "direct dev"
     description: flutter
     source: sdk
     version: "0.0.0"
@@ -747,7 +747,7 @@ packages:
       path: ".."
       relative: true
     source: path
-    version: "2.0.3-alpha"
+    version: "2.0.4-alpha"
   native_toolchain_c:
     dependency: transitive
     description:

@@ -49,6 +49,8 @@ class DesktopDownloadView extends HookConsumerWidget {
               child: Center(
                 child: ErrorState(
                   message: 'download.error_loading_downloads'.i18n,
+                  onRetry: () => ref.invalidate(downloadProvider),
+                  retryLabel: 'common.retry'.i18n,
                 ),
               ),
             ),

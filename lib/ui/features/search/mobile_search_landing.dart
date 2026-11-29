@@ -153,6 +153,16 @@ List<ExtensionMeta> _filteredSources(SearchPageState state) {
       });
     case SearchSourceSort.name:
       sorted.sort((a, b) => a.name.compareTo(b.name));
+    case SearchSourceSort.type:
+      sorted.sort((a, b) {
+        final d = a.type.index.compareTo(b.type.index);
+        return d != 0 ? d : a.name.compareTo(b.name);
+      });
+    case SearchSourceSort.lang:
+      sorted.sort((a, b) {
+        final d = a.lang.compareTo(b.lang);
+        return d != 0 ? d : a.name.compareTo(b.name);
+      });
     case SearchSourceSort.version:
       sorted.sort((a, b) => b.version.compareTo(a.version));
   }

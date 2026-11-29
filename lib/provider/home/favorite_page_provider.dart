@@ -5,7 +5,6 @@ import 'package:miru_alpha/model/user_data.dart';
 import 'package:miru_alpha/provider/backend_connection_provider.dart';
 import 'package:miru_alpha/provider/tracking/anilist_provider.dart';
 import 'package:miru_alpha/utils/store/database_service.dart';
-import 'package:miru_alpha/utils/store/miru_settings.dart';
 import 'package:miru_alpha/utils/tracking/anilist_provider.dart';
 import 'package:riverpod_annotation/riverpod_annotation.dart';
 
@@ -293,6 +292,11 @@ class FavoritePageNotifier extends _$FavoritePageNotifier {
     //    A group's nested favorites come from a separate DB read than the
     //    flat list, so the join goes through Favorite's value equality; the
     //    set also drops a favorite belonging to several selected groups.
+    //
+    //    The hidden-extension filter is deliberately NOT applied here: the
+    //    favorites page shows every saved favorite, including ones whose
+    //    source the user hid in /search. Only the home shelves narrow by
+    //    [hiddenExtensions], through [visibleFavorites].
     if (state.selectedFavoriteGroups.isNotEmpty) {
       final inGroups = favoritesInGroups(state.selectedFavoriteGroups).toSet();
       result = result.where(inGroups.contains).toList();
@@ -346,22 +350,12 @@ class FavoritePageNotifier extends _$FavoritePageNotifier {
 
   /// Group-scoped favorites: the union (OR mode) or intersection (AND mode)
   /// of the given groups' favorites; every favorite when [favGroups] is
-  /// empty. Hidden extensions contribute nothing to either. Shared by the
-  /// favorites-page filter, the dashboard's Dynamic Feed, the tag strip and
-  /// the manager sheet so all four read ONE selection.
+  /// empty. Shared by the favorites-page filter and the manager sheet, so
+  /// both read ONE selection. Hidden-extension favorites are NOT dropped
+  /// here — only the home shelves narrow by [hiddenExtensions], through
+  /// [visibleFavorites].
   List<Favorite> favoritesInGroups(List<FavoriteGroup> favGroups) {
-    // Read fresh each call — favorites changes never carry the hidden set,
-    // so a cached read would leak hidden-extension favorites into the feed.
-    final hidden = MiruSettings.getSettingSync<Set<String>>(
-      SettingKey.hiddenExtension,
-    );
-    bool visible(Favorite f) => !hidden.contains(f.package);
-
-    if (favGroups.isEmpty) {
-      return hidden.isEmpty
-          ? state.favorites
-          : state.favorites.where(visible).toList();
-    }
+    if (favGroups.isEmpty) return state.favorites;
     // Match by name: the database keys groups by name, and a captured
     // [FavoriteGroup] object breaks equality after a favorites refresh. The
     // name is compared through [favoriteGroupKey] so non-ASCII tags whose
@@ -373,25 +367,11 @@ class FavoritePageNotifier extends _$FavoritePageNotifier {
           ),
         )
         .toList();
-    if (hidden.isEmpty) {
-      return state.filterMode == FavoriteFilterMode.and
-          ? _intersectFavorites(favGroup)
-          // OR across groups dedupes: the same favorite in two selected
-          // groups must appear once, or the grids hit duplicate item keys.
-          : favGroup.expand((e) => e.favorites).toSet().toList();
-    }
-    final visibleGroups = [
-      for (final g in favGroup)
-        FavoriteGroup(
-          id: g.id,
-          name: g.name,
-          date: g.date,
-          favorites: g.favorites.where(visible).toList(),
-        ),
-    ];
     return state.filterMode == FavoriteFilterMode.and
-        ? _intersectFavorites(visibleGroups)
-        : visibleGroups.expand((e) => e.favorites).toSet().toList();
+        ? _intersectFavorites(favGroup)
+        // OR across groups dedupes: the same favorite in two selected
+        // groups must appear once, or the grids hit duplicate item keys.
+        : favGroup.expand((e) => e.favorites).toSet().toList();
   }
 
   /// Toggles a group in the selection BY NAME. The dashboard's tag strip and

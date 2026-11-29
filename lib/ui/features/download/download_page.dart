@@ -380,7 +380,11 @@ class DesktopFinishedDownloadSection extends ConsumerWidget {
           child: state.when(
             loading: () => const Center(child: FCircularProgress()),
             error: (e, s) => Center(
-              child: ErrorDisplay.grpc(err: e, stack: s),
+              child: ErrorDisplay.grpc(
+                err: e,
+                stack: s,
+                onRefresh: () => ref.invalidate(downloadProvider),
+              ),
             ),
             data: (data) {
               final history = data.history;

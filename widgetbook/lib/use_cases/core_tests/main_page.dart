@@ -140,7 +140,15 @@ Widget _shellHarness({
       child: MaterialApp.router(
         routerConfig: GoRouter(
           navigatorKey: GlobalKey<NavigatorState>(),
-          routes: [GoRoute(path: '/', builder: (_, _) => const MainPage())],
+          // A bare GoRoute child has NO Material ancestor: every Text under it
+          // renders with Flutter's yellow double "missing Material" underline.
+          // Scaffold supplies the Material the real page sits on inside the app.
+          routes: [
+            GoRoute(
+              path: '/',
+              builder: (_, _) => const Scaffold(body: MainPage()),
+            ),
+          ],
         ),
       ),
     ),

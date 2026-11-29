@@ -185,7 +185,14 @@ WidgetbookComponent buildHomeViewComponent() {
               ),
               routerConfig: GoRouter(
                 routes: [
-                  GoRoute(path: '/', builder: (_, _) => const HomeView()),
+                  // A bare GoRoute child has NO Material ancestor: every Text
+                  // under it renders with Flutter's yellow double "missing
+                  // Material" underline. Scaffold supplies the Material the real
+                  // page sits on inside the app.
+                  GoRoute(
+                    path: '/',
+                    builder: (_, _) => const Scaffold(body: HomeView()),
+                  ),
                 ],
               ),
             ),

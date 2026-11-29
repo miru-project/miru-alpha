@@ -24,7 +24,11 @@ class MobileActiveDownloadSection extends ConsumerWidget {
                 return DownloadProcessTile(progress: item);
               },
             ),
-      error: (err, stack) => ErrorDisplay.grpc(err: err, stack: stack),
+      error: (err, stack) => ErrorDisplay.grpc(
+        err: err,
+        stack: stack,
+        onRefresh: () => ref.invalidate(downloadProvider),
+      ),
       loading: () => const FCircularProgress(),
     );
   }
