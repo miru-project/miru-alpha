@@ -51,7 +51,7 @@ class SmallBadge extends StatelessWidget {
                 const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
               ),
               labelTextStyle: .delta(
-                fontSize: 12,
+                fontSize: 11,
                 height: 1,
                 fontWeight: FontWeight.w600,
                 color: labelColor ?? colors.foreground,

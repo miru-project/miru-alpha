@@ -5,6 +5,7 @@ import 'package:flutter/widgets.dart';
 import 'package:forui/forui.dart';
 
 import 'package:miru_alpha/domain/models/extension.dart';
+import 'package:miru_alpha/utils/core/source_colour.dart';
 
 /// Text-as-image cover for an extension whose icon is missing or failed to
 /// load: a flat tonal tile carrying a category glyph with the extension's
@@ -47,7 +48,7 @@ class TextCover extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final text = label ?? initialsOf(seed);
-    final pair = _tonalPair(context.theme.colors.brightness, _hueOf(seed));
+    final pair = SourceColour.tonalPair(context.theme.colors.brightness, seed);
     return Semantics(
       // Decorative: the extension name renders beside the tile.
       excludeSemantics: true,
@@ -123,10 +124,6 @@ String initialsOf(String name) {
   return trimmed.substring(0, math.min(2, trimmed.length)).toUpperCase();
 }
 
-/// Hues borrowed from the reference's avatar ramp: amber, coral, teal, blue,
-/// indigo, violet.
-const List<double> _hues = [24, 8, 174, 217, 238, 262];
-
 /// Category glyph for an extension's [TextCover] tile — the distinct visual
 /// the reference pairs with each avatar's initials corner badge. One glyph
 /// per manifest type so a source without an icon is still scannable at a
@@ -136,31 +133,4 @@ IconData extensionTypeIcon(ExtensionType type) => switch (type) {
   ExtensionType.manga => FLucideIcons.bookOpen,
   ExtensionType.fikushon => FLucideIcons.bookMarked,
   ExtensionType.all => FLucideIcons.package,
-};
-
-/// FNV-1a over the seed's code units, masked to 32 bits.
-double _hueOf(String seed) {
-  var hash = 0x811c9dc5;
-  for (final unit in seed.codeUnits) {
-    hash ^= unit;
-    hash = (hash * 0x01000193) & 0xffffffff;
-  }
-  return _hues[hash % _hues.length];
-}
-
-/// Flat fill + readable letter for the current brightness: a mid-tone
-/// tint with a near-white letter on dark surfaces, a light tint with a
-/// deep letter on light ones. Both pairs clear WCAG AA (>= 4.5:1).
-({Color fill, Color foreground}) _tonalPair(
-  Brightness brightness,
-  double hue,
-) => switch (brightness) {
-  Brightness.dark => (
-    fill: HSLColor.fromAHSL(1, hue, 0.52, 0.38).toColor(),
-    foreground: HSLColor.fromAHSL(1, hue, 0.65, 0.93).toColor(),
-  ),
-  Brightness.light => (
-    fill: HSLColor.fromAHSL(1, hue, 0.72, 0.90).toColor(),
-    foreground: HSLColor.fromAHSL(1, hue, 0.60, 0.28).toColor(),
-  ),
 };

@@ -241,6 +241,71 @@ Future<List<ExtensionListItem>> fetchExtensionSearch(
   return result;
 }
 
+/// Search results kept for the lifetime of one `/search` page visit.
+///
+/// The result providers are `autoDispose`, so any rebuild that swaps the body
+/// (a sort/filter chip, a layout switch) can tear a family entry down and the
+/// next build would hit the extension's origin server again for data it
+/// already has. This cache holds the last successful page per
+/// `(package, query, page)` and is cleared when the page itself is disposed —
+/// not when a chip changes.
+class SearchResultCache {
+  final Map<String, List<ExtensionListItem>> _pages =
+      <String, List<ExtensionListItem>>{};
+
+  /// Number of cached pages.
+  int get length => _pages.length;
+
+  static String key(String package, int page, String? query) =>
+      '$package\u0000${query ?? ''}\u0000$page';
+
+  /// The cached page, or the result of [fetch] stored for next time.
+  ///
+  /// [fetch] runs at most once per key until that key is [evict]ed or the whole
+  /// cache is [clear]ed: that is what stops a chip change from re-querying the
+  /// extension.
+  Future<List<ExtensionListItem>> getOrFetch(
+    String package,
+    int page,
+    String? query,
+    Future<List<ExtensionListItem>> Function() fetch, {
+    bool forceRefresh = false,
+  }) async {
+    final k = key(package, page, query);
+    if (!forceRefresh) {
+      final hit = _pages[k];
+      if (hit != null) return hit;
+    }
+    final result = await fetch();
+    _pages[k] = result;
+    return result;
+  }
+
+  /// Drops one page, or every page of one source/query.
+  ///
+  /// The retry and pull-to-refresh paths `ref.invalidate` the provider; without
+  /// dropping the cached entry first that refetch would hand the same stored
+  /// list straight back and the retry would silently do nothing.
+  void evict(String package, String? query) {
+    _pages.removeWhere((k, _) {
+      final parts = k.split('\u0000');
+      return parts.isNotEmpty &&
+          parts[0] == package &&
+          parts.length > 1 &&
+          parts[1] == (query ?? '');
+    });
+  }
+
+  void clear() => _pages.clear();
+}
+
+/// The page-scoped cache instance.
+final SearchResultCache searchResultCache = SearchResultCache();
+
+/// Drops every cached search page. Called when the `/search` page unmounts, so
+/// a fresh visit re-queries the extensions.
+void clearSearchResultCache() => searchResultCache.clear();
+
 @riverpod
 Future<List<ExtensionListItem>> fetchExtensionSearchLatest(
   Ref ref,
@@ -254,15 +319,19 @@ Future<List<ExtensionListItem>> fetchExtensionSearchLatest(
         (v) => v.values.where((e) => e.isNotEmpty).isNotEmpty,
       ) ??
       false;
-  if ((query == null || query.isEmpty) && !hasFilter) {
-    final result = await MiruCoreEndpoint.latest(package, page);
-    return result;
+
+  // Filtered searches are never cached: the filter selection is the identity of
+  // the request and it changes per extension dialog.
+  if (hasFilter) {
+    return MiruCoreEndpoint.search(package, query ?? "", page, filter: filter);
   }
-  final result = await MiruCoreEndpoint.search(
+
+  return searchResultCache.getOrFetch(
     package,
-    query ?? "",
     page,
-    filter: filter,
+    query,
+    () => (query == null || query.isEmpty)
+        ? MiruCoreEndpoint.latest(package, page)
+        : MiruCoreEndpoint.search(package, query, page),
   );
-  return result;
 }

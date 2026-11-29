@@ -340,6 +340,8 @@ String searchSourceSortLabel(SearchSourceSort sort) => switch (sort) {
   SearchSourceSort.pinned => 'search.sort_pinned_first'.i18n,
   SearchSourceSort.name => 'search.sort_name'.i18n,
   SearchSourceSort.version => 'search.sort_version'.i18n,
+  SearchSourceSort.type => 'search.sort_type'.i18n,
+  SearchSourceSort.lang => 'search.sort_lang'.i18n,
 };
 
 /// Glyph for a source-list sort mode — a pin for pinned-first, A→Z for the
@@ -349,6 +351,8 @@ IconData searchSourceSortIcon(SearchSourceSort sort) => switch (sort) {
   SearchSourceSort.pinned => FLucideIcons.pin,
   SearchSourceSort.name => FLucideIcons.arrowDownAZ,
   SearchSourceSort.version => FLucideIcons.arrowDown01,
+  SearchSourceSort.type => FLucideIcons.layoutGrid,
+  SearchSourceSort.lang => FLucideIcons.languages,
 };
 
 /// forui's palette has no semantic "success" colour, so the "this source is

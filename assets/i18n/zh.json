@@ -117,7 +117,12 @@
     "offline": "离线",
     "details": {
       "details": "详情"
-    }
+    },
+    "visible": "可见",
+    "actions": "操作",
+    "grid": "网格",
+    "list": "列表",
+    "open_website": "打开网站"
   },
   "media": {
     "episode": {
@@ -167,6 +172,7 @@
   "extension": {
     "name": "扩展",
     "installed": "已安装",
+    "disabled": "已禁用",
     "not_installed": "未安装",
     "pinned": "已固定",
     "pinned_extensions": "已固定的扩展",
@@ -220,7 +226,21 @@
     "available": "可用",
     "updates": "更新",
     "repos": "仓库",
-    "author": "作者"
+    "author": "作者",
+    "icon_unavailable": "图标不可用",
+    "manage_repos": "管理仓库",
+    "update_all": "全部更新 ({count})",
+    "store_summary": "在 {repos} 个仓库中显示 {count} 个扩展",
+    "updates_banner": "{count} 个扩展有可用更新",
+    "lang": "语言",
+    "no_match_title": "没有匹配的扩展",
+    "no_match_hint": "尝试清除搜索条件，或添加一个新的扩展仓库。",
+    "up_to_date_title": "所有扩展均为最新版本",
+    "up_to_date_hint": "已安装的扩展均运行来自各仓库的最新清单版本。",
+    "pin": "置顶",
+    "unpin": "取消置顶",
+    "hide": "隐藏",
+    "unhide": "取消隐藏"
   },
   "tracking": {
     "name": "追踪",
@@ -805,10 +825,34 @@
     "empty_shelves_desc": "{count} 个扩展查询为空",
     "view_flat": "平铺",
     "view_by_source": "按源",
+    "results_meta_source": "{count} 个源",
     "results_meta_sources": "{count} 个源",
     "global_hint": "搜索动漫、漫画、小说…",
     "lang": "语言",
-    "results_title": "搜索结果"
+    "results_title": "搜索结果",
+    "open_source": "打开来源",
+    "ready_title": "准备搜索",
+    "ready_subtitle": "在已安装的扩展中搜索",
+    "dir_active": "全部启用 ({count})",
+    "dir_pinned": "已固定 ({count})",
+    "dir_normal": "未固定 ({count})",
+    "dir_hidden": "隐藏 ({count})",
+    "dir_empty": "没有符合此筛选条件的已下载扩展。",
+    "dir_pinned_section": "已固定的扩展",
+    "dir_normal_section": "未固定扩展",
+    "recent_label": "最近：",
+    "scope_search_pinned": "搜索：已固定 ({count})",
+    "scope_search_all": "搜索：全部 ({count})",
+    "active_sources": "{count} 个启用源",
+    "directory_subtitle": "在已下载的源中搜索，或打开扩展直接浏览",
+    "manage": "管理",
+    "clear_results": "清除结果",
+    "clear_search": "清除搜索",
+    "sort_type": "媒体类型",
+    "sort_lang": "语言",
+    "sort_direction": "切换升序 / 降序",
+    "media_label": "媒体",
+    "language_label": "语言"
   },
   "history_tools": {
     "clear_all": "清除全部",
@@ -966,6 +1010,7 @@
   },
   "sidebar": {
     "library": "资料库",
+    "discover": "发现",
     "not_synced": "未同步",
     "webdav_caption": "远程云存储",
     "toggle": "切换侧栏 (Ctrl+B)",

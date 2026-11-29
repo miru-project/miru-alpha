@@ -21,6 +21,7 @@ import 'package:miru_alpha/ui/features/main_page/desktop_sidebar.dart'
 import 'package:miru_alpha/ui/features/home/widget/desktop_dashboard/home_cover_fallback.dart';
 import 'package:miru_alpha/ui/features/home/widget/desktop_dashboard/display_title.dart';
 import 'package:miru_alpha/ui/features/history_favorite/shared/list_helpers.dart';
+import 'package:miru_alpha/utils/core/source_colour.dart';
 import 'package:miru_alpha/ui/features/home/widget/dashboard/home_tag_strip.dart';
 import 'package:miru_alpha/ui/features/home/widget/dashboard/home_section_header.dart';
 import 'package:miru_alpha/ui/features/search/widget/search_filter_controls.dart';
@@ -234,7 +235,12 @@ class _ShelvesRow extends ConsumerWidget {
                           visibleGroupFavorites(g, hidden).isNotEmpty,
                     ))
                       FButton(
-                        variant: selected.any((g) => g.name == group.name)
+                        variant:
+                            selected.any(
+                              (g) =>
+                                  favoriteGroupKey(g.name) ==
+                                  favoriteGroupKey(group.name),
+                            )
                             ? .primary
                             : .ghost,
                         mainAxisSize: .min,
@@ -355,9 +361,14 @@ class _FavoritesSection extends ConsumerWidget {
         .toList();
     final scoped = selectedGroups.isEmpty
         ? visibleFavorites
+        // The hidden set is applied here, not inside the provider: the
+        // favorites page keeps favorites from hidden sources, only the home
+        // shelves narrow.
         : ref
               .read(favoritePageProvider.notifier)
-              .favoritesInGroups(selectedGroups);
+              .favoritesInGroups(selectedGroups)
+              .where((f) => !hidden.contains(f.package))
+              .toList();
     final items = scoped
         .where(
           (f) =>
@@ -429,25 +440,6 @@ class _FavoriteCard extends HookConsumerWidget {
 
   final Favorite item;
   final double width;
-
-  /// The mock's cycling source-badge accent palette (emerald/amber/purple/
-  /// sky), picked by a stable FNV-1a hash of the package name — not
-  /// [String.hashCode], which varies run to run.
-  static const _sourceAccents = [
-    Color(0xFF34D399),
-    Color(0xFFFBBF24),
-    Color(0xFFA855F7),
-    Color(0xFF38BDF8),
-  ];
-
-  static int _fnv(String s) {
-    var h = 0x811c9dc5;
-    for (final c in s.codeUnits) {
-      h ^= c;
-      h = (h * 0x01000193) & 0x7fffffff;
-    }
-    return h;
-  }
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -524,9 +516,11 @@ class _FavoriteCard extends HookConsumerWidget {
                             SmallBadge(
                               label: sourceName ?? item.package,
                               onCover: true,
-                              labelColor:
-                                  _sourceAccents[_fnv(item.package) %
-                                      _sourceAccents.length],
+                              // Seeded on the NAME, like every TextCover tile:
+                              // one source, one colour, everywhere.
+                              labelColor: SourceColour.accentOf(
+                                sourceName ?? item.package,
+                              ),
                             ),
                           ],
                         ),

@@ -141,6 +141,10 @@ class HomeEmpty extends StatelessWidget {
   }
 }
 
+/// Padding shared by every chip that rides a cover, so a type chip and a
+/// source badge in one row have the same height.
+const kCoverChipPadding = EdgeInsets.symmetric(horizontal: 8, vertical: 4);
+
 /// Small overlay chip used for type badges, rank badges and scores on covers —
 /// an [FBadge] with the mockup's translucent-surface decoration.
 class HomeChip extends StatelessWidget {
@@ -166,11 +170,9 @@ class HomeChip extends StatelessWidget {
               border: Border.fromBorderSide(BorderSide(color: colors.border)),
               borderRadius: BorderRadius.circular(6),
             ),
-            padding: EdgeInsetsGeometryDelta.value(
-              const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-            ),
+            padding: EdgeInsetsGeometryDelta.value(kCoverChipPadding),
             labelTextStyle: .delta(
-              fontSize: 12,
+              fontSize: 11,
               height: 1,
               fontWeight: FontWeight.w600,
               color: colors.foreground,

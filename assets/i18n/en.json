@@ -95,7 +95,12 @@
     "offline": "offline",
     "details": {
       "details": "Details"
-    }
+    },
+    "visible": "Visible",
+    "actions": "Actions",
+    "grid": "Grid",
+    "list": "List",
+    "open_website": "Open website"
   },
   "history_tools": {
     "clear_all": "Clear All",
@@ -170,6 +175,7 @@
   "extension": {
     "name": "Extension",
     "installed": "Installed",
+    "disabled": "Disabled",
     "not_installed": "Not Installed",
     "pinned": "Pinned",
     "pinned_extensions": "Pinned extensions",
@@ -223,7 +229,21 @@
     "available": "Available",
     "updates": "Updates",
     "repos": "Repos",
-    "author": "Author"
+    "author": "Author",
+    "icon_unavailable": "Icon unavailable",
+    "manage_repos": "Manage Repos",
+    "update_all": "Update All ({count})",
+    "store_summary": "Showing {count} extensions across {repos} repositories",
+    "updates_banner": "{count} updates available across your repositories",
+    "lang": "Lang",
+    "no_match_title": "No matching extensions",
+    "no_match_hint": "Try clearing your search query or adding a new extension repository.",
+    "up_to_date_title": "All extensions are up to date",
+    "up_to_date_hint": "Your installed extensions are running the latest manifest versions from your repositories.",
+    "pin": "Pin",
+    "unpin": "Unpin",
+    "hide": "Hide",
+    "unhide": "Unhide"
   },
   "tracking": {
     "name": "Tracking",
@@ -808,10 +828,34 @@
     "empty_shelves_desc": "{count} queried extensions returned empty",
     "view_flat": "Flat",
     "view_by_source": "By source",
+    "results_meta_source": "{count} source",
     "results_meta_sources": "{count} sources",
     "global_hint": "Search anime, manga, novels…",
     "lang": "Lang",
-    "results_title": "Search results"
+    "results_title": "Search results",
+    "open_source": "Open source",
+    "ready_title": "Ready to Search",
+    "ready_subtitle": "Search across your installed extensions",
+    "dir_active": "All Active ({count})",
+    "dir_pinned": "Pinned ({count})",
+    "dir_normal": "Unpinned ({count})",
+    "dir_hidden": "Hidden ({count})",
+    "dir_empty": "No downloaded extensions match this filter.",
+    "dir_pinned_section": "Pinned Extensions",
+    "dir_normal_section": "Unpinned Extensions",
+    "recent_label": "Recent:",
+    "scope_search_pinned": "Search: Pinned ({count})",
+    "scope_search_all": "Search: All ({count})",
+    "active_sources": "{count} active sources",
+    "directory_subtitle": "Search across downloaded sources or open an extension to browse directly",
+    "manage": "Manage",
+    "clear_results": "Clear Results",
+    "clear_search": "Clear search",
+    "sort_type": "Media Type",
+    "sort_lang": "Language",
+    "sort_direction": "Toggle ascending / descending",
+    "media_label": "Media",
+    "language_label": "Language"
   },
   "home": {
     "continue_playing": "Continue Playing",
@@ -945,6 +989,7 @@
   },
   "sidebar": {
     "library": "Library",
+    "discover": "Discover",
     "not_synced": "Not Synced",
     "webdav_caption": "Remote Cloud Storage",
     "toggle": "Toggle Sidebar (Ctrl+B)",

@@ -134,6 +134,10 @@ class GlobalSearchPagesNotifier extends Notifier<Map<String, int>> {
   /// Re-run only the sources that errored, over the pages they were asked.
   void retryFailed(Iterable<String> packages, String query) {
     for (final pkg in packages) {
+      // Drop the cached pages first: an invalidate alone would refetch and be
+      // handed the stored list straight back, so the retry would look like a
+      // no-op.
+      searchResultCache.evict(pkg, query);
       for (var page = 1; page <= depthOf(pkg); page++) {
         ref.invalidate(
           fetchExtensionSearchLatestProvider.call(pkg, page, query: query),
@@ -146,6 +150,7 @@ class GlobalSearchPagesNotifier extends Notifier<Map<String, int>> {
   void refresh(List<String> packages, String query) {
     state = const {};
     for (final pkg in packages) {
+      searchResultCache.evict(pkg, query);
       ref.invalidate(
         fetchExtensionSearchLatestProvider.call(pkg, 1, query: query),
       );
