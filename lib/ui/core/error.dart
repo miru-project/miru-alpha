@@ -2,8 +2,8 @@ import 'package:dio/dio.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:forui/forui.dart';
-import 'package:grpc/grpc.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
+import 'package:miru_alpha/miru_core/grpc_failure.dart';
 import 'package:miru_alpha/provider/application_controller_provider.dart';
 import 'package:miru_alpha/ui/core/index.dart';
 
@@ -56,14 +56,9 @@ class ErrorDisplay extends ConsumerWidget {
     this.onRefresh,
     this.prefix,
   }) {
-    if (err is GrpcError) {
-      final e = err as GrpcError;
-      errTitle = "GRPC Error ${e.code}: ${e.codeName}";
-      errContent = e.message ?? "";
-      return;
-    }
-    errTitle = "Error: $err";
-    errContent = stack.toString();
+    final f = GrpcFailure.from(err, stack);
+    errTitle = 'GRPC Error ${f.code}: ${f.codeName}';
+    errContent = f.fullReport;
     return;
   }
 
@@ -82,9 +77,11 @@ class ErrorDisplay extends ConsumerWidget {
           SizedBox(height: 20),
           SizedBox(
             height: 500,
-            child: Text(
-              errContent,
-              style: TextStyle(color: context.theme.colors.mutedForeground),
+            child: SingleChildScrollView(
+              child: Text(
+                errContent,
+                style: TextStyle(color: context.theme.colors.mutedForeground),
+              ),
             ),
           ),
           FButton(
@@ -160,10 +157,9 @@ class ErrorDisplay extends ConsumerWidget {
                       ),
                     ],
                   ),
-                  child: Text(
-                    errContent,
-                    overflow: TextOverflow.ellipsis,
-                    maxLines: 6,
+                  child: ConstrainedBox(
+                    constraints: const BoxConstraints(maxHeight: 320),
+                    child: SingleChildScrollView(child: Text(errContent)),
                   ),
                 ),
               ],

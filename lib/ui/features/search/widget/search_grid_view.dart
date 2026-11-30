@@ -4,6 +4,7 @@ import 'package:forui/forui.dart';
 import 'package:go_router/go_router.dart';
 import 'package:grpc/grpc.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
+import 'package:miru_alpha/miru_core/grpc_failure.dart';
 import 'package:miru_alpha/miru_core/network.dart';
 import 'package:miru_alpha/model/extension_meta_data.dart';
 import 'package:miru_alpha/model/model.dart';
@@ -81,9 +82,11 @@ class SearchGridView extends HookConsumerWidget {
             isLoading.value = false;
           } catch (e) {
             if (e is GrpcError) {
+              final f = GrpcFailure.from(e);
               iconsMessageToast(
                 title:
-                    "Failed to get ${c.query.isEmpty ? "latest" : "search"} on ${meta.name} \n${e.message} ",
+                    "Failed to get ${c.query.isEmpty ? "latest" : "search"} on ${meta.name}\n"
+                    "${f.title}: ${f.headline}",
                 icon: FLucideIcons.octagonX,
               );
             }
