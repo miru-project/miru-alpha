@@ -438,7 +438,7 @@ packages:
     source: hosted
     version: "3.1.0"
   fvp:
-    dependency: transitive
+    dependency: "direct main"
     description:
       name: fvp
       sha256: "1ee9df424ace41988c2e10ed01f35b170d9ef00c62330acd1b97f007ca56ec99"
@@ -1385,7 +1385,7 @@ packages:
     source: hosted
     version: "15.4.0"
   volume_controller:
-    dependency: transitive
+    dependency: "direct main"
     description:
       name: volume_controller
       sha256: a77534cf64fab42c47b7fc7a9fdc85fb8566c9477790bd1de53e3ed7991f0c94

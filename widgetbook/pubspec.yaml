@@ -24,6 +24,8 @@ dependencies:
   flutter_hooks: any
   go_router: any
   easy_refresh: any
+  fvp: any
+  volume_controller: any
   miru_alpha:
     path: ../
 

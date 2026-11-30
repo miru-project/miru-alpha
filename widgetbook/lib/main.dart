@@ -18,6 +18,7 @@ import 'use_cases/core/components.dart';
 import 'use_cases/core_tests/core_tests_folder.dart';
 import 'use_cases/home/home_folder.dart';
 import 'use_cases/library/library_folder.dart';
+import 'use_cases/mobile_content/mobile_content_folder.dart';
 import 'use_cases/app_pages/app_pages.dart';
 import 'use_cases/prototyping/prototyping_folder.dart';
 import 'use_cases/reader/reader_folder.dart';
@@ -107,6 +108,7 @@ class DesignSystemCatalog extends StatelessWidget {
         buildSettingsFolder(),
         buildWatchMirroredFolder(),
         buildReaderMirroredFolder(),
+        buildMobileContentFolder(),
         buildLibraryMirroredFolder(),
         buildPrototypingFolder(),
         buildAppPagesFolder(),

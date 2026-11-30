@@ -17,10 +17,28 @@ import 'package:miru_alpha/utils/http/request.dart';
 /// real fetch of `example.com` returns HTML, which would flip them to an error
 /// child. Holding the request open keeps their loading state intact.
 ///
+/// HLS is the exception, and it exists for the video story: the player resolves
+/// its master playlist through `MiruRequest.get`, so a bare 502 would leave that
+/// page on its black resolve-canvas. Playlists and media segments are relayed
+/// with their own origin content type, which is all `HlsPlaylistParser` and the
+/// mdk demuxer need.
+///
 /// Idempotent and process-global: [MiruRequest] keeps its base URL in a
 /// `late final`, so the first caller wins and every later story reuses it.
 /// Call once from `main()` before `runApp`.
 HttpServer? _server;
+
+/// Content types relayed verbatim instead of being held open.
+///
+/// Playlists and segments are what the video story needs; `octet-stream` covers
+/// a segment served without a type, which some CDNs do.
+bool _isRelayable(String contentType) =>
+    contentType.startsWith('image/') ||
+    contentType.contains('mpegurl') ||
+    contentType.contains('m3u8') ||
+    contentType.startsWith('video/') ||
+    contentType.startsWith('audio/') ||
+    contentType.startsWith('application/octet-stream');
 
 /// Binds the loopback proxy and points [MiruRequest] at it. Safe to call more
 /// than once — later calls are no-ops.
@@ -52,7 +70,7 @@ Future<void> _serve(HttpRequest request) async {
   try {
     final upstream = await client.getUrl(target).then((req) => req.close());
     final contentType = upstream.headers.contentType?.mimeType ?? '';
-    if (!contentType.startsWith('image/')) {
+    if (!_isRelayable(contentType)) {
       // Deliberately never respond: leave image-loading stories in their
       // loading state rather than flipping them to an error child.
       await Completer<void>().future;

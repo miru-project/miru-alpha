@@ -306,6 +306,15 @@ class NovelReader extends _$NovelReader {
   @visibleForTesting
   Future<List<String>?> Function(String url)? debugChapterFetcher;
 
+  /// Test seam: runs the window's forward adjacent-chapter load, the same
+  /// thing a position report near the end of the loaded blocks triggers.
+  ///
+  /// A harness without a live canvas has no scroll to report from, so this is
+  /// the only way to reach the junction's loading / failed tiles.
+  @visibleForTesting
+  Future<void> debugLoadAdjacent([int direction = 1]) =>
+      _ensureAdjacent(direction);
+
   /// Opens a fresh session for the chapter the shell selected.
   ///
   /// [resume] is the position history reported for this chapter (see
