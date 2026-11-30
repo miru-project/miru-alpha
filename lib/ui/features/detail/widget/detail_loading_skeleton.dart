@@ -9,9 +9,9 @@ import 'package:miru_alpha/utils/core/episode_label.dart';
 import 'package:miru_alpha/utils/core/i18n.dart';
 import 'package:miru_alpha/utils/http/request.dart';
 
+import 'detail_section.dart';
 import 'mobile_detail_hero.dart';
 import 'mobile_detail_silverlist.dart';
-import 'skeleton.dart';
 
 /// Desktop skeleton content shown while detail data is loading.
 /// Shows partial info (title/img/extension) from MiruCard (/search/single)
@@ -213,6 +213,11 @@ class DesktopDetailSkeletonContent extends StatelessWidget {
 /// (16px gutters, 112x160 cover with the title/meta column beside it, the
 /// full-width CTA, tracking and cast accordions, episode group) so
 /// the swap to real content doesn't reflow.
+///
+/// A third phase — fetch failed ([fetchError]) — keeps the same page
+/// shape but only the tapped card's own info (title, cover) stays real: the
+/// placeholders for content the fetch can no longer supply are replaced by
+/// the retry tile, so the failure never becomes a full-page error.
 class MobileDetailSkeletonPage extends StatelessWidget {
   const MobileDetailSkeletonPage({
     super.key,
@@ -221,6 +226,9 @@ class MobileDetailSkeletonPage extends StatelessWidget {
     this.index = 0,
     this.detail,
     this.controller,
+    this.fetchError,
+    this.fetchStack,
+    this.onFetchRetry,
   });
   final ExtensionMeta meta;
   final List<ExtensionListItem>? items;
@@ -233,6 +241,16 @@ class MobileDetailSkeletonPage extends StatelessWidget {
   /// EasyRefresh's controller when this skeleton stands in for the loaded
   /// body, so pull-to-refresh keeps working while [Detial] resolves.
   final ScrollController? controller;
+
+  /// Set when the detail fetch failed: unobtainable placeholders swap to the
+  /// retry tile and the error-details block below the real title/cover.
+  final Object? fetchError;
+
+  /// Stack trace accompanying [fetchError], shown in the details block.
+  final StackTrace? fetchStack;
+
+  /// Retry callback for the [fetchError] tile (re-runs the detail fetch).
+  final VoidCallback? onFetchRetry;
 
   String get _title {
     final d = detail?.title.trim();
@@ -277,8 +295,13 @@ class MobileDetailSkeletonPage extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final failed = fetchError != null;
     return CustomScrollView(
       controller: controller,
+      // Never attach to the PrimaryScrollController: without an explicit
+      // controller (the fetch-failed phase) this view would share the page's
+      // primary position and dragging the trace would scroll the whole page.
+      primary: false,
       slivers: [
         SliverToBoxAdapter(
           child: Padding(
@@ -293,19 +316,53 @@ class MobileDetailSkeletonPage extends StatelessWidget {
                   meta: meta,
                   coverUrl: _coverUrl,
                   description: detail?.desc?.trim() ?? '',
+                  placeholders: !failed,
                 ),
                 const SizedBox(height: 16),
-                const _TrackersCastSectionSkeleton(
-                  key: Key('skeleton-trackers-cast'),
-                ),
-                // Content's episodes section now opens with a 24px top
-                // padding (space-y-4 + pt-2); the skeleton gap matches it
-                // so the section's top edge doesn't move on the swap.
-                const SizedBox(height: 24),
-                _EpisodeListSkeleton(
-                  key: const Key('skeleton-episodes'),
-                  episodeNames: _episodeNames,
-                  groupTitle: _groupTitle,
+                // Loading→failed cross-fades: the hero (real title/cover)
+                // holds still while the placeholders give way to the retry
+                // tile and the error-details block.
+                AnimatedSwitcher(
+                  duration: const Duration(milliseconds: 250),
+                  switchInCurve: Curves.easeOut,
+                  child: failed
+                      ? Column(
+                          key: const ValueKey('failed'),
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            DetailRetryTile(
+                              key: const Key('detail-fetch-retry'),
+                              title: 'detail.failed_on_source'.i18n.fill({
+                                'source': meta.name,
+                              }),
+                              onRetry: onFetchRetry,
+                            ),
+                            const SizedBox(height: 16),
+                            DetailErrorTrace(
+                              error: fetchError,
+                              stackTrace: fetchStack,
+                            ),
+                          ],
+                        )
+                      : Column(
+                          key: const ValueKey('loading'),
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            const _TrackersCastSectionSkeleton(
+                              key: Key('skeleton-trackers-cast'),
+                            ),
+                            // Content's episodes section now opens with a
+                            // 24px top padding (space-y-4 + pt-2); the
+                            // skeleton gap matches it so the section's top
+                            // edge doesn't move on the swap.
+                            const SizedBox(height: 24),
+                            _EpisodeListSkeleton(
+                              key: const Key('skeleton-episodes'),
+                              episodeNames: _episodeNames,
+                              groupTitle: _groupTitle,
+                            ),
+                          ],
+                        ),
                 ),
               ],
             ),
@@ -329,12 +386,18 @@ class _HeroSkeleton extends StatelessWidget {
     required this.meta,
     required this.coverUrl,
     required this.description,
+    this.placeholders = true,
   });
 
   final String title;
   final ExtensionMeta meta;
   final String coverUrl;
   final String description;
+
+  /// Inert CTA/description stand-ins for content the fetch may still
+  /// deliver. Off in the fetch-failed phase, where the retry tile replaces
+  /// them.
+  final bool placeholders;
 
   @override
   Widget build(BuildContext context) {
@@ -418,14 +481,16 @@ class _HeroSkeleton extends StatelessWidget {
             ),
           ],
         ),
-        // Same reference rhythm as content: 24px above the CTA bar, 16px
-        // below it (space-y-4 plus the CTA section's pt-2).
-        const SizedBox(height: 24),
-        // Inert CTA — a single full-width bar matching content's lone
-        // two-line Play/Resume button.
-        DetailSkeleton(height: 60, borderRadius: 8),
-        const SizedBox(height: 16),
-        if (description.isEmpty) ...[
+        if (placeholders) ...[
+          // Same reference rhythm as content: 24px above the CTA bar, 16px
+          // below it (space-y-4 plus the CTA section's pt-2).
+          const SizedBox(height: 24),
+          // Inert CTA — a single full-width bar matching content's lone
+          // two-line Play/Resume button.
+          DetailSkeleton(height: 60, borderRadius: 8),
+          const SizedBox(height: 16),
+        ],
+        if (placeholders && description.isEmpty) ...[
           const DetailSkeleton(width: double.infinity, height: 12),
           const SizedBox(height: 6),
           const DetailSkeleton(width: 220, height: 12),
@@ -451,7 +516,7 @@ class _HeroSkeleton extends StatelessWidget {
               ],
             ),
           ),
-        ] else ...[
+        ] else if (description.isNotEmpty) ...[
           Text(
             description,
             maxLines: 2,

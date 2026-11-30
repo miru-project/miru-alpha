@@ -989,7 +989,9 @@
   },
   "detail": {
     "load_failed": "详情加载失败",
-    "loading": "加载中…"
+    "loading": "加载中…",
+    "failed_on_source": "从 {source} 获取详情失败",
+    "playback_offline": "无法播放 — 无法连接到来源"
   },
   "favorite": {
     "add_new_group": "添加新的收藏组",

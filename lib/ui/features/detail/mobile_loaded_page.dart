@@ -9,6 +9,7 @@ import 'package:miru_alpha/ui/features/detail/widget/index.dart';
 import 'package:miru_alpha/ui/core/index.dart';
 import 'package:miru_alpha/provider/detial_provider.dart';
 import 'package:miru_alpha/miru_core/network.dart';
+import 'package:miru_alpha/utils/core/i18n.dart';
 
 /// Mobile detail body. The whole content area is wrapped in a [DetailSection]
 /// so it flips between a skeleton, an inline retry tile, and real content
@@ -65,6 +66,38 @@ class MobileLoadedPage extends HookConsumerWidget {
           meta: meta,
           detail: detail,
           controller: scrollController,
+        ),
+        // The route phase already holds the detail, so the failed fetch keeps
+        // the hero on screen (playback greyed out) and the retry tile names
+        // the source it could not reach — the same shape as the Latest grid's
+        // "Failed to get latest on {source}" toast.
+        errorBuilder: (_, state) => Padding(
+          padding: EdgeInsets.symmetric(horizontal: inset),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              const SizedBox(height: 12),
+              MobileDetailHero(
+                detail: detail,
+                meta: meta,
+                detailUrl: detailUrl,
+                detailPr: detailPr,
+                playbackEnabled: false,
+              ),
+              const SizedBox(height: 16),
+              DetailRetryTile(
+                title: 'detail.failed_on_source'.i18n.fill({
+                  'source': meta.name,
+                }),
+                onRetry: () => ref.read(detailPr.notifier).retry(),
+              ),
+              const SizedBox(height: 16),
+              DetailErrorTrace(
+                error: state.lastError,
+                stackTrace: state.lastErrorStack,
+              ),
+            ],
+          ),
         ),
         content: (_, d) => CustomScrollView(
           controller: scrollController,

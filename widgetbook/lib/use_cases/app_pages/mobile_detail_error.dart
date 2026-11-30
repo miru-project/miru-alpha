@@ -2,14 +2,17 @@
 /// states, mounted over seeded provider overrides like the other app pages so
 /// what gets reviewed is exactly what ships.
 ///
-/// Two failure layers exist and both are shown: the route-phase
-/// `fetchDetailProvider` error (full-page `ErrorDisplay.grpc`) and the
-/// `Detial` provider error (the section-level retry tile).
+/// Two failure layers exist and both are shown, neither as a full-page error:
+/// the route-phase `fetchDetailProvider` failure (the loading scaffold keeps
+/// the tapped card's title/cover; the retry tile replaces the unfetchable
+/// sections) and the `Detial` provider error (the loaded hero stays, the
+/// retry tile replaces the section).
 library;
 
 import 'dart:convert';
 
 import 'package:forui/forui.dart';
+import 'package:go_router/go_router.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:miru_alpha/miru_core/network.dart';
@@ -20,7 +23,6 @@ import 'package:miru_alpha/provider/application_controller_provider.dart';
 import 'package:miru_alpha/provider/detial_provider.dart';
 import 'package:miru_alpha/provider/extension_provider.dart';
 import 'package:miru_alpha/ui/features/detail/detail_loading_page.dart';
-import 'package:miru_alpha/utils/core/i18n.dart';
 import 'package:miru_alpha/utils/store/miru_settings.dart';
 import 'package:miru_alpha/utils/theme/miru_themes.dart';
 import 'package:widgetbook/widgetbook.dart';
@@ -40,7 +42,7 @@ WidgetbookComponent mobileDetailErrorComponent() {
         builder: (context) => _story(context, routeFetchFailed: false),
       ),
       WidgetbookUseCase(
-        name: 'Failed to fetch — route error screen',
+        name: 'Failed to fetch — card info + retry',
         builder: (context) => _story(context, routeFetchFailed: true),
       ),
     ],
@@ -61,21 +63,31 @@ ExtensionMeta _meta() => ExtensionMeta(
   type: ExtensionType.bangumi,
 );
 
-proto.Detail _protoDetail() => proto.Detail()
+proto.Detail _protoDetail() {
+  final fixture = proto.Detail()
+    ..title = 'One Piece'
+    ..cover = 'https://picsum.photos/seed/onepiece/224/320'
+    ..desc = 'A long description that wraps to a few lines on a phone.'
+    ..detailUrl = _url
+    ..package = _pkg
+    ..episodes = jsonEncode([
+      {
+        'title': 'Season 1',
+        'urls': [
+          for (var i = 1; i <= 6; i++)
+            {'name': 'Episode $i', 'url': '$_url/ep$i'},
+        ],
+      },
+    ]);
+  fixture.tags.addAll(['Action', 'Adventure', 'Fantasy', 'Shounen']);
+  return fixture;
+}
+
+/// The tapped grid card whose data the loading scaffold carries into the
+/// failed state.
+ExtensionListItem _cardItem() => ExtensionListItem()
   ..title = 'One Piece'
-  ..cover = ''
-  ..desc = 'A long description that wraps to a few lines on a phone.'
-  ..detailUrl = _url
-  ..package = _pkg
-  ..episodes = jsonEncode([
-    {
-      'title': 'Season 1',
-      'urls': [
-        for (var i = 1; i <= 6; i++)
-          {'name': 'Episode $i', 'url': '$_url/ep$i'},
-      ],
-    },
-  ]);
+  ..cover = 'https://picsum.photos/seed/onepiece/224/320';
 
 /// [Detial] frozen in the failed-to-fetch state the app reaches when the DB
 /// has no row and the extension fetch failed. Retry and pull-to-refresh are
@@ -86,7 +98,8 @@ class _FailedDetial extends Detial {
     return DetialState(
       selectedGroup: ValueNotifier<int>(0),
       status: DetialStatus.error,
-      lastError: 'detail.load_failed'.i18n,
+      lastError: 'gRPC error 14, UNAVAILABLE: connection refused',
+      lastErrorStack: StackTrace.current,
     );
   }
 
@@ -106,10 +119,16 @@ Widget _story(BuildContext context, {required bool routeFetchFailed}) {
   final container = ProviderContainer(
     overrides: [
       if (routeFetchFailed)
-        fetchDetailProvider(_pkg, _url).overrideWith(
-          (ref) async =>
-              throw Exception('gRPC unavailable: connection refused'),
-        )
+        fetchDetailProvider(_pkg, _url).overrideWith((ref) async {
+          // An Error, not an Exception: riverpod's default retry only
+          // skips retrying for Error subtypes, and a retried failure
+          // flips the page back to its loading skeleton.
+          //
+          // Hold the loading scaffold for a beat first so the
+          // loading->error transition is watchable in the catalog.
+          await Future<void>.delayed(const Duration(milliseconds: 1200));
+          throw StateError('gRPC unavailable: connection refused');
+        })
       else
         fetchDetailProvider(_pkg, _url).overrideWith(
           (ref) => MiruCoreEndpoint.detailFromProto(_protoDetail()),
@@ -129,10 +148,41 @@ Widget _story(BuildContext context, {required bool routeFetchFailed}) {
       ),
     ],
   );
+  // The page's route-error branch builds the desktop header's breadcrumb,
+  // which calls GoRouter.of — the frame needs a real router, not just
+  // PhoneFrame's Navigator.
   return PhoneFrame(
     child: UncontrolledProviderScope(
       container: container,
-      child: DetailLoadingPage(meta: meta, detailUrl: _url),
+      child: MaterialApp.router(
+        debugShowCheckedModeBanner: false,
+        routerConfig: GoRouter(
+          routes: [
+            GoRoute(
+              path: '/',
+              builder: (_, _) => Scaffold(
+                backgroundColor: platform.touch.colors.background,
+                body: DetailLoadingPage(
+                  meta: meta,
+                  detailUrl: _url,
+                  items: routeFetchFailed ? [_cardItem()] : null,
+                  index: 0,
+                ),
+              ),
+            ),
+            for (final path in const [
+              '/mobileWebView',
+              '/search/single',
+              '/search/single/detail',
+              '/watch',
+            ])
+              GoRoute(
+                path: path,
+                builder: (_, _) => Scaffold(body: Center(child: Text(path))),
+              ),
+          ],
+        ),
+      ),
     ),
   );
 }

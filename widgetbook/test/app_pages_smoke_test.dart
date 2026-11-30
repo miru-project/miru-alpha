@@ -1,14 +1,24 @@
+import 'dart:convert';
+
 import 'package:forui/forui.dart';
+import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
 import 'package:miru_alpha/domain/models/extension.dart' as domain;
 import 'package:miru_alpha/domain/models/extension_view.dart';
+import 'package:miru_alpha/miru_core/network.dart';
+import 'package:miru_alpha/miru_core/proto/proto.dart' as proto;
 import 'package:miru_alpha/model/extension_meta_data.dart';
 import 'package:miru_alpha/model/model.dart';
 import 'package:miru_alpha/provider/application_controller_provider.dart';
+import 'package:miru_alpha/provider/detial_provider.dart';
+import 'package:miru_alpha/provider/download_provider.dart';
 import 'package:miru_alpha/provider/extension_page_notifier_provider.dart';
+import 'package:miru_alpha/provider/extension_provider.dart';
 import 'package:miru_alpha/provider/search/search_page_provider.dart';
+import 'package:miru_alpha/ui/features/detail/detail_loading_page.dart';
+import 'package:miru_alpha/ui/features/detail/mobile_loaded_page.dart';
 import 'package:miru_alpha/ui/features/extension/view_models/extension_view_model.dart';
 import 'package:miru_alpha/ui/features/extension/widget/extension_desktop_view.dart';
 import 'package:miru_alpha/ui/features/search/views/search_view.dart';
@@ -365,4 +375,202 @@ void main() {
 
     expect(find.text('MangaDex'), findsOneWidget);
   });
+
+  testWidgets('app harness: mobile detail content page shows the tag chips', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(412, 915);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.reset);
+
+    final fixture = _protoDetail();
+    final detail = MiruCoreEndpoint.detailFromProto(fixture);
+    final meta = _detailMeta();
+    const detailUrl = 'https://example.com/one-piece';
+    final detailPr = detialProvider(detailUrl, meta: meta);
+    final container = ProviderContainer(
+      overrides: [
+        detailPr.overrideWith(() => _ReadyDetial(fixture)),
+        downloadProvider.overrideWith(_FakeDownloadsForDetail.new),
+        applicationControllerProvider.overrideWith(
+          () => FakeApplicationController(_touchAppState()),
+        ),
+      ],
+    );
+    addTearDown(container.dispose);
+
+    await tester.pumpWidget(
+      _detailPage(
+        container,
+        MobileLoadedPage(
+          detail: detail,
+          meta: meta,
+          detailUrl: detailUrl,
+          detailPr: detailPr,
+        ),
+      ),
+    );
+    await tester.pump(const Duration(milliseconds: 300));
+
+    expect(find.text('One Piece'), findsOneWidget);
+    expect(find.text('Action'), findsOneWidget);
+    expect(find.text('Adventure'), findsOneWidget);
+    expect(find.text('Fantasy'), findsOneWidget);
+    expect(find.text('Shounen'), findsOneWidget);
+  });
+
+  testWidgets('app harness: mobile detail failed page shows alert + trace', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(412, 915);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.reset);
+
+    final meta = _detailMeta();
+    const detailUrl = 'https://example.com/one-piece';
+    final detailPr = detialProvider(detailUrl, meta: meta);
+    final container = ProviderContainer(
+      overrides: [
+        fetchDetailProvider('test.pkg', detailUrl).overrideWith(
+          (ref) async =>
+              throw StateError('gRPC unavailable: connection refused'),
+        ),
+        detailPr.overrideWith(_FailedDetial.new),
+        downloadProvider.overrideWith(_FakeDownloadsForDetail.new),
+        applicationControllerProvider.overrideWith(
+          () => FakeApplicationController(_touchAppState()),
+        ),
+      ],
+    );
+    addTearDown(container.dispose);
+
+    await tester.pumpWidget(
+      _detailPage(
+        container,
+        MaterialApp.router(
+          debugShowCheckedModeBanner: false,
+          routerConfig: GoRouter(
+            routes: [
+              GoRoute(
+                path: '/',
+                builder: (_, _) => DetailLoadingPage(
+                  meta: meta,
+                  detailUrl: detailUrl,
+                  items: [
+                    ExtensionListItem()
+                      ..title = 'One Piece'
+                      ..cover = '',
+                  ],
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+    await tester.pump(const Duration(milliseconds: 400));
+
+    expect(find.text('One Piece'), findsWidgets);
+    expect(find.text('Failed to get details on ExampleA'), findsOneWidget);
+    expect(find.text('STACK TRACE'), findsOneWidget);
+    expect(find.text('Copy'), findsOneWidget);
+    expect(find.textContaining('Bad state: gRPC unavailable'), findsOneWidget);
+    expect(find.textContaining('#0'), findsOneWidget);
+  });
 }
+
+// Mirrors widgetbook/lib/use_cases/app_pages/mobile_detail_error.dart: the
+// mobile detail page's content and failed-to-fetch states, pinned here so
+// the dylib-race catalog launches can't take the verification down with
+// them.
+
+ExtensionMeta _detailMeta() => ExtensionMeta(
+  name: 'ExampleA',
+  version: '2.0.0',
+  author: 't',
+  license: 'MIT',
+  lang: 'en',
+  packageName: 'test.pkg',
+  webSite: 'https://example.com',
+  description: 'test provider',
+  tags: const [],
+  api: 'v2',
+  type: ExtensionType.bangumi,
+);
+
+proto.Detail _protoDetail() {
+  final fixture = proto.Detail()
+    ..title = 'One Piece'
+    ..cover = ''
+    ..desc = 'A long description that wraps to a few lines on a phone.'
+    ..detailUrl = 'https://example.com/one-piece'
+    ..package = 'test.pkg'
+    ..episodes = jsonEncode([
+      {
+        'title': 'Season 1',
+        'urls': [
+          for (var i = 1; i <= 6; i++)
+            {'name': 'Episode $i', 'url': 'https://example.com/one-piece/ep$i'},
+        ],
+      },
+    ]);
+  fixture.tags.addAll(['Action', 'Adventure', 'Fantasy', 'Shounen']);
+  return fixture;
+}
+
+class _ReadyDetial extends Detial {
+  _ReadyDetial(this.fixture);
+
+  final proto.Detail fixture;
+
+  @override
+  DetialState build(String detailUrl, {required ExtensionMeta meta}) =>
+      DetialState(
+        selectedGroup: ValueNotifier<int>(0),
+        detailInfo: fixture,
+        status: DetialStatus.ready,
+      );
+}
+
+class _FailedDetial extends Detial {
+  _FailedDetial();
+
+  @override
+  DetialState build(String detailUrl, {required ExtensionMeta meta}) =>
+      DetialState(
+        selectedGroup: ValueNotifier<int>(0),
+        status: DetialStatus.error,
+        lastError: 'gRPC error 14, UNAVAILABLE: connection refused',
+        lastErrorStack: StackTrace.current,
+      );
+
+  @override
+  Future<void> retry() async {}
+
+  @override
+  Future<bool> refreshFromExtension() async => false;
+}
+
+class _FakeDownloadsForDetail extends DownloadNotifier {
+  @override
+  AsyncValue<DownloadState> build() => AsyncData(DownloadState());
+}
+
+ApplicationState _touchAppState() => ApplicationState(
+  themeText: 'light',
+  baseColor: 'zinc',
+  primaryColor: 'zinc',
+  themeData: MiruThemes.zinc.light.touch,
+  themeMode: ThemeMode.light,
+  language: 'en',
+);
+
+Widget _detailPage(ProviderContainer container, Widget body) => FTheme(
+  // Material localizations come from MaterialApp — the hero's SelectionArea
+  // requires them, exactly like the catalog's own MaterialApp harness.
+  data: MiruThemes.zinc.light.touch,
+  child: MaterialApp(
+    debugShowCheckedModeBanner: false,
+    home: UncontrolledProviderScope(container: container, child: body),
+  ),
+);

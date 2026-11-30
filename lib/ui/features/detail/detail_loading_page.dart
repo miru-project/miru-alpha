@@ -253,12 +253,47 @@ class _DetailLoadPageState extends ConsumerState<DetailLoadingPage> {
           detailUrl: widget.detailUrl,
         ),
       ),
-      error: (err, stack) => _DesktopDetailScaffold(
-        meta: widget.meta,
-        items: widget.items,
-        index: widget.index,
-        detailUrl: widget.detailUrl,
-        child: ErrorDisplay.grpc(err: err, stack: stack),
+      error: (err, stack) => DeviceUtil.device(
+        context: context,
+        mobile: MiruScaffold.mobile(
+          sliverHeaders: [
+            CustomSliverHeaderDelegate(
+              maxExtent: 50,
+              minExtent: 50,
+              builder: (context, offset, progress) => _MobileDetailHeader(
+                title: _partialTitle,
+                meta: widget.meta,
+                detailUrl: widget.detailUrl,
+              ),
+            ),
+          ],
+          // The load failed, so the page keeps the loading scaffold's shape —
+          // the tapped card's title and cover stay real — and the retry tile
+          // stands where the unfetchable sections would have been.
+          mobileBody: MobileDetailSkeletonPage(
+            meta: widget.meta,
+            items: widget.items,
+            index: widget.index,
+            fetchError: err,
+            fetchStack: stack,
+            onFetchRetry: () => ref.invalidate(
+              fetchDetailProvider(widget.meta.packageName, widget.detailUrl),
+            ),
+          ),
+        ),
+        desktop: _DesktopDetailScaffold(
+          meta: widget.meta,
+          items: widget.items,
+          index: widget.index,
+          detailUrl: widget.detailUrl,
+          child: ErrorDisplay.grpc(
+            err: err,
+            stack: stack,
+            onRefresh: () => ref.invalidate(
+              fetchDetailProvider(widget.meta.packageName, widget.detailUrl),
+            ),
+          ),
+        ),
       ),
       loading: () => DeviceUtil.device(
         context: context,
@@ -271,58 +306,11 @@ class _DetailLoadPageState extends ConsumerState<DetailLoadingPage> {
             CustomSliverHeaderDelegate(
               maxExtent: 50,
               minExtent: 50,
-              builder: (context, offset, progress) {
-                return Row(
-                  children: [
-                    GestureDetector(
-                      onTap: () {
-                        Navigator.of(context).pop();
-                      },
-                      child: Padding(
-                        padding: const EdgeInsets.only(
-                          right: 12.0,
-                          top: 4,
-                          left: 10,
-                        ),
-                        child: Icon(
-                          FLucideIcons.chevronLeft,
-                          size: 28,
-                          color: context.theme.colors.primary,
-                        ),
-                      ),
-                    ),
-                    Expanded(
-                      child: Text(
-                        _partialTitle,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: TextStyle(
-                          fontWeight: FontWeight.bold,
-                          fontSize: 18,
-                          color: context.theme.colors.primary,
-                        ),
-                      ),
-                    ),
-                    FButton.icon(
-                      variant: .ghost,
-                      onPress: () {
-                        context.push(
-                          '/mobileWebView',
-                          extra: WebviewParam(
-                            meta: widget.meta,
-                            url: widget.detailUrl,
-                          ),
-                        );
-                      },
-                      child: Icon(
-                        FLucideIcons.globe,
-                        size: 24,
-                        color: context.theme.colors.primary,
-                      ),
-                    ),
-                  ],
-                );
-              },
+              builder: (context, offset, progress) => _MobileDetailHeader(
+                title: _partialTitle,
+                meta: widget.meta,
+                detailUrl: widget.detailUrl,
+              ),
             ),
           ],
           desktopBody: DesktopDetailSkeletonContent(
@@ -348,6 +336,69 @@ class _DetailLoadPageState extends ConsumerState<DetailLoadingPage> {
           ),
         ),
       ),
+    );
+  }
+}
+
+/// Static mobile chrome for the phases before the detail resolves (loading,
+/// route-phase error): back so a slow or failed fetch isn't a dead end, the
+/// partial title the tapped card already knows, and the webview shortcut.
+/// Favorite is omitted — its dialog needs the loaded [Detail].
+class _MobileDetailHeader extends StatelessWidget {
+  const _MobileDetailHeader({
+    required this.title,
+    required this.meta,
+    required this.detailUrl,
+  });
+
+  final String title;
+  final ExtensionMeta meta;
+  final String detailUrl;
+
+  @override
+  Widget build(BuildContext context) {
+    return Row(
+      children: [
+        GestureDetector(
+          onTap: () {
+            Navigator.of(context).pop();
+          },
+          child: Padding(
+            padding: const EdgeInsets.only(right: 12.0, top: 4, left: 10),
+            child: Icon(
+              FLucideIcons.chevronLeft,
+              size: 28,
+              color: context.theme.colors.primary,
+            ),
+          ),
+        ),
+        Expanded(
+          child: Text(
+            title,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: TextStyle(
+              fontWeight: FontWeight.bold,
+              fontSize: 18,
+              color: context.theme.colors.primary,
+            ),
+          ),
+        ),
+        FButton.icon(
+          variant: .ghost,
+          onPress: () {
+            context.push(
+              '/mobileWebView',
+              extra: WebviewParam(meta: meta, url: detailUrl),
+            );
+          },
+          child: Icon(
+            FLucideIcons.globe,
+            size: 24,
+            color: context.theme.colors.primary,
+          ),
+        ),
+      ],
     );
   }
 }

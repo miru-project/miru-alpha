@@ -40,6 +40,10 @@ class DetialState {
   /// after a successful retry.
   final String? lastError;
 
+  /// Stack trace of the last failed [GetDetail] call, feeding the error
+  /// details block; null while loading or after a successful retry.
+  final StackTrace? lastErrorStack;
+
   /// Optional toast message to show to user (e.g., refresh failed, using cached data).
   final String? toastMessage;
 
@@ -60,6 +64,7 @@ class DetialState {
     this.detailInfo,
     this.status = DetialStatus.loading,
     this.lastError,
+    this.lastErrorStack,
     this.toastMessage,
     this.retryToken = 0,
   });
@@ -75,6 +80,7 @@ class DetialState {
     Object? detailInfo = undefined,
     DetialStatus? status,
     Object? lastError = undefined,
+    Object? lastErrorStack = undefined,
     Object? toastMessage = undefined,
     int? retryToken,
   }) {
@@ -95,6 +101,9 @@ class DetialState {
           : detailInfo as proto.Detail?,
       status: status ?? this.status,
       lastError: lastError == undefined ? this.lastError : lastError as String?,
+      lastErrorStack: lastErrorStack == undefined
+          ? this.lastErrorStack
+          : lastErrorStack as StackTrace?,
       toastMessage: toastMessage == undefined
           ? this.toastMessage
           : toastMessage as String?,
@@ -224,18 +233,20 @@ class Detial extends _$Detial {
           status: DetialStatus.ready,
           lastError: null,
         );
-      } catch (e) {
+      } catch (e, st) {
         if (!ref.mounted) return;
         state = state.copyWith(
           status: DetialStatus.error,
-          lastError: 'detail.load_failed'.i18n,
+          lastError: e.toString(),
+          lastErrorStack: st,
         );
       }
-    } catch (e) {
+    } catch (e, st) {
       if (!ref.mounted) return;
       state = state.copyWith(
         status: DetialStatus.error,
         lastError: e.toString(),
+        lastErrorStack: st,
       );
     }
   }
@@ -246,7 +257,11 @@ class Detial extends _$Detial {
   /// DB re-read could never recover the error tile when the DB row doesn't
   /// exist yet — e.g. the first load failed while the extension was down.
   Future<void> retry() async {
-    state = state.copyWith(lastError: null, retryToken: state.retryToken + 1);
+    state = state.copyWith(
+      lastError: null,
+      lastErrorStack: null,
+      retryToken: state.retryToken + 1,
+    );
 
     debugPrint(
       '[DetailProvider] retry() called for ${meta.packageName} $detailUrl',
@@ -286,12 +301,12 @@ class Detial extends _$Detial {
       return true;
     } catch (e, st) {
       debugPrint('[DetailProvider] refreshFromExtension error: $e\n$st');
-      _handleRefreshFailure(e.toString());
+      _handleRefreshFailure(e.toString(), st);
       return false;
     }
   }
 
-  void _handleRefreshFailure(String errorMsg) {
+  void _handleRefreshFailure(String errorMsg, StackTrace stack) {
     if (!ref.mounted) return;
     final hasCachedData = state.detailInfo != null;
     if (hasCachedData) {
@@ -300,11 +315,13 @@ class Detial extends _$Detial {
       state = state.copyWith(
         toastMessage: 'common.refresh_failed_using_cache'.i18n,
         lastError: errorMsg,
+        lastErrorStack: stack,
       );
     } else {
       state = state.copyWith(
         status: DetialStatus.error,
         lastError: errorMsg,
+        lastErrorStack: stack,
         toastMessage: errorMsg,
       );
     }

@@ -985,7 +985,9 @@
   },
   "detail": {
     "load_failed": "Failed to load details",
-    "loading": "Loading…"
+    "loading": "Loading…",
+    "failed_on_source": "Failed to get details on {source}",
+    "playback_offline": "Playback unavailable — the source could not be reached"
   },
   "sidebar": {
     "library": "Library",

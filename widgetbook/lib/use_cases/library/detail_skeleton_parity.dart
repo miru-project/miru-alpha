@@ -56,22 +56,27 @@ ExtensionMeta _meta() => ExtensionMeta(
   type: ExtensionType.bangumi,
 );
 
-/// The fetched detail, before parsing: one group of six episodes.
-proto.Detail _protoDetail() => proto.Detail()
-  ..title = 'One Piece'
-  ..cover = ''
-  ..desc = 'A long description that wraps to a few lines on a phone.'
-  ..detailUrl = _url
-  ..package = 'test.pkg'
-  ..episodes = jsonEncode([
-    {
-      'title': 'Season 1',
-      'urls': [
-        for (var i = 1; i <= 6; i++)
-          {'name': 'Episode $i', 'url': '$_url/ep$i'},
-      ],
-    },
-  ]);
+/// The fetched detail, before parsing: one group of six episodes plus the
+/// extension's own genre tags, so the hero's tag chips render.
+proto.Detail _protoDetail() {
+  final fixture = proto.Detail()
+    ..title = 'One Piece'
+    ..cover = ''
+    ..desc = 'A long description that wraps to a few lines on a phone.'
+    ..detailUrl = _url
+    ..package = 'test.pkg'
+    ..episodes = jsonEncode([
+      {
+        'title': 'Season 1',
+        'urls': [
+          for (var i = 1; i <= 6; i++)
+            {'name': 'Episode $i', 'url': '$_url/ep$i'},
+        ],
+      },
+    ]);
+  fixture.tags.addAll(['Action', 'Adventure', 'Fantasy', 'Shounen']);
+  return fixture;
+}
 
 /// [Detial] that serves the fixture immediately, so the loaded page renders
 /// its `ready` state without touching gRPC, history, or favorites.

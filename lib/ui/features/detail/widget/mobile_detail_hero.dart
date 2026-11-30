@@ -41,12 +41,18 @@ class MobileDetailHero extends ConsumerWidget {
     required this.meta,
     required this.detailUrl,
     required this.detailPr,
+    this.playbackEnabled = true,
   });
 
   final Detail detail;
   final ExtensionMeta meta;
   final String detailUrl;
   final DetialProvider detailPr;
+
+  /// False while the detail fetch is in a failed state: the CTA renders
+  /// disabled (forui's greyed press=null treatment) instead of inviting a
+  /// play the page cannot back yet.
+  final bool playbackEnabled;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -155,7 +161,18 @@ class MobileDetailHero extends ConsumerWidget {
           meta: meta,
           detailUrl: detailUrl,
           detailPr: detailPr,
+          enabled: playbackEnabled,
         ),
+        if (!playbackEnabled) ...[
+          const SizedBox(height: 8),
+          Text(
+            'detail.playback_offline'.i18n,
+            textAlign: TextAlign.center,
+            style: context.theme.typography.body.xs.copyWith(
+              color: context.theme.colors.mutedForeground,
+            ),
+          ),
+        ],
         const SizedBox(height: 16),
         _DescriptionSection(detail: detail),
       ],
@@ -175,12 +192,17 @@ class _PlayCta extends ConsumerWidget {
     required this.meta,
     required this.detailUrl,
     required this.detailPr,
+    required this.enabled,
   });
 
   final Detail detail;
   final ExtensionMeta meta;
   final String detailUrl;
   final DetialProvider detailPr;
+
+  /// Greyed CTA (forui's disabled treatment for a null press) while the
+  /// detail fetch is in a failed state.
+  final bool enabled;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -202,7 +224,7 @@ class _PlayCta extends ConsumerWidget {
     // buttons in the list below.
     return FButton(
       variant: .primary,
-      onPress: () => _playNext(context, ref),
+      onPress: enabled ? () => _playNext(context, ref) : null,
       prefix: Icon(FLucideIcons.play, size: 18),
       suffix: remaining > 0
           ? Container(
