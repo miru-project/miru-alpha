@@ -17,6 +17,7 @@ class SmallBadge extends StatelessWidget {
     this.onPress,
     this.labelColor,
     this.onCover = false,
+    this.dense = false,
   });
 
   final String label;
@@ -35,9 +36,20 @@ class SmallBadge extends StatelessWidget {
   /// readable underneath instead of punching a solid block out of it.
   final bool onCover;
 
+  /// Restores the pre-shell compact geometry (h6/v2 padding, `body.xs2`
+  /// label) for surfaces that stack many chips — the theme geometry the
+  /// badge inherits by default is tuned for the desktop search and extension
+  /// tables and reads oversized on a mobile chip row.
+  final bool dense;
+
   @override
   Widget build(BuildContext context) {
     final colors = context.theme.colors;
+    final denseLabel = TextStyleDelta.delta(
+      color: labelColor,
+      fontSize: dense ? context.theme.typography.body.xs2.fontSize : null,
+      fontWeight: dense ? FontWeight.w500 : null,
+    );
     final badge = FBadge(
       variant: variant,
       style: onCover
@@ -48,16 +60,28 @@ class SmallBadge extends StatelessWidget {
                 borderRadius: BorderRadius.circular(6),
               ),
               padding: EdgeInsetsGeometryDelta.value(
-                const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                EdgeInsets.symmetric(
+                  horizontal: dense ? 6 : 8,
+                  vertical: dense ? 2 : 4,
+                ),
               ),
               labelTextStyle: .delta(
-                fontSize: 11,
+                fontSize: dense
+                    ? context.theme.typography.body.xs2.fontSize
+                    : 11,
                 height: 1,
-                fontWeight: FontWeight.w600,
+                fontWeight: dense ? FontWeight.w500 : FontWeight.w600,
                 color: labelColor ?? colors.foreground,
               ),
             )
-          : .delta(labelTextStyle: TextStyleDelta.delta(color: labelColor)),
+          : .delta(
+              padding: dense
+                  ? EdgeInsetsGeometryDelta.value(
+                      const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                    )
+                  : null,
+              labelTextStyle: denseLabel,
+            ),
       child: Text(label, maxLines: 1, overflow: TextOverflow.ellipsis),
     );
 

@@ -87,6 +87,7 @@ class DetailTagChips extends HookConsumerWidget {
           SmallBadge(
             label: tag,
             variant: starred.value.contains(tag) ? .primary : .outline,
+            dense: true,
             onPress: () {
               starred.value = MiruSettings.toggleFavoriteTag(tag).toSet();
             },
