@@ -248,6 +248,23 @@ class MangaReader extends _$MangaReader {
   void Function(int groupIndex, int episodeIndex, int totalPages)?
   _onChapterCompleted;
 
+  /// Invoked on EVERY chain crossing with the chapter now being read and its
+  /// one-based page, so the shell can write that chapter's own history row.
+  ///
+  /// Both directions fire: a forward crossing must also refresh the chapter
+  /// being entered, and a BACKWARD crossing is a re-read that has to replace
+  /// the completed marker written when the reader first went past it —
+  /// otherwise returning to the previous chapter leaves its row at 100 % and
+  /// the resume position never moves.
+  void Function(int groupIndex, int episodeIndex, int page, int totalPages)?
+  _onChapterEntered;
+
+  /// Invoked on a BACKWARD crossing with the chapter being left and the page
+  /// the reader was last on, so that row keeps its reading position instead of
+  /// the completed marker the earlier forward crossing wrote.
+  void Function(int groupIndex, int episodeIndex, int page, int totalPages)?
+  _onChapterLeft;
+
   /// Episode indices with an in-flight adjacent-chapter fetch.
   final Set<int> _loadingSegments = {};
 
@@ -437,6 +454,10 @@ class MangaReader extends _$MangaReader {
     void Function(int groupIndex, int episodeIndex)? onTrackedEpisodeChanged,
     void Function(int groupIndex, int episodeIndex, int totalPages)?
     onChapterCompleted,
+    void Function(int groupIndex, int episodeIndex, int page, int totalPages)?
+    onChapterEntered,
+    void Function(int groupIndex, int episodeIndex, int page, int totalPages)?
+    onChapterLeft,
   }) {
     final key = '$groupIndex:$episodeIndex:$totalPage';
     diag(
@@ -529,6 +550,8 @@ class MangaReader extends _$MangaReader {
     _detailUrl = detailUrl;
     _onTrackedEpisodeChanged = onTrackedEpisodeChanged;
     _onChapterCompleted = onChapterCompleted;
+    _onChapterEntered = onChapterEntered;
+    _onChapterLeft = onChapterLeft;
     _loadingSegments.clear();
     _slotsCache = null;
     _slotsCacheKey = null;
@@ -871,6 +894,14 @@ class MangaReader extends _$MangaReader {
       return;
     }
     final previous = state.segments[state.trackedSegmentIndex];
+    // Where the reader sat in the chapter it is leaving, measured BEFORE the
+    // state write repoints itemPosition at the new segment.
+    final fromEpisode = previous.episodeIndex;
+    final fromPage = (state.itemPosition + 1).clamp(
+      1,
+      previous.items?.length ?? 1,
+    );
+    final fromTotal = previous.items?.length ?? 0;
     _internalChapterFlip = true;
     // A flip is live attribution: the reader crossed into another chapter and
     // its position is the reader's, however it compares with history.
@@ -928,6 +959,24 @@ class MangaReader extends _$MangaReader {
     );
     _onTrackedEpisodeChanged?.call(_groupIndex, segment.episodeIndex);
     debugOnTrackedEpisodeChanged?.call(_groupIndex, segment.episodeIndex);
+    // The chapter now being read is written by the shell, both directions.
+    // A forward crossing already had its OUTGOING row completed above; this
+    // adds the ENTERED chapter at the page the reader landed on. A backward
+    // crossing writes no completion (re-reading is not finishing), so without
+    // this the row it left at 100 % stays 100 % forever and returning to that
+    // chapter always resumes at its last page.
+    _onChapterEntered?.call(
+      _groupIndex,
+      segment.episodeIndex,
+      localPage + 1,
+      segment.items?.length ?? 0,
+    );
+    if (segment.episodeIndex < fromEpisode) {
+      // Crossing backward: the chapter being left keeps the page the reader
+      // was last on, so re-entering it resumes there instead of at the
+      // completed marker a forward crossing wrote.
+      _onChapterLeft?.call(_groupIndex, fromEpisode, fromPage, fromTotal);
+    }
   }
 
   /// One-shot: returns true when the reader itself flipped the tracked

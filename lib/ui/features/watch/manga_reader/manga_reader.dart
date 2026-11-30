@@ -224,12 +224,45 @@ class MiruMangaReader extends HookConsumerWidget {
           // Crossing forward finishes the outgoing chapter: its completion
           // write supersedes the armed snapshot (which holds the last
           // reported page, possibly mid-chapter after a fast fling).
+          // Crossing forward finishes the outgoing chapter. The write must
+          // name that chapter BY INDEX: state lands before the listeners fire,
+          // so by the time this runs the episode notifier's captured state
+          // already describes the CHAPTER BEING ENTERED — saving through the
+          // armed snapshot (or with no index) wrote the new chapter's total
+          // onto the outgoing row and left it unmarked.
           onChapterCompleted: (flipGroup, flipEpisode, totalFlipped) {
             historySave.value = null;
             withEpisode(
               (n) => n.saveHistory(
                 progress: totalFlipped,
                 totalProgress: totalFlipped,
+              ),
+            );
+          },
+          // Every crossing writes the chapter being READ, in both directions.
+          // The row carries that chapter's index and the page landed on, so
+          // going back to a chapter that was marked complete replaces the
+          // 100 % with the real page instead of resuming at its last page.
+          onChapterEntered: (flipGroup, flipEpisode, flipPage, flipTotal) {
+            historySave.value = null;
+            withEpisode(
+              (n) => n.saveHistoryFor(
+                episodeIndex: flipEpisode,
+                progress: flipPage,
+                totalProgress: flipTotal,
+              ),
+            );
+          },
+          // A backward crossing also refreshes the chapter being left, so its
+          // row keeps the page the reader was on instead of the completed
+          // marker written when the reader first went past it.
+          onChapterLeft: (flipGroup, flipEpisode, flipPage, flipTotal) {
+            historySave.value = null;
+            withEpisode(
+              (n) => n.saveHistoryFor(
+                episodeIndex: flipEpisode,
+                progress: flipPage,
+                totalProgress: flipTotal,
               ),
             );
           },

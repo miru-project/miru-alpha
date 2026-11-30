@@ -82,10 +82,38 @@ class EpisodeNotifier extends _$EpisodeNotifier {
     );
   }
 
+  /// Saves a history row for an explicit chapter, keeping its identity.
+  ///
+  /// The reader's own snapshot always names the CURRENTLY selected chapter, so
+  /// a chain crossing needs this: the row must describe the chapter the reader
+  /// entered (and, for a completion, the one it left), not whoever the episode
+  /// notifier happens to be pointing at when the write lands.
+  void saveHistoryFor({
+    required int episodeIndex,
+    required int progress,
+    required int totalProgress,
+  }) {
+    unawaited(
+      prepareHistorySave(
+        progress: progress,
+        totalProgress: totalProgress,
+        episodeIndex: episodeIndex,
+      )(),
+    );
+  }
+
   /// Captures dependencies while mounted for safe reader teardown.
+  ///
+  /// [progress] / [totalProgress] are clamped independently: the page count
+  /// belongs to a chapter the reader may have already left, so it must not be
+  /// clamped against the CURRENT chapter's total (a 19-page chapter reading
+  /// "19 / 18" collapses to 18 and the completion marker is lost). A caller
+  /// writing another chapter's completion therefore passes that chapter's own
+  /// total and keeps its identity by passing [episodeIndex].
   Future<void> Function() prepareHistorySave({
     required int progress,
     required int totalProgress,
+    int? episodeIndex,
   }) {
     final s = _capturedState;
     if (totalProgress <= 0 ||
@@ -94,11 +122,11 @@ class EpisodeNotifier extends _$EpisodeNotifier {
       return () async {};
     }
     final episodes = s.epGroup[s.selectedGroupIndex].urls;
-    if (s.selectedEpisodeIndex < 0 ||
-        s.selectedEpisodeIndex >= episodes.length) {
+    final targetEpisode = episodeIndex ?? s.selectedEpisodeIndex;
+    if (targetEpisode < 0 || targetEpisode >= episodes.length) {
       return () async {};
     }
-    final ep = episodes[s.selectedEpisodeIndex];
+    final ep = episodes[targetEpisode];
     final historyWriter = ref.read(historyPageProvider.notifier);
     final detail = detailPr;
     final detailWriter = detail == null ? null : ref.read(detail.notifier);
@@ -110,7 +138,7 @@ class EpisodeNotifier extends _$EpisodeNotifier {
       package: package,
       type: type.name,
       episodeGroupId: s.selectedGroupIndex,
-      episodeId: s.selectedEpisodeIndex,
+      episodeId: targetEpisode,
       progress: progress.clamp(0, totalProgress),
       cover: imageUrl,
       totalProgress: totalProgress,
@@ -134,9 +162,12 @@ class EpisodeNotifier extends _$EpisodeNotifier {
         return;
       }
 
+      // The tracker advance belongs to the chapter this row describes, not to
+      // whoever is selected now: a late completion write for the chapter the
+      // reader left must not advance the tracker past the one being read.
       if ((history.progress / history.totalProgress) >= 0.9) {
         if (trackers.isNotEmpty) {
-          final newProgress = s.selectedEpisodeIndex + 1;
+          final newProgress = targetEpisode + 1;
           Future<void> syncLocalTracker(proto.Tracker tracker) async {
             await MiruGrpcClient.dbClient.upsertTracker(
               proto.UpsertTrackerRequest()
