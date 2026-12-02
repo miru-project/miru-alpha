@@ -92,6 +92,7 @@ class _FakeEpisodes extends EpisodeNotifier {
   Future<void> Function() prepareHistorySave({
     required int progress,
     required int totalProgress,
+    int? episodeIndex,
   }) => () async {};
 }
 
