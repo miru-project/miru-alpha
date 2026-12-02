@@ -98,20 +98,12 @@ android {
             }
         }
         debug {
-            // Local debug installs sign with the SAME release key (the
-            // key.properties keystore) so a debug APK upgrades over a
-            // release install and vice versa instead of dying with
-            // INSTALL_FAILED_UPDATE_INCOMPATIBLE: signatures do not match.
-            // CI and fresh machines without key.properties keep the default
-            // debug keystore.
-            val releaseSigning = signingConfigs.findByName("release")
-            signingConfig = if (releaseSigning?.keyPassword != null) {
-                println("debug buildType: release key applied")
-                releaseSigning
-            } else {
-                println("debug buildType: default debug key applied")
-                signingConfigs.getByName("debug")
-            }
+            // A debug build is its own app (applicationIdSuffix ".debug") so it
+            // installs beside the release one instead of colliding with its
+            // signature — the collision is what produced
+            // INSTALL_FAILED_UPDATE_INCOMPATIBLE on every local run.
+            applicationIdSuffix = ".debug"
+            signingConfig = signingConfigs.getByName("debug")
         }
     }
     
