@@ -3,6 +3,38 @@ import 'dart:io';
 import 'package:path_provider/path_provider.dart';
 import 'package:path/path.dart' as path;
 
+/// Converts a directory-picker [Uri] to a filesystem path the Go core can
+/// write to.
+///
+/// On desktop the picker returns a `file:` URI and [Uri.toFilePath] converts
+/// it. On Android it returns a Storage Access Framework tree URI
+/// (`content://…/tree/primary%3ADownload%2FMiru`) — that has no file path,
+/// but its encoding maps 1:1 onto the real folder
+/// (`primary:Download/Miru` → `/storage/emulated/0/Download/Miru`), which the
+/// core's plain file I/O can use. Returns null when the tree cannot be
+/// decoded (a documents-provider tree outside the primary volume has no
+/// directly writable path).
+String? directoryPickerUriToPath(Uri uri) {
+  if (uri.scheme == 'file') return uri.toFilePath(windows: Platform.isWindows);
+  if (uri.scheme != 'content') return null;
+  final segments = uri.pathSegments;
+  final treeIndex = segments.indexOf('tree');
+  if (treeIndex < 0 || treeIndex + 1 >= segments.length) return null;
+  // The tree id is "primary:Download/Miru" (URI-decoded): volume prefix, then
+  // the folder path relative to that volume's root.
+  final tree = Uri.decodeComponent(segments[treeIndex + 1]);
+  final separator = tree.indexOf(':');
+  final volume = separator < 0 ? tree : tree.substring(0, separator);
+  final relative = separator < 0 ? '' : tree.substring(separator + 1);
+  const volumeRoots = {'primary': '/storage/emulated/0'};
+  final root = volumeRoots[volume];
+  if (root == null) return null;
+  final decoded = relative.isEmpty
+      ? root
+      : path.join(root, relative.split('/').map(Uri.decodeComponent).join('/'));
+  return decoded;
+}
+
 class MiruDirectory {
   static late final Directory _appDocDir;
   static late final Directory _appSupportDir;

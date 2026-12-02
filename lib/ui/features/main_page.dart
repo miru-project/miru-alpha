@@ -21,6 +21,7 @@ import 'package:miru_alpha/provider/search/search_page_provider.dart';
 import 'package:miru_alpha/provider/shell/shell_ui_provider.dart';
 import 'package:miru_alpha/provider/extension_page_notifier_provider.dart';
 import 'package:window_manager/window_manager.dart';
+import 'package:miru_alpha/utils/core/miru_directory.dart';
 import 'package:miru_alpha/utils/store/miru_settings.dart';
 import 'package:file_picker/file_picker.dart';
 
@@ -376,9 +377,11 @@ class _MainPageState extends ConsumerState<MainPage>
                     onPress: () async {
                       final result = await FilePicker.pickDirectory();
                       if (result == null) return;
+                      final path = directoryPickerUriToPath(result);
+                      if (path == null) return;
                       MiruSettings.setSettingSync(
                         SettingKey.downloadPath,
-                        result.toFilePath(windows: Platform.isWindows),
+                        path,
                       );
                       // Close the DIALOG's route. Popping the page's captured
                       // context resolved to the shell page (the dialog was

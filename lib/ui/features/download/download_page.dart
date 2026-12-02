@@ -1,7 +1,6 @@
-import 'dart:io';
-
 import 'package:material_ui/material_ui.dart';
 import 'package:miru_alpha/utils/core/i18n.dart';
+import 'package:miru_alpha/utils/core/miru_directory.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:miru_alpha/ui/features/download/mobile_download_page.dart';
@@ -65,10 +64,13 @@ class DownloadPage extends ConsumerWidget {
                 onPress: () async {
                   Uri? result = await FilePicker.pickDirectory();
                   if (result != null) {
-                    MiruSettings.setSettingSync(
-                      SettingKey.downloadPath,
-                      result.toFilePath(windows: Platform.isWindows),
-                    );
+                    final path = directoryPickerUriToPath(result);
+                    if (path != null) {
+                      MiruSettings.setSettingSync(
+                        SettingKey.downloadPath,
+                        path,
+                      );
+                    }
                   }
                 },
                 child: const Icon(Icons.folder_open),
@@ -163,12 +165,13 @@ class DownloadPageDesktopLayout extends ConsumerWidget {
                               onPress: () async {
                                 final result = await FilePicker.pickDirectory();
                                 if (result != null) {
-                                  MiruSettings.setSettingSync(
-                                    SettingKey.downloadPath,
-                                    result.toFilePath(
-                                      windows: Platform.isWindows,
-                                    ),
-                                  );
+                                  final path = directoryPickerUriToPath(result);
+                                  if (path != null) {
+                                    MiruSettings.setSettingSync(
+                                      SettingKey.downloadPath,
+                                      path,
+                                    );
+                                  }
                                 }
                               },
                               child: const Icon(FLucideIcons.folderOpen),
