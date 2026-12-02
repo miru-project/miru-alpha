@@ -17,6 +17,51 @@ import 'package:miru_alpha/provider/download_provider.dart';
 import 'package:miru_alpha/miru_core/proto/generate/proto/extension_model.pb.dart'
     as pb_extension;
 
+/// The picked variant, or null when the dialog was dismissed.
+typedef _VariantChoice = ({String url, String label});
+
+/// Asks which quality to download, from a ladder already probed read-only.
+Future<({String url, String label})?> showResolutionPickDialog(
+  BuildContext context,
+  List<({String label, String url, String codec, int bytes, bool estimated})>
+  variants,
+) {
+  return showFDialog<_VariantChoice>(
+    context: context,
+    builder: (context, _, animation) => MiruDialog(
+      animation: animation,
+      title: Text('media.select_resolution'.i18n),
+      body: SizedBox(
+        width: 300,
+        child: FSelectTileGroup<_VariantChoice>(
+          control: FMultiValueControl.managedRadio(
+            onChange: (picked) {
+              if (picked.isEmpty) return;
+              Navigator.of(context).pop(picked.first);
+            },
+          ),
+          maxHeight: 300,
+          children: [
+            for (final v in variants)
+              FSelectTile(
+                value: (url: v.url, label: v.label),
+                title: Text(v.label),
+                subtitle: v.codec.isEmpty ? null : Text(v.codec),
+              ),
+          ],
+        ),
+      ),
+      actions: [
+        FButton(
+          variant: .outline,
+          onPress: () => Navigator.of(context).pop(),
+          child: Text('common.cancel'.i18n),
+        ),
+      ],
+    ),
+  );
+}
+
 class DesktopTileList extends ConsumerWidget {
   final ExtensionEpisodeGroup group;
   final ExtensionMeta meta;
@@ -32,6 +77,41 @@ class DesktopTileList extends ConsumerWidget {
     required this.detail,
   });
 
+  /// Queues the download for the chosen variant. Called once — the ladder is
+  /// read by [ProbeMedia] BEFORE this, so this is never the call that discovers
+  /// the resolutions.
+  Future<void> _enqueueDownload({
+    required String url,
+    required String title,
+    required String key,
+    required Map<String, String> headers,
+    required ExtensionWatchBangumiType type,
+    required String watchUrl,
+  }) async {
+    final tempDir = await MiruDirectory.getTempDownloadDirectory();
+    await MiruGrpcClient.downloadClient.download(
+      proto.DownloadRequest(
+        url: url,
+        downloadPath: p.join(tempDir, title),
+        mediaType: type.downloadMedia,
+        category: meta.type.category,
+        package: meta.packageName,
+        detailUrl: detailUrl,
+        title: title,
+        key: key,
+        watchUrl: watchUrl,
+      )..headers.addAll(headers),
+    );
+  }
+
+  /// Resolves, PROBES the ladder read-only, and only then asks the user which
+  /// quality to download — one task queued, ever.
+  ///
+  /// The old shape queued the master playlist first and read its
+  /// `variantSummary` off the download response: on HLS that started a real
+  /// task (visible in the download list), showed the picker AFTER the download
+  /// had begun, and Cancel left the master task running. ProbeMedia answers
+  /// the same question without queueing anything.
   Future<void> _startDownload({
     required String url,
     required String title,
@@ -43,71 +123,44 @@ class DesktopTileList extends ConsumerWidget {
     required WidgetRef ref,
   }) async {
     try {
-      final tempDir = await MiruDirectory.getTempDownloadDirectory();
-      final res = await MiruGrpcClient.downloadClient.download(
-        proto.DownloadRequest(
+      final notifier = ref.read(downloadProvider.notifier);
+      notifier.startPreparing(key);
+      proto.ProbeMediaResponse probe;
+      try {
+        probe = await MiruCoreEndpoint.probeMedia(
           url: url,
-          downloadPath: p.join(tempDir, title),
-          mediaType: type.downloadMedia,
-          category: meta.type.category,
-          package: meta.packageName,
-          detailUrl: detailUrl,
-          title: title,
-          key: key,
-          watchUrl: watchUrl,
-        )..headers.addAll(headers),
-      );
-
-      if (res.variantSummary.isNotEmpty) {
-        if (!context.mounted) return;
-        showFDialog(
-          context: context,
-          builder: (context, _, animation) => MiruDialog(
-            animation: animation,
-            title: Text('media.select_resolution'.i18n),
-            body: SizedBox(
-              width: 300,
-              height: 300,
-              child: FTileGroup.builder(
-                count: res.variantSummary.length,
-                tileBuilder: (context, index) {
-                  final variant = res.variantSummary[index];
-                  return FTile(
-                    title: Text(variant.resolution),
-                    subtitle: Text(variant.codec),
-                    onPress: () async {
-                      Navigator.of(context).pop();
-                      await _startDownload(
-                        watchUrl: watchUrl,
-                        type: type,
-                        url: variant.url,
-                        title: title,
-                        key: key,
-                        context: context,
-                        headers: headers,
-                        ref: ref,
-                      );
-                    },
-                  );
-                },
-              ),
-            ),
-            actions: [
-              FButton(
-                variant: .outline,
-                onPress: () => Navigator.of(context).pop(),
-                child: Text('common.cancel'.i18n),
-              ),
-            ],
-          ),
+          mediaType: type.name,
+          headers: headers,
         );
-        return;
+      } finally {
+        notifier.finishPreparing(key);
       }
 
+      final variants = [
+        for (final v in probe.variants)
+          if (v.url.isNotEmpty)
+            (
+              label: v.resolution.isEmpty ? 'auto' : v.resolution,
+              url: v.url,
+              codec: v.codec,
+              bytes: v.estimatedBytes.toInt(),
+              estimated: probe.estimated,
+            ),
+      ];
+
+      if (!context.mounted) return;
+      final picked = await showResolutionPickDialog(context, variants);
+      if (picked == null) return; // cancelled: nothing queued
+
+      await _enqueueDownload(
+        url: picked.url,
+        title: title,
+        key: key,
+        headers: headers,
+        type: type,
+        watchUrl: watchUrl,
+      );
       showSimpleToast('media.download_started'.i18n);
-      if (context.mounted) {
-        Navigator.of(context).pop();
-      }
     } catch (e) {
       logger.severe('Failed to start download: $e');
       showSimpleToast('${'media.failed_to_start_download'.i18n}: $e');

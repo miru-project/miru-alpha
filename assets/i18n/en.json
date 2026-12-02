@@ -781,7 +781,19 @@
     "open_folder_failed": "Could not open the download folder",
     "delete_record_failed": "Could not remove {title} from the list",
     "finished_toast": "Finished downloading {title}",
-    "failed_toast": "Failed to download {title}: {reason}"
+    "failed_toast": "Failed to download {title}: {reason}",
+    "choose_source": "{count} sources · pick one",
+    "source_label": "Source",
+    "cta_format": "Download {format} stream",
+    "cta_sized": "Download · {size}",
+    "cta_format_sized": "Download {format}",
+    "one_quality": "{count} qualities available",
+    "probing": "Reading available qualities…",
+    "remember_quality": "Remember preferred quality",
+    "remember_quality_desc": "Use {quality} automatically for the next episodes",
+    "cta_plain": "Download",
+    "cta_resolution": "Download {quality}",
+    "sheet_failed": "Could not resolve this episode. Close and try another mirror."
   },
   "search": {
     "load_failed": "Failed to load search",

@@ -1,5 +1,6 @@
 import 'package:widgetbook/widgetbook.dart';
 
+import 'download_bottom_sheets.dart';
 import 'update_flow.dart';
 
 /// The prototyping folder: knob-driven explorations, not assertions.
@@ -14,6 +15,6 @@ import 'update_flow.dart';
 WidgetbookFolder buildPrototypingFolder() {
   return WidgetbookFolder(
     name: 'Prototyping',
-    children: [updateFlowComponent()],
+    children: [updateFlowComponent(), buildDownloadSheetComponent()],
   );
 }

@@ -21,21 +21,21 @@ export 'package:protobuf/protobuf.dart' show GeneratedMessageGenericExtensions;
 
 /// Dow
 class GetDownloadStatusRequest extends $pb.GeneratedMessage {
-  factory GetDownloadStatusRequest() => create();
+  factory GetDownloadStatusRequest() => GetDownloadStatusRequest._();
 
   GetDownloadStatusRequest._();
 
   factory GetDownloadStatusRequest.fromBuffer($core.List<$core.int> data,
           [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
-      create()..mergeFromBuffer(data, registry);
+      GetDownloadStatusRequest()..mergeFromBuffer(data, registry);
   factory GetDownloadStatusRequest.fromJson($core.String json,
           [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
-      create()..mergeFromJson(json, registry);
+      GetDownloadStatusRequest()..mergeFromJson(json, registry);
 
   static final $pb.BuilderInfo _i = $pb.BuilderInfo(
       _omitMessageNames ? '' : 'GetDownloadStatusRequest',
       package: const $pb.PackageName(_omitMessageNames ? '' : 'miru'),
-      createEmptyInstance: create)
+      createEmptyInstance: GetDownloadStatusRequest.$_createMessage)
     ..hasRequiredFields = false;
 
   @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
@@ -50,12 +50,17 @@ class GetDownloadStatusRequest extends $pb.GeneratedMessage {
   $pb.BuilderInfo get info_ => _i;
 
   @$core.pragma('dart2js:noInline')
+  @$core.Deprecated(
+      'Use GetDownloadStatusRequest() / GetDownloadStatusRequest.new instead')
   static GetDownloadStatusRequest create() => GetDownloadStatusRequest._();
+  static $pb.GeneratedMessage $_createMessage() => GetDownloadStatusRequest._();
   @$core.override
-  GetDownloadStatusRequest createEmptyInstance() => create();
+  GetDownloadStatusRequest createEmptyInstance() =>
+      GetDownloadStatusRequest._();
   @$core.pragma('dart2js:noInline')
   static GetDownloadStatusRequest getDefault() => _defaultInstance ??=
-      $pb.GeneratedMessage.$_defaultFor<GetDownloadStatusRequest>(create);
+      $pb.GeneratedMessage.$_defaultFor<GetDownloadStatusRequest>(
+          GetDownloadStatusRequest.$_createMessage);
   static GetDownloadStatusRequest? _defaultInstance;
 }
 
@@ -64,7 +69,7 @@ class GetDownloadStatusResponse extends $pb.GeneratedMessage {
     $core.Iterable<$core.MapEntry<$core.int, $1.DownloadProgress>>?
         downloadStatus,
   }) {
-    final result = create();
+    final result = GetDownloadStatusResponse._();
     if (downloadStatus != null)
       result.downloadStatus.addEntries(downloadStatus);
     return result;
@@ -74,21 +79,21 @@ class GetDownloadStatusResponse extends $pb.GeneratedMessage {
 
   factory GetDownloadStatusResponse.fromBuffer($core.List<$core.int> data,
           [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
-      create()..mergeFromBuffer(data, registry);
+      GetDownloadStatusResponse()..mergeFromBuffer(data, registry);
   factory GetDownloadStatusResponse.fromJson($core.String json,
           [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
-      create()..mergeFromJson(json, registry);
+      GetDownloadStatusResponse()..mergeFromJson(json, registry);
 
   static final $pb.BuilderInfo _i = $pb.BuilderInfo(
       _omitMessageNames ? '' : 'GetDownloadStatusResponse',
       package: const $pb.PackageName(_omitMessageNames ? '' : 'miru'),
-      createEmptyInstance: create)
+      createEmptyInstance: GetDownloadStatusResponse.$_createMessage)
     ..m<$core.int, $1.DownloadProgress>(
         1, _omitFieldNames ? '' : 'downloadStatus',
         entryClassName: 'GetDownloadStatusResponse.DownloadStatusEntry',
         keyFieldType: $pb.PbFieldType.O3,
         valueFieldType: $pb.PbFieldType.OM,
-        valueCreator: $1.DownloadProgress.create,
+        valueCreator: $1.DownloadProgress.$_createMessage,
         valueDefaultOrMaker: $1.DownloadProgress.getDefault,
         packageName: const $pb.PackageName('miru'))
     ..hasRequiredFields = false;
@@ -105,12 +110,18 @@ class GetDownloadStatusResponse extends $pb.GeneratedMessage {
   $pb.BuilderInfo get info_ => _i;
 
   @$core.pragma('dart2js:noInline')
+  @$core.Deprecated(
+      'Use GetDownloadStatusResponse() / GetDownloadStatusResponse.new instead')
   static GetDownloadStatusResponse create() => GetDownloadStatusResponse._();
+  static $pb.GeneratedMessage $_createMessage() =>
+      GetDownloadStatusResponse._();
   @$core.override
-  GetDownloadStatusResponse createEmptyInstance() => create();
+  GetDownloadStatusResponse createEmptyInstance() =>
+      GetDownloadStatusResponse._();
   @$core.pragma('dart2js:noInline')
   static GetDownloadStatusResponse getDefault() => _defaultInstance ??=
-      $pb.GeneratedMessage.$_defaultFor<GetDownloadStatusResponse>(create);
+      $pb.GeneratedMessage.$_defaultFor<GetDownloadStatusResponse>(
+          GetDownloadStatusResponse.$_createMessage);
   static GetDownloadStatusResponse? _defaultInstance;
 
   @$pb.TagNumber(1)
@@ -121,7 +132,7 @@ class CancelDownloadRequest extends $pb.GeneratedMessage {
   factory CancelDownloadRequest({
     $core.int? taskId,
   }) {
-    final result = create();
+    final result = CancelDownloadRequest._();
     if (taskId != null) result.taskId = taskId;
     return result;
   }
@@ -130,15 +141,15 @@ class CancelDownloadRequest extends $pb.GeneratedMessage {
 
   factory CancelDownloadRequest.fromBuffer($core.List<$core.int> data,
           [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
-      create()..mergeFromBuffer(data, registry);
+      CancelDownloadRequest()..mergeFromBuffer(data, registry);
   factory CancelDownloadRequest.fromJson($core.String json,
           [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
-      create()..mergeFromJson(json, registry);
+      CancelDownloadRequest()..mergeFromJson(json, registry);
 
   static final $pb.BuilderInfo _i = $pb.BuilderInfo(
       _omitMessageNames ? '' : 'CancelDownloadRequest',
       package: const $pb.PackageName(_omitMessageNames ? '' : 'miru'),
-      createEmptyInstance: create)
+      createEmptyInstance: CancelDownloadRequest.$_createMessage)
     ..aI(1, _omitFieldNames ? '' : 'taskId')
     ..hasRequiredFields = false;
 
@@ -154,12 +165,16 @@ class CancelDownloadRequest extends $pb.GeneratedMessage {
   $pb.BuilderInfo get info_ => _i;
 
   @$core.pragma('dart2js:noInline')
+  @$core.Deprecated(
+      'Use CancelDownloadRequest() / CancelDownloadRequest.new instead')
   static CancelDownloadRequest create() => CancelDownloadRequest._();
+  static $pb.GeneratedMessage $_createMessage() => CancelDownloadRequest._();
   @$core.override
-  CancelDownloadRequest createEmptyInstance() => create();
+  CancelDownloadRequest createEmptyInstance() => CancelDownloadRequest._();
   @$core.pragma('dart2js:noInline')
   static CancelDownloadRequest getDefault() => _defaultInstance ??=
-      $pb.GeneratedMessage.$_defaultFor<CancelDownloadRequest>(create);
+      $pb.GeneratedMessage.$_defaultFor<CancelDownloadRequest>(
+          CancelDownloadRequest.$_createMessage);
   static CancelDownloadRequest? _defaultInstance;
 
   @$pb.TagNumber(1)
@@ -176,7 +191,7 @@ class CancelDownloadResponse extends $pb.GeneratedMessage {
   factory CancelDownloadResponse({
     $core.String? message,
   }) {
-    final result = create();
+    final result = CancelDownloadResponse._();
     if (message != null) result.message = message;
     return result;
   }
@@ -185,15 +200,15 @@ class CancelDownloadResponse extends $pb.GeneratedMessage {
 
   factory CancelDownloadResponse.fromBuffer($core.List<$core.int> data,
           [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
-      create()..mergeFromBuffer(data, registry);
+      CancelDownloadResponse()..mergeFromBuffer(data, registry);
   factory CancelDownloadResponse.fromJson($core.String json,
           [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
-      create()..mergeFromJson(json, registry);
+      CancelDownloadResponse()..mergeFromJson(json, registry);
 
   static final $pb.BuilderInfo _i = $pb.BuilderInfo(
       _omitMessageNames ? '' : 'CancelDownloadResponse',
       package: const $pb.PackageName(_omitMessageNames ? '' : 'miru'),
-      createEmptyInstance: create)
+      createEmptyInstance: CancelDownloadResponse.$_createMessage)
     ..aOS(1, _omitFieldNames ? '' : 'message')
     ..hasRequiredFields = false;
 
@@ -209,12 +224,16 @@ class CancelDownloadResponse extends $pb.GeneratedMessage {
   $pb.BuilderInfo get info_ => _i;
 
   @$core.pragma('dart2js:noInline')
+  @$core.Deprecated(
+      'Use CancelDownloadResponse() / CancelDownloadResponse.new instead')
   static CancelDownloadResponse create() => CancelDownloadResponse._();
+  static $pb.GeneratedMessage $_createMessage() => CancelDownloadResponse._();
   @$core.override
-  CancelDownloadResponse createEmptyInstance() => create();
+  CancelDownloadResponse createEmptyInstance() => CancelDownloadResponse._();
   @$core.pragma('dart2js:noInline')
   static CancelDownloadResponse getDefault() => _defaultInstance ??=
-      $pb.GeneratedMessage.$_defaultFor<CancelDownloadResponse>(create);
+      $pb.GeneratedMessage.$_defaultFor<CancelDownloadResponse>(
+          CancelDownloadResponse.$_createMessage);
   static CancelDownloadResponse? _defaultInstance;
 
   @$pb.TagNumber(1)
@@ -231,7 +250,7 @@ class ResumeDownloadRequest extends $pb.GeneratedMessage {
   factory ResumeDownloadRequest({
     $core.int? taskId,
   }) {
-    final result = create();
+    final result = ResumeDownloadRequest._();
     if (taskId != null) result.taskId = taskId;
     return result;
   }
@@ -240,15 +259,15 @@ class ResumeDownloadRequest extends $pb.GeneratedMessage {
 
   factory ResumeDownloadRequest.fromBuffer($core.List<$core.int> data,
           [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
-      create()..mergeFromBuffer(data, registry);
+      ResumeDownloadRequest()..mergeFromBuffer(data, registry);
   factory ResumeDownloadRequest.fromJson($core.String json,
           [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
-      create()..mergeFromJson(json, registry);
+      ResumeDownloadRequest()..mergeFromJson(json, registry);
 
   static final $pb.BuilderInfo _i = $pb.BuilderInfo(
       _omitMessageNames ? '' : 'ResumeDownloadRequest',
       package: const $pb.PackageName(_omitMessageNames ? '' : 'miru'),
-      createEmptyInstance: create)
+      createEmptyInstance: ResumeDownloadRequest.$_createMessage)
     ..aI(1, _omitFieldNames ? '' : 'taskId')
     ..hasRequiredFields = false;
 
@@ -264,12 +283,16 @@ class ResumeDownloadRequest extends $pb.GeneratedMessage {
   $pb.BuilderInfo get info_ => _i;
 
   @$core.pragma('dart2js:noInline')
+  @$core.Deprecated(
+      'Use ResumeDownloadRequest() / ResumeDownloadRequest.new instead')
   static ResumeDownloadRequest create() => ResumeDownloadRequest._();
+  static $pb.GeneratedMessage $_createMessage() => ResumeDownloadRequest._();
   @$core.override
-  ResumeDownloadRequest createEmptyInstance() => create();
+  ResumeDownloadRequest createEmptyInstance() => ResumeDownloadRequest._();
   @$core.pragma('dart2js:noInline')
   static ResumeDownloadRequest getDefault() => _defaultInstance ??=
-      $pb.GeneratedMessage.$_defaultFor<ResumeDownloadRequest>(create);
+      $pb.GeneratedMessage.$_defaultFor<ResumeDownloadRequest>(
+          ResumeDownloadRequest.$_createMessage);
   static ResumeDownloadRequest? _defaultInstance;
 
   @$pb.TagNumber(1)
@@ -286,7 +309,7 @@ class ResumeDownloadResponse extends $pb.GeneratedMessage {
   factory ResumeDownloadResponse({
     $core.String? message,
   }) {
-    final result = create();
+    final result = ResumeDownloadResponse._();
     if (message != null) result.message = message;
     return result;
   }
@@ -295,15 +318,15 @@ class ResumeDownloadResponse extends $pb.GeneratedMessage {
 
   factory ResumeDownloadResponse.fromBuffer($core.List<$core.int> data,
           [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
-      create()..mergeFromBuffer(data, registry);
+      ResumeDownloadResponse()..mergeFromBuffer(data, registry);
   factory ResumeDownloadResponse.fromJson($core.String json,
           [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
-      create()..mergeFromJson(json, registry);
+      ResumeDownloadResponse()..mergeFromJson(json, registry);
 
   static final $pb.BuilderInfo _i = $pb.BuilderInfo(
       _omitMessageNames ? '' : 'ResumeDownloadResponse',
       package: const $pb.PackageName(_omitMessageNames ? '' : 'miru'),
-      createEmptyInstance: create)
+      createEmptyInstance: ResumeDownloadResponse.$_createMessage)
     ..aOS(1, _omitFieldNames ? '' : 'message')
     ..hasRequiredFields = false;
 
@@ -319,12 +342,16 @@ class ResumeDownloadResponse extends $pb.GeneratedMessage {
   $pb.BuilderInfo get info_ => _i;
 
   @$core.pragma('dart2js:noInline')
+  @$core.Deprecated(
+      'Use ResumeDownloadResponse() / ResumeDownloadResponse.new instead')
   static ResumeDownloadResponse create() => ResumeDownloadResponse._();
+  static $pb.GeneratedMessage $_createMessage() => ResumeDownloadResponse._();
   @$core.override
-  ResumeDownloadResponse createEmptyInstance() => create();
+  ResumeDownloadResponse createEmptyInstance() => ResumeDownloadResponse._();
   @$core.pragma('dart2js:noInline')
   static ResumeDownloadResponse getDefault() => _defaultInstance ??=
-      $pb.GeneratedMessage.$_defaultFor<ResumeDownloadResponse>(create);
+      $pb.GeneratedMessage.$_defaultFor<ResumeDownloadResponse>(
+          ResumeDownloadResponse.$_createMessage);
   static ResumeDownloadResponse? _defaultInstance;
 
   @$pb.TagNumber(1)
@@ -341,7 +368,7 @@ class PauseDownloadRequest extends $pb.GeneratedMessage {
   factory PauseDownloadRequest({
     $core.int? taskId,
   }) {
-    final result = create();
+    final result = PauseDownloadRequest._();
     if (taskId != null) result.taskId = taskId;
     return result;
   }
@@ -350,15 +377,15 @@ class PauseDownloadRequest extends $pb.GeneratedMessage {
 
   factory PauseDownloadRequest.fromBuffer($core.List<$core.int> data,
           [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
-      create()..mergeFromBuffer(data, registry);
+      PauseDownloadRequest()..mergeFromBuffer(data, registry);
   factory PauseDownloadRequest.fromJson($core.String json,
           [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
-      create()..mergeFromJson(json, registry);
+      PauseDownloadRequest()..mergeFromJson(json, registry);
 
   static final $pb.BuilderInfo _i = $pb.BuilderInfo(
       _omitMessageNames ? '' : 'PauseDownloadRequest',
       package: const $pb.PackageName(_omitMessageNames ? '' : 'miru'),
-      createEmptyInstance: create)
+      createEmptyInstance: PauseDownloadRequest.$_createMessage)
     ..aI(1, _omitFieldNames ? '' : 'taskId')
     ..hasRequiredFields = false;
 
@@ -373,12 +400,16 @@ class PauseDownloadRequest extends $pb.GeneratedMessage {
   $pb.BuilderInfo get info_ => _i;
 
   @$core.pragma('dart2js:noInline')
+  @$core.Deprecated(
+      'Use PauseDownloadRequest() / PauseDownloadRequest.new instead')
   static PauseDownloadRequest create() => PauseDownloadRequest._();
+  static $pb.GeneratedMessage $_createMessage() => PauseDownloadRequest._();
   @$core.override
-  PauseDownloadRequest createEmptyInstance() => create();
+  PauseDownloadRequest createEmptyInstance() => PauseDownloadRequest._();
   @$core.pragma('dart2js:noInline')
   static PauseDownloadRequest getDefault() => _defaultInstance ??=
-      $pb.GeneratedMessage.$_defaultFor<PauseDownloadRequest>(create);
+      $pb.GeneratedMessage.$_defaultFor<PauseDownloadRequest>(
+          PauseDownloadRequest.$_createMessage);
   static PauseDownloadRequest? _defaultInstance;
 
   @$pb.TagNumber(1)
@@ -395,7 +426,7 @@ class PauseDownloadResponse extends $pb.GeneratedMessage {
   factory PauseDownloadResponse({
     $core.String? message,
   }) {
-    final result = create();
+    final result = PauseDownloadResponse._();
     if (message != null) result.message = message;
     return result;
   }
@@ -404,15 +435,15 @@ class PauseDownloadResponse extends $pb.GeneratedMessage {
 
   factory PauseDownloadResponse.fromBuffer($core.List<$core.int> data,
           [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
-      create()..mergeFromBuffer(data, registry);
+      PauseDownloadResponse()..mergeFromBuffer(data, registry);
   factory PauseDownloadResponse.fromJson($core.String json,
           [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
-      create()..mergeFromJson(json, registry);
+      PauseDownloadResponse()..mergeFromJson(json, registry);
 
   static final $pb.BuilderInfo _i = $pb.BuilderInfo(
       _omitMessageNames ? '' : 'PauseDownloadResponse',
       package: const $pb.PackageName(_omitMessageNames ? '' : 'miru'),
-      createEmptyInstance: create)
+      createEmptyInstance: PauseDownloadResponse.$_createMessage)
     ..aOS(1, _omitFieldNames ? '' : 'message')
     ..hasRequiredFields = false;
 
@@ -428,12 +459,16 @@ class PauseDownloadResponse extends $pb.GeneratedMessage {
   $pb.BuilderInfo get info_ => _i;
 
   @$core.pragma('dart2js:noInline')
+  @$core.Deprecated(
+      'Use PauseDownloadResponse() / PauseDownloadResponse.new instead')
   static PauseDownloadResponse create() => PauseDownloadResponse._();
+  static $pb.GeneratedMessage $_createMessage() => PauseDownloadResponse._();
   @$core.override
-  PauseDownloadResponse createEmptyInstance() => create();
+  PauseDownloadResponse createEmptyInstance() => PauseDownloadResponse._();
   @$core.pragma('dart2js:noInline')
   static PauseDownloadResponse getDefault() => _defaultInstance ??=
-      $pb.GeneratedMessage.$_defaultFor<PauseDownloadResponse>(create);
+      $pb.GeneratedMessage.$_defaultFor<PauseDownloadResponse>(
+          PauseDownloadResponse.$_createMessage);
   static PauseDownloadResponse? _defaultInstance;
 
   @$pb.TagNumber(1)
@@ -459,7 +494,7 @@ class DownloadRequest extends $pb.GeneratedMessage {
     $core.String? watchUrl,
     $1.DownloadCategory? category,
   }) {
-    final result = create();
+    final result = DownloadRequest._();
     if (url != null) result.url = url;
     if (downloadPath != null) result.downloadPath = downloadPath;
     if (headers != null) result.headers.addEntries(headers);
@@ -477,15 +512,15 @@ class DownloadRequest extends $pb.GeneratedMessage {
 
   factory DownloadRequest.fromBuffer($core.List<$core.int> data,
           [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
-      create()..mergeFromBuffer(data, registry);
+      DownloadRequest()..mergeFromBuffer(data, registry);
   factory DownloadRequest.fromJson($core.String json,
           [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
-      create()..mergeFromJson(json, registry);
+      DownloadRequest()..mergeFromJson(json, registry);
 
   static final $pb.BuilderInfo _i = $pb.BuilderInfo(
       _omitMessageNames ? '' : 'DownloadRequest',
       package: const $pb.PackageName(_omitMessageNames ? '' : 'miru'),
-      createEmptyInstance: create)
+      createEmptyInstance: DownloadRequest.$_createMessage)
     ..aOS(1, _omitFieldNames ? '' : 'url')
     ..aOS(2, _omitFieldNames ? '' : 'downloadPath')
     ..m<$core.String, $core.String>(3, _omitFieldNames ? '' : 'headers',
@@ -515,12 +550,15 @@ class DownloadRequest extends $pb.GeneratedMessage {
   $pb.BuilderInfo get info_ => _i;
 
   @$core.pragma('dart2js:noInline')
+  @$core.Deprecated('Use DownloadRequest() / DownloadRequest.new instead')
   static DownloadRequest create() => DownloadRequest._();
+  static $pb.GeneratedMessage $_createMessage() => DownloadRequest._();
   @$core.override
-  DownloadRequest createEmptyInstance() => create();
+  DownloadRequest createEmptyInstance() => DownloadRequest._();
   @$core.pragma('dart2js:noInline')
-  static DownloadRequest getDefault() => _defaultInstance ??=
-      $pb.GeneratedMessage.$_defaultFor<DownloadRequest>(create);
+  static DownloadRequest getDefault() =>
+      _defaultInstance ??= $pb.GeneratedMessage.$_defaultFor<DownloadRequest>(
+          DownloadRequest.$_createMessage);
   static DownloadRequest? _defaultInstance;
 
   @$pb.TagNumber(1)
@@ -615,7 +653,7 @@ class DownloadResponse extends $pb.GeneratedMessage {
     $core.Iterable<$1.AvailableHlsVariant>? variantSummary,
     $core.bool? isDownloading,
   }) {
-    final result = create();
+    final result = DownloadResponse._();
     if (taskId != null) result.taskId = taskId;
     if (variantSummary != null) result.variantSummary.addAll(variantSummary);
     if (isDownloading != null) result.isDownloading = isDownloading;
@@ -626,18 +664,18 @@ class DownloadResponse extends $pb.GeneratedMessage {
 
   factory DownloadResponse.fromBuffer($core.List<$core.int> data,
           [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
-      create()..mergeFromBuffer(data, registry);
+      DownloadResponse()..mergeFromBuffer(data, registry);
   factory DownloadResponse.fromJson($core.String json,
           [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
-      create()..mergeFromJson(json, registry);
+      DownloadResponse()..mergeFromJson(json, registry);
 
   static final $pb.BuilderInfo _i = $pb.BuilderInfo(
       _omitMessageNames ? '' : 'DownloadResponse',
       package: const $pb.PackageName(_omitMessageNames ? '' : 'miru'),
-      createEmptyInstance: create)
+      createEmptyInstance: DownloadResponse.$_createMessage)
     ..aI(1, _omitFieldNames ? '' : 'taskId')
     ..pPM<$1.AvailableHlsVariant>(2, _omitFieldNames ? '' : 'variantSummary',
-        subBuilder: $1.AvailableHlsVariant.create)
+        subBuilder: $1.AvailableHlsVariant.$_createMessage)
     ..aOB(3, _omitFieldNames ? '' : 'isDownloading')
     ..hasRequiredFields = false;
 
@@ -652,12 +690,15 @@ class DownloadResponse extends $pb.GeneratedMessage {
   $pb.BuilderInfo get info_ => _i;
 
   @$core.pragma('dart2js:noInline')
+  @$core.Deprecated('Use DownloadResponse() / DownloadResponse.new instead')
   static DownloadResponse create() => DownloadResponse._();
+  static $pb.GeneratedMessage $_createMessage() => DownloadResponse._();
   @$core.override
-  DownloadResponse createEmptyInstance() => create();
+  DownloadResponse createEmptyInstance() => DownloadResponse._();
   @$core.pragma('dart2js:noInline')
-  static DownloadResponse getDefault() => _defaultInstance ??=
-      $pb.GeneratedMessage.$_defaultFor<DownloadResponse>(create);
+  static DownloadResponse getDefault() =>
+      _defaultInstance ??= $pb.GeneratedMessage.$_defaultFor<DownloadResponse>(
+          DownloadResponse.$_createMessage);
   static DownloadResponse? _defaultInstance;
 
   @$pb.TagNumber(1)
@@ -687,7 +728,7 @@ class GetAllDownloadsRequest extends $pb.GeneratedMessage {
     $core.int? page,
     $core.int? pageSize,
   }) {
-    final result = create();
+    final result = GetAllDownloadsRequest._();
     if (page != null) result.page = page;
     if (pageSize != null) result.pageSize = pageSize;
     return result;
@@ -697,15 +738,15 @@ class GetAllDownloadsRequest extends $pb.GeneratedMessage {
 
   factory GetAllDownloadsRequest.fromBuffer($core.List<$core.int> data,
           [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
-      create()..mergeFromBuffer(data, registry);
+      GetAllDownloadsRequest()..mergeFromBuffer(data, registry);
   factory GetAllDownloadsRequest.fromJson($core.String json,
           [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
-      create()..mergeFromJson(json, registry);
+      GetAllDownloadsRequest()..mergeFromJson(json, registry);
 
   static final $pb.BuilderInfo _i = $pb.BuilderInfo(
       _omitMessageNames ? '' : 'GetAllDownloadsRequest',
       package: const $pb.PackageName(_omitMessageNames ? '' : 'miru'),
-      createEmptyInstance: create)
+      createEmptyInstance: GetAllDownloadsRequest.$_createMessage)
     ..aI(1, _omitFieldNames ? '' : 'page')
     ..aI(2, _omitFieldNames ? '' : 'pageSize')
     ..hasRequiredFields = false;
@@ -722,12 +763,16 @@ class GetAllDownloadsRequest extends $pb.GeneratedMessage {
   $pb.BuilderInfo get info_ => _i;
 
   @$core.pragma('dart2js:noInline')
+  @$core.Deprecated(
+      'Use GetAllDownloadsRequest() / GetAllDownloadsRequest.new instead')
   static GetAllDownloadsRequest create() => GetAllDownloadsRequest._();
+  static $pb.GeneratedMessage $_createMessage() => GetAllDownloadsRequest._();
   @$core.override
-  GetAllDownloadsRequest createEmptyInstance() => create();
+  GetAllDownloadsRequest createEmptyInstance() => GetAllDownloadsRequest._();
   @$core.pragma('dart2js:noInline')
   static GetAllDownloadsRequest getDefault() => _defaultInstance ??=
-      $pb.GeneratedMessage.$_defaultFor<GetAllDownloadsRequest>(create);
+      $pb.GeneratedMessage.$_defaultFor<GetAllDownloadsRequest>(
+          GetAllDownloadsRequest.$_createMessage);
   static GetAllDownloadsRequest? _defaultInstance;
 
   @$pb.TagNumber(1)
@@ -753,7 +798,7 @@ class GetAllDownloadsResponse extends $pb.GeneratedMessage {
   factory GetAllDownloadsResponse({
     $core.Iterable<$1.Download>? downloads,
   }) {
-    final result = create();
+    final result = GetAllDownloadsResponse._();
     if (downloads != null) result.downloads.addAll(downloads);
     return result;
   }
@@ -762,17 +807,17 @@ class GetAllDownloadsResponse extends $pb.GeneratedMessage {
 
   factory GetAllDownloadsResponse.fromBuffer($core.List<$core.int> data,
           [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
-      create()..mergeFromBuffer(data, registry);
+      GetAllDownloadsResponse()..mergeFromBuffer(data, registry);
   factory GetAllDownloadsResponse.fromJson($core.String json,
           [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
-      create()..mergeFromJson(json, registry);
+      GetAllDownloadsResponse()..mergeFromJson(json, registry);
 
   static final $pb.BuilderInfo _i = $pb.BuilderInfo(
       _omitMessageNames ? '' : 'GetAllDownloadsResponse',
       package: const $pb.PackageName(_omitMessageNames ? '' : 'miru'),
-      createEmptyInstance: create)
+      createEmptyInstance: GetAllDownloadsResponse.$_createMessage)
     ..pPM<$1.Download>(1, _omitFieldNames ? '' : 'downloads',
-        subBuilder: $1.Download.create)
+        subBuilder: $1.Download.$_createMessage)
     ..hasRequiredFields = false;
 
   @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
@@ -787,12 +832,16 @@ class GetAllDownloadsResponse extends $pb.GeneratedMessage {
   $pb.BuilderInfo get info_ => _i;
 
   @$core.pragma('dart2js:noInline')
+  @$core.Deprecated(
+      'Use GetAllDownloadsResponse() / GetAllDownloadsResponse.new instead')
   static GetAllDownloadsResponse create() => GetAllDownloadsResponse._();
+  static $pb.GeneratedMessage $_createMessage() => GetAllDownloadsResponse._();
   @$core.override
-  GetAllDownloadsResponse createEmptyInstance() => create();
+  GetAllDownloadsResponse createEmptyInstance() => GetAllDownloadsResponse._();
   @$core.pragma('dart2js:noInline')
   static GetAllDownloadsResponse getDefault() => _defaultInstance ??=
-      $pb.GeneratedMessage.$_defaultFor<GetAllDownloadsResponse>(create);
+      $pb.GeneratedMessage.$_defaultFor<GetAllDownloadsResponse>(
+          GetAllDownloadsResponse.$_createMessage);
   static GetAllDownloadsResponse? _defaultInstance;
 
   @$pb.TagNumber(1)
@@ -803,7 +852,7 @@ class DeleteDownloadRequest extends $pb.GeneratedMessage {
   factory DeleteDownloadRequest({
     $core.int? id,
   }) {
-    final result = create();
+    final result = DeleteDownloadRequest._();
     if (id != null) result.id = id;
     return result;
   }
@@ -812,15 +861,15 @@ class DeleteDownloadRequest extends $pb.GeneratedMessage {
 
   factory DeleteDownloadRequest.fromBuffer($core.List<$core.int> data,
           [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
-      create()..mergeFromBuffer(data, registry);
+      DeleteDownloadRequest()..mergeFromBuffer(data, registry);
   factory DeleteDownloadRequest.fromJson($core.String json,
           [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
-      create()..mergeFromJson(json, registry);
+      DeleteDownloadRequest()..mergeFromJson(json, registry);
 
   static final $pb.BuilderInfo _i = $pb.BuilderInfo(
       _omitMessageNames ? '' : 'DeleteDownloadRequest',
       package: const $pb.PackageName(_omitMessageNames ? '' : 'miru'),
-      createEmptyInstance: create)
+      createEmptyInstance: DeleteDownloadRequest.$_createMessage)
     ..aI(1, _omitFieldNames ? '' : 'id')
     ..hasRequiredFields = false;
 
@@ -836,12 +885,16 @@ class DeleteDownloadRequest extends $pb.GeneratedMessage {
   $pb.BuilderInfo get info_ => _i;
 
   @$core.pragma('dart2js:noInline')
+  @$core.Deprecated(
+      'Use DeleteDownloadRequest() / DeleteDownloadRequest.new instead')
   static DeleteDownloadRequest create() => DeleteDownloadRequest._();
+  static $pb.GeneratedMessage $_createMessage() => DeleteDownloadRequest._();
   @$core.override
-  DeleteDownloadRequest createEmptyInstance() => create();
+  DeleteDownloadRequest createEmptyInstance() => DeleteDownloadRequest._();
   @$core.pragma('dart2js:noInline')
   static DeleteDownloadRequest getDefault() => _defaultInstance ??=
-      $pb.GeneratedMessage.$_defaultFor<DeleteDownloadRequest>(create);
+      $pb.GeneratedMessage.$_defaultFor<DeleteDownloadRequest>(
+          DeleteDownloadRequest.$_createMessage);
   static DeleteDownloadRequest? _defaultInstance;
 
   @$pb.TagNumber(1)
@@ -858,7 +911,7 @@ class DeleteDownloadResponse extends $pb.GeneratedMessage {
   factory DeleteDownloadResponse({
     $core.String? message,
   }) {
-    final result = create();
+    final result = DeleteDownloadResponse._();
     if (message != null) result.message = message;
     return result;
   }
@@ -867,15 +920,15 @@ class DeleteDownloadResponse extends $pb.GeneratedMessage {
 
   factory DeleteDownloadResponse.fromBuffer($core.List<$core.int> data,
           [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
-      create()..mergeFromBuffer(data, registry);
+      DeleteDownloadResponse()..mergeFromBuffer(data, registry);
   factory DeleteDownloadResponse.fromJson($core.String json,
           [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
-      create()..mergeFromJson(json, registry);
+      DeleteDownloadResponse()..mergeFromJson(json, registry);
 
   static final $pb.BuilderInfo _i = $pb.BuilderInfo(
       _omitMessageNames ? '' : 'DeleteDownloadResponse',
       package: const $pb.PackageName(_omitMessageNames ? '' : 'miru'),
-      createEmptyInstance: create)
+      createEmptyInstance: DeleteDownloadResponse.$_createMessage)
     ..aOS(1, _omitFieldNames ? '' : 'message')
     ..hasRequiredFields = false;
 
@@ -891,12 +944,16 @@ class DeleteDownloadResponse extends $pb.GeneratedMessage {
   $pb.BuilderInfo get info_ => _i;
 
   @$core.pragma('dart2js:noInline')
+  @$core.Deprecated(
+      'Use DeleteDownloadResponse() / DeleteDownloadResponse.new instead')
   static DeleteDownloadResponse create() => DeleteDownloadResponse._();
+  static $pb.GeneratedMessage $_createMessage() => DeleteDownloadResponse._();
   @$core.override
-  DeleteDownloadResponse createEmptyInstance() => create();
+  DeleteDownloadResponse createEmptyInstance() => DeleteDownloadResponse._();
   @$core.pragma('dart2js:noInline')
   static DeleteDownloadResponse getDefault() => _defaultInstance ??=
-      $pb.GeneratedMessage.$_defaultFor<DeleteDownloadResponse>(create);
+      $pb.GeneratedMessage.$_defaultFor<DeleteDownloadResponse>(
+          DeleteDownloadResponse.$_createMessage);
   static DeleteDownloadResponse? _defaultInstance;
 
   @$pb.TagNumber(1)
@@ -914,7 +971,7 @@ class GetDownloadsByPackageAndDetailUrlRequest extends $pb.GeneratedMessage {
     $core.String? package,
     $core.String? detailUrl,
   }) {
-    final result = create();
+    final result = GetDownloadsByPackageAndDetailUrlRequest._();
     if (package != null) result.package = package;
     if (detailUrl != null) result.detailUrl = detailUrl;
     return result;
@@ -925,15 +982,17 @@ class GetDownloadsByPackageAndDetailUrlRequest extends $pb.GeneratedMessage {
   factory GetDownloadsByPackageAndDetailUrlRequest.fromBuffer(
           $core.List<$core.int> data,
           [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
-      create()..mergeFromBuffer(data, registry);
+      GetDownloadsByPackageAndDetailUrlRequest()
+        ..mergeFromBuffer(data, registry);
   factory GetDownloadsByPackageAndDetailUrlRequest.fromJson($core.String json,
           [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
-      create()..mergeFromJson(json, registry);
+      GetDownloadsByPackageAndDetailUrlRequest()..mergeFromJson(json, registry);
 
   static final $pb.BuilderInfo _i = $pb.BuilderInfo(
       _omitMessageNames ? '' : 'GetDownloadsByPackageAndDetailUrlRequest',
       package: const $pb.PackageName(_omitMessageNames ? '' : 'miru'),
-      createEmptyInstance: create)
+      createEmptyInstance:
+          GetDownloadsByPackageAndDetailUrlRequest.$_createMessage)
     ..aOS(1, _omitFieldNames ? '' : 'package')
     ..aOS(2, _omitFieldNames ? '' : 'detailUrl')
     ..hasRequiredFields = false;
@@ -951,14 +1010,20 @@ class GetDownloadsByPackageAndDetailUrlRequest extends $pb.GeneratedMessage {
   $pb.BuilderInfo get info_ => _i;
 
   @$core.pragma('dart2js:noInline')
+  @$core.Deprecated(
+      'Use GetDownloadsByPackageAndDetailUrlRequest() / GetDownloadsByPackageAndDetailUrlRequest.new instead')
   static GetDownloadsByPackageAndDetailUrlRequest create() =>
       GetDownloadsByPackageAndDetailUrlRequest._();
+  static $pb.GeneratedMessage $_createMessage() =>
+      GetDownloadsByPackageAndDetailUrlRequest._();
   @$core.override
-  GetDownloadsByPackageAndDetailUrlRequest createEmptyInstance() => create();
+  GetDownloadsByPackageAndDetailUrlRequest createEmptyInstance() =>
+      GetDownloadsByPackageAndDetailUrlRequest._();
   @$core.pragma('dart2js:noInline')
   static GetDownloadsByPackageAndDetailUrlRequest getDefault() =>
       _defaultInstance ??= $pb.GeneratedMessage.$_defaultFor<
-          GetDownloadsByPackageAndDetailUrlRequest>(create);
+              GetDownloadsByPackageAndDetailUrlRequest>(
+          GetDownloadsByPackageAndDetailUrlRequest.$_createMessage);
   static GetDownloadsByPackageAndDetailUrlRequest? _defaultInstance;
 
   @$pb.TagNumber(1)
@@ -984,7 +1049,7 @@ class GetDownloadsByPackageAndDetailUrlResponse extends $pb.GeneratedMessage {
   factory GetDownloadsByPackageAndDetailUrlResponse({
     $core.Iterable<$1.Download>? downloads,
   }) {
-    final result = create();
+    final result = GetDownloadsByPackageAndDetailUrlResponse._();
     if (downloads != null) result.downloads.addAll(downloads);
     return result;
   }
@@ -994,17 +1059,20 @@ class GetDownloadsByPackageAndDetailUrlResponse extends $pb.GeneratedMessage {
   factory GetDownloadsByPackageAndDetailUrlResponse.fromBuffer(
           $core.List<$core.int> data,
           [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
-      create()..mergeFromBuffer(data, registry);
+      GetDownloadsByPackageAndDetailUrlResponse()
+        ..mergeFromBuffer(data, registry);
   factory GetDownloadsByPackageAndDetailUrlResponse.fromJson($core.String json,
           [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
-      create()..mergeFromJson(json, registry);
+      GetDownloadsByPackageAndDetailUrlResponse()
+        ..mergeFromJson(json, registry);
 
   static final $pb.BuilderInfo _i = $pb.BuilderInfo(
       _omitMessageNames ? '' : 'GetDownloadsByPackageAndDetailUrlResponse',
       package: const $pb.PackageName(_omitMessageNames ? '' : 'miru'),
-      createEmptyInstance: create)
+      createEmptyInstance:
+          GetDownloadsByPackageAndDetailUrlResponse.$_createMessage)
     ..pPM<$1.Download>(1, _omitFieldNames ? '' : 'downloads',
-        subBuilder: $1.Download.create)
+        subBuilder: $1.Download.$_createMessage)
     ..hasRequiredFields = false;
 
   @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
@@ -1020,14 +1088,20 @@ class GetDownloadsByPackageAndDetailUrlResponse extends $pb.GeneratedMessage {
   $pb.BuilderInfo get info_ => _i;
 
   @$core.pragma('dart2js:noInline')
+  @$core.Deprecated(
+      'Use GetDownloadsByPackageAndDetailUrlResponse() / GetDownloadsByPackageAndDetailUrlResponse.new instead')
   static GetDownloadsByPackageAndDetailUrlResponse create() =>
       GetDownloadsByPackageAndDetailUrlResponse._();
+  static $pb.GeneratedMessage $_createMessage() =>
+      GetDownloadsByPackageAndDetailUrlResponse._();
   @$core.override
-  GetDownloadsByPackageAndDetailUrlResponse createEmptyInstance() => create();
+  GetDownloadsByPackageAndDetailUrlResponse createEmptyInstance() =>
+      GetDownloadsByPackageAndDetailUrlResponse._();
   @$core.pragma('dart2js:noInline')
   static GetDownloadsByPackageAndDetailUrlResponse getDefault() =>
       _defaultInstance ??= $pb.GeneratedMessage.$_defaultFor<
-          GetDownloadsByPackageAndDetailUrlResponse>(create);
+              GetDownloadsByPackageAndDetailUrlResponse>(
+          GetDownloadsByPackageAndDetailUrlResponse.$_createMessage);
   static GetDownloadsByPackageAndDetailUrlResponse? _defaultInstance;
 
   @$pb.TagNumber(1)
@@ -1041,7 +1115,7 @@ class GetDownloadByPackageWatchUrlDetailUrlRequest
     $core.String? watchUrl,
     $core.String? detailUrl,
   }) {
-    final result = create();
+    final result = GetDownloadByPackageWatchUrlDetailUrlRequest._();
     if (package != null) result.package = package;
     if (watchUrl != null) result.watchUrl = watchUrl;
     if (detailUrl != null) result.detailUrl = detailUrl;
@@ -1053,16 +1127,19 @@ class GetDownloadByPackageWatchUrlDetailUrlRequest
   factory GetDownloadByPackageWatchUrlDetailUrlRequest.fromBuffer(
           $core.List<$core.int> data,
           [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
-      create()..mergeFromBuffer(data, registry);
+      GetDownloadByPackageWatchUrlDetailUrlRequest()
+        ..mergeFromBuffer(data, registry);
   factory GetDownloadByPackageWatchUrlDetailUrlRequest.fromJson(
           $core.String json,
           [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
-      create()..mergeFromJson(json, registry);
+      GetDownloadByPackageWatchUrlDetailUrlRequest()
+        ..mergeFromJson(json, registry);
 
   static final $pb.BuilderInfo _i = $pb.BuilderInfo(
       _omitMessageNames ? '' : 'GetDownloadByPackageWatchUrlDetailUrlRequest',
       package: const $pb.PackageName(_omitMessageNames ? '' : 'miru'),
-      createEmptyInstance: create)
+      createEmptyInstance:
+          GetDownloadByPackageWatchUrlDetailUrlRequest.$_createMessage)
     ..aOS(1, _omitFieldNames ? '' : 'package')
     ..aOS(2, _omitFieldNames ? '' : 'watchUrl')
     ..aOS(3, _omitFieldNames ? '' : 'detailUrl')
@@ -1082,15 +1159,20 @@ class GetDownloadByPackageWatchUrlDetailUrlRequest
   $pb.BuilderInfo get info_ => _i;
 
   @$core.pragma('dart2js:noInline')
+  @$core.Deprecated(
+      'Use GetDownloadByPackageWatchUrlDetailUrlRequest() / GetDownloadByPackageWatchUrlDetailUrlRequest.new instead')
   static GetDownloadByPackageWatchUrlDetailUrlRequest create() =>
+      GetDownloadByPackageWatchUrlDetailUrlRequest._();
+  static $pb.GeneratedMessage $_createMessage() =>
       GetDownloadByPackageWatchUrlDetailUrlRequest._();
   @$core.override
   GetDownloadByPackageWatchUrlDetailUrlRequest createEmptyInstance() =>
-      create();
+      GetDownloadByPackageWatchUrlDetailUrlRequest._();
   @$core.pragma('dart2js:noInline')
   static GetDownloadByPackageWatchUrlDetailUrlRequest getDefault() =>
       _defaultInstance ??= $pb.GeneratedMessage.$_defaultFor<
-          GetDownloadByPackageWatchUrlDetailUrlRequest>(create);
+              GetDownloadByPackageWatchUrlDetailUrlRequest>(
+          GetDownloadByPackageWatchUrlDetailUrlRequest.$_createMessage);
   static GetDownloadByPackageWatchUrlDetailUrlRequest? _defaultInstance;
 
   @$pb.TagNumber(1)
@@ -1126,7 +1208,7 @@ class GetDownloadByPackageWatchUrlDetailUrlResponse
   factory GetDownloadByPackageWatchUrlDetailUrlResponse({
     $1.Download? download,
   }) {
-    final result = create();
+    final result = GetDownloadByPackageWatchUrlDetailUrlResponse._();
     if (download != null) result.download = download;
     return result;
   }
@@ -1136,18 +1218,21 @@ class GetDownloadByPackageWatchUrlDetailUrlResponse
   factory GetDownloadByPackageWatchUrlDetailUrlResponse.fromBuffer(
           $core.List<$core.int> data,
           [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
-      create()..mergeFromBuffer(data, registry);
+      GetDownloadByPackageWatchUrlDetailUrlResponse()
+        ..mergeFromBuffer(data, registry);
   factory GetDownloadByPackageWatchUrlDetailUrlResponse.fromJson(
           $core.String json,
           [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
-      create()..mergeFromJson(json, registry);
+      GetDownloadByPackageWatchUrlDetailUrlResponse()
+        ..mergeFromJson(json, registry);
 
   static final $pb.BuilderInfo _i = $pb.BuilderInfo(
       _omitMessageNames ? '' : 'GetDownloadByPackageWatchUrlDetailUrlResponse',
       package: const $pb.PackageName(_omitMessageNames ? '' : 'miru'),
-      createEmptyInstance: create)
+      createEmptyInstance:
+          GetDownloadByPackageWatchUrlDetailUrlResponse.$_createMessage)
     ..aOM<$1.Download>(1, _omitFieldNames ? '' : 'download',
-        subBuilder: $1.Download.create)
+        subBuilder: $1.Download.$_createMessage)
     ..hasRequiredFields = false;
 
   @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
@@ -1164,15 +1249,20 @@ class GetDownloadByPackageWatchUrlDetailUrlResponse
   $pb.BuilderInfo get info_ => _i;
 
   @$core.pragma('dart2js:noInline')
+  @$core.Deprecated(
+      'Use GetDownloadByPackageWatchUrlDetailUrlResponse() / GetDownloadByPackageWatchUrlDetailUrlResponse.new instead')
   static GetDownloadByPackageWatchUrlDetailUrlResponse create() =>
+      GetDownloadByPackageWatchUrlDetailUrlResponse._();
+  static $pb.GeneratedMessage $_createMessage() =>
       GetDownloadByPackageWatchUrlDetailUrlResponse._();
   @$core.override
   GetDownloadByPackageWatchUrlDetailUrlResponse createEmptyInstance() =>
-      create();
+      GetDownloadByPackageWatchUrlDetailUrlResponse._();
   @$core.pragma('dart2js:noInline')
   static GetDownloadByPackageWatchUrlDetailUrlResponse getDefault() =>
       _defaultInstance ??= $pb.GeneratedMessage.$_defaultFor<
-          GetDownloadByPackageWatchUrlDetailUrlResponse>(create);
+              GetDownloadByPackageWatchUrlDetailUrlResponse>(
+          GetDownloadByPackageWatchUrlDetailUrlResponse.$_createMessage);
   static GetDownloadByPackageWatchUrlDetailUrlResponse? _defaultInstance;
 
   @$pb.TagNumber(1)
@@ -1189,21 +1279,21 @@ class GetDownloadByPackageWatchUrlDetailUrlResponse
 
 /// Torrent
 class ListTorrentRequest extends $pb.GeneratedMessage {
-  factory ListTorrentRequest() => create();
+  factory ListTorrentRequest() => ListTorrentRequest._();
 
   ListTorrentRequest._();
 
   factory ListTorrentRequest.fromBuffer($core.List<$core.int> data,
           [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
-      create()..mergeFromBuffer(data, registry);
+      ListTorrentRequest()..mergeFromBuffer(data, registry);
   factory ListTorrentRequest.fromJson($core.String json,
           [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
-      create()..mergeFromJson(json, registry);
+      ListTorrentRequest()..mergeFromJson(json, registry);
 
   static final $pb.BuilderInfo _i = $pb.BuilderInfo(
       _omitMessageNames ? '' : 'ListTorrentRequest',
       package: const $pb.PackageName(_omitMessageNames ? '' : 'miru'),
-      createEmptyInstance: create)
+      createEmptyInstance: ListTorrentRequest.$_createMessage)
     ..hasRequiredFields = false;
 
   @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
@@ -1217,12 +1307,15 @@ class ListTorrentRequest extends $pb.GeneratedMessage {
   $pb.BuilderInfo get info_ => _i;
 
   @$core.pragma('dart2js:noInline')
+  @$core.Deprecated('Use ListTorrentRequest() / ListTorrentRequest.new instead')
   static ListTorrentRequest create() => ListTorrentRequest._();
+  static $pb.GeneratedMessage $_createMessage() => ListTorrentRequest._();
   @$core.override
-  ListTorrentRequest createEmptyInstance() => create();
+  ListTorrentRequest createEmptyInstance() => ListTorrentRequest._();
   @$core.pragma('dart2js:noInline')
   static ListTorrentRequest getDefault() => _defaultInstance ??=
-      $pb.GeneratedMessage.$_defaultFor<ListTorrentRequest>(create);
+      $pb.GeneratedMessage.$_defaultFor<ListTorrentRequest>(
+          ListTorrentRequest.$_createMessage);
   static ListTorrentRequest? _defaultInstance;
 }
 
@@ -1230,7 +1323,7 @@ class ListTorrentResponse extends $pb.GeneratedMessage {
   factory ListTorrentResponse({
     $core.Iterable<$1.TorrentResult>? torrents,
   }) {
-    final result = create();
+    final result = ListTorrentResponse._();
     if (torrents != null) result.torrents.addAll(torrents);
     return result;
   }
@@ -1239,17 +1332,17 @@ class ListTorrentResponse extends $pb.GeneratedMessage {
 
   factory ListTorrentResponse.fromBuffer($core.List<$core.int> data,
           [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
-      create()..mergeFromBuffer(data, registry);
+      ListTorrentResponse()..mergeFromBuffer(data, registry);
   factory ListTorrentResponse.fromJson($core.String json,
           [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
-      create()..mergeFromJson(json, registry);
+      ListTorrentResponse()..mergeFromJson(json, registry);
 
   static final $pb.BuilderInfo _i = $pb.BuilderInfo(
       _omitMessageNames ? '' : 'ListTorrentResponse',
       package: const $pb.PackageName(_omitMessageNames ? '' : 'miru'),
-      createEmptyInstance: create)
+      createEmptyInstance: ListTorrentResponse.$_createMessage)
     ..pPM<$1.TorrentResult>(1, _omitFieldNames ? '' : 'torrents',
-        subBuilder: $1.TorrentResult.create)
+        subBuilder: $1.TorrentResult.$_createMessage)
     ..hasRequiredFields = false;
 
   @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
@@ -1263,12 +1356,16 @@ class ListTorrentResponse extends $pb.GeneratedMessage {
   $pb.BuilderInfo get info_ => _i;
 
   @$core.pragma('dart2js:noInline')
+  @$core
+      .Deprecated('Use ListTorrentResponse() / ListTorrentResponse.new instead')
   static ListTorrentResponse create() => ListTorrentResponse._();
+  static $pb.GeneratedMessage $_createMessage() => ListTorrentResponse._();
   @$core.override
-  ListTorrentResponse createEmptyInstance() => create();
+  ListTorrentResponse createEmptyInstance() => ListTorrentResponse._();
   @$core.pragma('dart2js:noInline')
   static ListTorrentResponse getDefault() => _defaultInstance ??=
-      $pb.GeneratedMessage.$_defaultFor<ListTorrentResponse>(create);
+      $pb.GeneratedMessage.$_defaultFor<ListTorrentResponse>(
+          ListTorrentResponse.$_createMessage);
   static ListTorrentResponse? _defaultInstance;
 
   @$pb.TagNumber(1)
@@ -1281,7 +1378,7 @@ class AddTorrentRequest extends $pb.GeneratedMessage {
     $core.String? package,
     $core.String? title,
   }) {
-    final result = create();
+    final result = AddTorrentRequest._();
     if (url != null) result.url = url;
     if (package != null) result.package = package;
     if (title != null) result.title = title;
@@ -1292,15 +1389,15 @@ class AddTorrentRequest extends $pb.GeneratedMessage {
 
   factory AddTorrentRequest.fromBuffer($core.List<$core.int> data,
           [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
-      create()..mergeFromBuffer(data, registry);
+      AddTorrentRequest()..mergeFromBuffer(data, registry);
   factory AddTorrentRequest.fromJson($core.String json,
           [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
-      create()..mergeFromJson(json, registry);
+      AddTorrentRequest()..mergeFromJson(json, registry);
 
   static final $pb.BuilderInfo _i = $pb.BuilderInfo(
       _omitMessageNames ? '' : 'AddTorrentRequest',
       package: const $pb.PackageName(_omitMessageNames ? '' : 'miru'),
-      createEmptyInstance: create)
+      createEmptyInstance: AddTorrentRequest.$_createMessage)
     ..aOS(1, _omitFieldNames ? '' : 'url')
     ..aOS(2, _omitFieldNames ? '' : 'package')
     ..aOS(3, _omitFieldNames ? '' : 'title')
@@ -1317,12 +1414,15 @@ class AddTorrentRequest extends $pb.GeneratedMessage {
   $pb.BuilderInfo get info_ => _i;
 
   @$core.pragma('dart2js:noInline')
+  @$core.Deprecated('Use AddTorrentRequest() / AddTorrentRequest.new instead')
   static AddTorrentRequest create() => AddTorrentRequest._();
+  static $pb.GeneratedMessage $_createMessage() => AddTorrentRequest._();
   @$core.override
-  AddTorrentRequest createEmptyInstance() => create();
+  AddTorrentRequest createEmptyInstance() => AddTorrentRequest._();
   @$core.pragma('dart2js:noInline')
-  static AddTorrentRequest getDefault() => _defaultInstance ??=
-      $pb.GeneratedMessage.$_defaultFor<AddTorrentRequest>(create);
+  static AddTorrentRequest getDefault() =>
+      _defaultInstance ??= $pb.GeneratedMessage.$_defaultFor<AddTorrentRequest>(
+          AddTorrentRequest.$_createMessage);
   static AddTorrentRequest? _defaultInstance;
 
   @$pb.TagNumber(1)
@@ -1359,7 +1459,7 @@ class AddTorrentResponse extends $pb.GeneratedMessage {
     $core.String? detailJson,
     $core.Iterable<$core.String>? files,
   }) {
-    final result = create();
+    final result = AddTorrentResponse._();
     if (infoHash != null) result.infoHash = infoHash;
     if (detailJson != null) result.detailJson = detailJson;
     if (files != null) result.files.addAll(files);
@@ -1370,15 +1470,15 @@ class AddTorrentResponse extends $pb.GeneratedMessage {
 
   factory AddTorrentResponse.fromBuffer($core.List<$core.int> data,
           [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
-      create()..mergeFromBuffer(data, registry);
+      AddTorrentResponse()..mergeFromBuffer(data, registry);
   factory AddTorrentResponse.fromJson($core.String json,
           [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
-      create()..mergeFromJson(json, registry);
+      AddTorrentResponse()..mergeFromJson(json, registry);
 
   static final $pb.BuilderInfo _i = $pb.BuilderInfo(
       _omitMessageNames ? '' : 'AddTorrentResponse',
       package: const $pb.PackageName(_omitMessageNames ? '' : 'miru'),
-      createEmptyInstance: create)
+      createEmptyInstance: AddTorrentResponse.$_createMessage)
     ..aOS(1, _omitFieldNames ? '' : 'infoHash')
     ..aOS(2, _omitFieldNames ? '' : 'detailJson')
     ..pPS(3, _omitFieldNames ? '' : 'files')
@@ -1395,12 +1495,15 @@ class AddTorrentResponse extends $pb.GeneratedMessage {
   $pb.BuilderInfo get info_ => _i;
 
   @$core.pragma('dart2js:noInline')
+  @$core.Deprecated('Use AddTorrentResponse() / AddTorrentResponse.new instead')
   static AddTorrentResponse create() => AddTorrentResponse._();
+  static $pb.GeneratedMessage $_createMessage() => AddTorrentResponse._();
   @$core.override
-  AddTorrentResponse createEmptyInstance() => create();
+  AddTorrentResponse createEmptyInstance() => AddTorrentResponse._();
   @$core.pragma('dart2js:noInline')
   static AddTorrentResponse getDefault() => _defaultInstance ??=
-      $pb.GeneratedMessage.$_defaultFor<AddTorrentResponse>(create);
+      $pb.GeneratedMessage.$_defaultFor<AddTorrentResponse>(
+          AddTorrentResponse.$_createMessage);
   static AddTorrentResponse? _defaultInstance;
 
   @$pb.TagNumber(1)
@@ -1429,7 +1532,7 @@ class DeleteTorrentRequest extends $pb.GeneratedMessage {
   factory DeleteTorrentRequest({
     $core.String? infoHash,
   }) {
-    final result = create();
+    final result = DeleteTorrentRequest._();
     if (infoHash != null) result.infoHash = infoHash;
     return result;
   }
@@ -1438,15 +1541,15 @@ class DeleteTorrentRequest extends $pb.GeneratedMessage {
 
   factory DeleteTorrentRequest.fromBuffer($core.List<$core.int> data,
           [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
-      create()..mergeFromBuffer(data, registry);
+      DeleteTorrentRequest()..mergeFromBuffer(data, registry);
   factory DeleteTorrentRequest.fromJson($core.String json,
           [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
-      create()..mergeFromJson(json, registry);
+      DeleteTorrentRequest()..mergeFromJson(json, registry);
 
   static final $pb.BuilderInfo _i = $pb.BuilderInfo(
       _omitMessageNames ? '' : 'DeleteTorrentRequest',
       package: const $pb.PackageName(_omitMessageNames ? '' : 'miru'),
-      createEmptyInstance: create)
+      createEmptyInstance: DeleteTorrentRequest.$_createMessage)
     ..aOS(1, _omitFieldNames ? '' : 'infoHash')
     ..hasRequiredFields = false;
 
@@ -1461,12 +1564,16 @@ class DeleteTorrentRequest extends $pb.GeneratedMessage {
   $pb.BuilderInfo get info_ => _i;
 
   @$core.pragma('dart2js:noInline')
+  @$core.Deprecated(
+      'Use DeleteTorrentRequest() / DeleteTorrentRequest.new instead')
   static DeleteTorrentRequest create() => DeleteTorrentRequest._();
+  static $pb.GeneratedMessage $_createMessage() => DeleteTorrentRequest._();
   @$core.override
-  DeleteTorrentRequest createEmptyInstance() => create();
+  DeleteTorrentRequest createEmptyInstance() => DeleteTorrentRequest._();
   @$core.pragma('dart2js:noInline')
   static DeleteTorrentRequest getDefault() => _defaultInstance ??=
-      $pb.GeneratedMessage.$_defaultFor<DeleteTorrentRequest>(create);
+      $pb.GeneratedMessage.$_defaultFor<DeleteTorrentRequest>(
+          DeleteTorrentRequest.$_createMessage);
   static DeleteTorrentRequest? _defaultInstance;
 
   @$pb.TagNumber(1)
@@ -1483,7 +1590,7 @@ class DeleteTorrentResponse extends $pb.GeneratedMessage {
   factory DeleteTorrentResponse({
     $core.String? message,
   }) {
-    final result = create();
+    final result = DeleteTorrentResponse._();
     if (message != null) result.message = message;
     return result;
   }
@@ -1492,15 +1599,15 @@ class DeleteTorrentResponse extends $pb.GeneratedMessage {
 
   factory DeleteTorrentResponse.fromBuffer($core.List<$core.int> data,
           [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
-      create()..mergeFromBuffer(data, registry);
+      DeleteTorrentResponse()..mergeFromBuffer(data, registry);
   factory DeleteTorrentResponse.fromJson($core.String json,
           [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
-      create()..mergeFromJson(json, registry);
+      DeleteTorrentResponse()..mergeFromJson(json, registry);
 
   static final $pb.BuilderInfo _i = $pb.BuilderInfo(
       _omitMessageNames ? '' : 'DeleteTorrentResponse',
       package: const $pb.PackageName(_omitMessageNames ? '' : 'miru'),
-      createEmptyInstance: create)
+      createEmptyInstance: DeleteTorrentResponse.$_createMessage)
     ..aOS(1, _omitFieldNames ? '' : 'message')
     ..hasRequiredFields = false;
 
@@ -1516,12 +1623,16 @@ class DeleteTorrentResponse extends $pb.GeneratedMessage {
   $pb.BuilderInfo get info_ => _i;
 
   @$core.pragma('dart2js:noInline')
+  @$core.Deprecated(
+      'Use DeleteTorrentResponse() / DeleteTorrentResponse.new instead')
   static DeleteTorrentResponse create() => DeleteTorrentResponse._();
+  static $pb.GeneratedMessage $_createMessage() => DeleteTorrentResponse._();
   @$core.override
-  DeleteTorrentResponse createEmptyInstance() => create();
+  DeleteTorrentResponse createEmptyInstance() => DeleteTorrentResponse._();
   @$core.pragma('dart2js:noInline')
   static DeleteTorrentResponse getDefault() => _defaultInstance ??=
-      $pb.GeneratedMessage.$_defaultFor<DeleteTorrentResponse>(create);
+      $pb.GeneratedMessage.$_defaultFor<DeleteTorrentResponse>(
+          DeleteTorrentResponse.$_createMessage);
   static DeleteTorrentResponse? _defaultInstance;
 
   @$pb.TagNumber(1)
@@ -1540,7 +1651,7 @@ class AddMagnetRequest extends $pb.GeneratedMessage {
     $core.String? package,
     $core.String? title,
   }) {
-    final result = create();
+    final result = AddMagnetRequest._();
     if (url != null) result.url = url;
     if (package != null) result.package = package;
     if (title != null) result.title = title;
@@ -1551,15 +1662,15 @@ class AddMagnetRequest extends $pb.GeneratedMessage {
 
   factory AddMagnetRequest.fromBuffer($core.List<$core.int> data,
           [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
-      create()..mergeFromBuffer(data, registry);
+      AddMagnetRequest()..mergeFromBuffer(data, registry);
   factory AddMagnetRequest.fromJson($core.String json,
           [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
-      create()..mergeFromJson(json, registry);
+      AddMagnetRequest()..mergeFromJson(json, registry);
 
   static final $pb.BuilderInfo _i = $pb.BuilderInfo(
       _omitMessageNames ? '' : 'AddMagnetRequest',
       package: const $pb.PackageName(_omitMessageNames ? '' : 'miru'),
-      createEmptyInstance: create)
+      createEmptyInstance: AddMagnetRequest.$_createMessage)
     ..aOS(1, _omitFieldNames ? '' : 'url')
     ..aOS(2, _omitFieldNames ? '' : 'package')
     ..aOS(3, _omitFieldNames ? '' : 'title')
@@ -1576,12 +1687,15 @@ class AddMagnetRequest extends $pb.GeneratedMessage {
   $pb.BuilderInfo get info_ => _i;
 
   @$core.pragma('dart2js:noInline')
+  @$core.Deprecated('Use AddMagnetRequest() / AddMagnetRequest.new instead')
   static AddMagnetRequest create() => AddMagnetRequest._();
+  static $pb.GeneratedMessage $_createMessage() => AddMagnetRequest._();
   @$core.override
-  AddMagnetRequest createEmptyInstance() => create();
+  AddMagnetRequest createEmptyInstance() => AddMagnetRequest._();
   @$core.pragma('dart2js:noInline')
-  static AddMagnetRequest getDefault() => _defaultInstance ??=
-      $pb.GeneratedMessage.$_defaultFor<AddMagnetRequest>(create);
+  static AddMagnetRequest getDefault() =>
+      _defaultInstance ??= $pb.GeneratedMessage.$_defaultFor<AddMagnetRequest>(
+          AddMagnetRequest.$_createMessage);
   static AddMagnetRequest? _defaultInstance;
 
   @$pb.TagNumber(1)
@@ -1618,7 +1732,7 @@ class AddMagnetResponse extends $pb.GeneratedMessage {
     $core.String? detailJson,
     $core.Iterable<$core.String>? files,
   }) {
-    final result = create();
+    final result = AddMagnetResponse._();
     if (infoHash != null) result.infoHash = infoHash;
     if (detailJson != null) result.detailJson = detailJson;
     if (files != null) result.files.addAll(files);
@@ -1629,15 +1743,15 @@ class AddMagnetResponse extends $pb.GeneratedMessage {
 
   factory AddMagnetResponse.fromBuffer($core.List<$core.int> data,
           [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
-      create()..mergeFromBuffer(data, registry);
+      AddMagnetResponse()..mergeFromBuffer(data, registry);
   factory AddMagnetResponse.fromJson($core.String json,
           [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
-      create()..mergeFromJson(json, registry);
+      AddMagnetResponse()..mergeFromJson(json, registry);
 
   static final $pb.BuilderInfo _i = $pb.BuilderInfo(
       _omitMessageNames ? '' : 'AddMagnetResponse',
       package: const $pb.PackageName(_omitMessageNames ? '' : 'miru'),
-      createEmptyInstance: create)
+      createEmptyInstance: AddMagnetResponse.$_createMessage)
     ..aOS(1, _omitFieldNames ? '' : 'infoHash')
     ..aOS(2, _omitFieldNames ? '' : 'detailJson')
     ..pPS(3, _omitFieldNames ? '' : 'files')
@@ -1654,12 +1768,15 @@ class AddMagnetResponse extends $pb.GeneratedMessage {
   $pb.BuilderInfo get info_ => _i;
 
   @$core.pragma('dart2js:noInline')
+  @$core.Deprecated('Use AddMagnetResponse() / AddMagnetResponse.new instead')
   static AddMagnetResponse create() => AddMagnetResponse._();
+  static $pb.GeneratedMessage $_createMessage() => AddMagnetResponse._();
   @$core.override
-  AddMagnetResponse createEmptyInstance() => create();
+  AddMagnetResponse createEmptyInstance() => AddMagnetResponse._();
   @$core.pragma('dart2js:noInline')
-  static AddMagnetResponse getDefault() => _defaultInstance ??=
-      $pb.GeneratedMessage.$_defaultFor<AddMagnetResponse>(create);
+  static AddMagnetResponse getDefault() =>
+      _defaultInstance ??= $pb.GeneratedMessage.$_defaultFor<AddMagnetResponse>(
+          AddMagnetResponse.$_createMessage);
   static AddMagnetResponse? _defaultInstance;
 
   @$pb.TagNumber(1)
@@ -1693,7 +1810,7 @@ class StorageStats extends $pb.GeneratedMessage {
     $fixnum.Int64? tempBytes,
     $fixnum.Int64? totalBytes,
   }) {
-    final result = create();
+    final result = StorageStats._();
     if (videoBytes != null) result.videoBytes = videoBytes;
     if (mangaBytes != null) result.mangaBytes = mangaBytes;
     if (novelBytes != null) result.novelBytes = novelBytes;
@@ -1706,15 +1823,15 @@ class StorageStats extends $pb.GeneratedMessage {
 
   factory StorageStats.fromBuffer($core.List<$core.int> data,
           [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
-      create()..mergeFromBuffer(data, registry);
+      StorageStats()..mergeFromBuffer(data, registry);
   factory StorageStats.fromJson($core.String json,
           [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
-      create()..mergeFromJson(json, registry);
+      StorageStats()..mergeFromJson(json, registry);
 
   static final $pb.BuilderInfo _i = $pb.BuilderInfo(
       _omitMessageNames ? '' : 'StorageStats',
       package: const $pb.PackageName(_omitMessageNames ? '' : 'miru'),
-      createEmptyInstance: create)
+      createEmptyInstance: StorageStats.$_createMessage)
     ..aInt64(1, _omitFieldNames ? '' : 'videoBytes')
     ..aInt64(2, _omitFieldNames ? '' : 'mangaBytes')
     ..aInt64(3, _omitFieldNames ? '' : 'novelBytes')
@@ -1733,12 +1850,15 @@ class StorageStats extends $pb.GeneratedMessage {
   $pb.BuilderInfo get info_ => _i;
 
   @$core.pragma('dart2js:noInline')
+  @$core.Deprecated('Use StorageStats() / StorageStats.new instead')
   static StorageStats create() => StorageStats._();
+  static $pb.GeneratedMessage $_createMessage() => StorageStats._();
   @$core.override
-  StorageStats createEmptyInstance() => create();
+  StorageStats createEmptyInstance() => StorageStats._();
   @$core.pragma('dart2js:noInline')
-  static StorageStats getDefault() => _defaultInstance ??=
-      $pb.GeneratedMessage.$_defaultFor<StorageStats>(create);
+  static StorageStats getDefault() =>
+      _defaultInstance ??= $pb.GeneratedMessage.$_defaultFor<StorageStats>(
+          StorageStats.$_createMessage);
   static StorageStats? _defaultInstance;
 
   @$pb.TagNumber(1)
@@ -1793,7 +1913,7 @@ class GetStorageStatsRequest extends $pb.GeneratedMessage {
   factory GetStorageStatsRequest({
     $core.String? downloadPath,
   }) {
-    final result = create();
+    final result = GetStorageStatsRequest._();
     if (downloadPath != null) result.downloadPath = downloadPath;
     return result;
   }
@@ -1802,15 +1922,15 @@ class GetStorageStatsRequest extends $pb.GeneratedMessage {
 
   factory GetStorageStatsRequest.fromBuffer($core.List<$core.int> data,
           [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
-      create()..mergeFromBuffer(data, registry);
+      GetStorageStatsRequest()..mergeFromBuffer(data, registry);
   factory GetStorageStatsRequest.fromJson($core.String json,
           [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
-      create()..mergeFromJson(json, registry);
+      GetStorageStatsRequest()..mergeFromJson(json, registry);
 
   static final $pb.BuilderInfo _i = $pb.BuilderInfo(
       _omitMessageNames ? '' : 'GetStorageStatsRequest',
       package: const $pb.PackageName(_omitMessageNames ? '' : 'miru'),
-      createEmptyInstance: create)
+      createEmptyInstance: GetStorageStatsRequest.$_createMessage)
     ..aOS(1, _omitFieldNames ? '' : 'downloadPath')
     ..hasRequiredFields = false;
 
@@ -1826,12 +1946,16 @@ class GetStorageStatsRequest extends $pb.GeneratedMessage {
   $pb.BuilderInfo get info_ => _i;
 
   @$core.pragma('dart2js:noInline')
+  @$core.Deprecated(
+      'Use GetStorageStatsRequest() / GetStorageStatsRequest.new instead')
   static GetStorageStatsRequest create() => GetStorageStatsRequest._();
+  static $pb.GeneratedMessage $_createMessage() => GetStorageStatsRequest._();
   @$core.override
-  GetStorageStatsRequest createEmptyInstance() => create();
+  GetStorageStatsRequest createEmptyInstance() => GetStorageStatsRequest._();
   @$core.pragma('dart2js:noInline')
   static GetStorageStatsRequest getDefault() => _defaultInstance ??=
-      $pb.GeneratedMessage.$_defaultFor<GetStorageStatsRequest>(create);
+      $pb.GeneratedMessage.$_defaultFor<GetStorageStatsRequest>(
+          GetStorageStatsRequest.$_createMessage);
   static GetStorageStatsRequest? _defaultInstance;
 
   @$pb.TagNumber(1)
@@ -1848,7 +1972,7 @@ class GetStorageStatsResponse extends $pb.GeneratedMessage {
   factory GetStorageStatsResponse({
     StorageStats? stats,
   }) {
-    final result = create();
+    final result = GetStorageStatsResponse._();
     if (stats != null) result.stats = stats;
     return result;
   }
@@ -1857,17 +1981,17 @@ class GetStorageStatsResponse extends $pb.GeneratedMessage {
 
   factory GetStorageStatsResponse.fromBuffer($core.List<$core.int> data,
           [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
-      create()..mergeFromBuffer(data, registry);
+      GetStorageStatsResponse()..mergeFromBuffer(data, registry);
   factory GetStorageStatsResponse.fromJson($core.String json,
           [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
-      create()..mergeFromJson(json, registry);
+      GetStorageStatsResponse()..mergeFromJson(json, registry);
 
   static final $pb.BuilderInfo _i = $pb.BuilderInfo(
       _omitMessageNames ? '' : 'GetStorageStatsResponse',
       package: const $pb.PackageName(_omitMessageNames ? '' : 'miru'),
-      createEmptyInstance: create)
+      createEmptyInstance: GetStorageStatsResponse.$_createMessage)
     ..aOM<StorageStats>(1, _omitFieldNames ? '' : 'stats',
-        subBuilder: StorageStats.create)
+        subBuilder: StorageStats.$_createMessage)
     ..hasRequiredFields = false;
 
   @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
@@ -1882,12 +2006,16 @@ class GetStorageStatsResponse extends $pb.GeneratedMessage {
   $pb.BuilderInfo get info_ => _i;
 
   @$core.pragma('dart2js:noInline')
+  @$core.Deprecated(
+      'Use GetStorageStatsResponse() / GetStorageStatsResponse.new instead')
   static GetStorageStatsResponse create() => GetStorageStatsResponse._();
+  static $pb.GeneratedMessage $_createMessage() => GetStorageStatsResponse._();
   @$core.override
-  GetStorageStatsResponse createEmptyInstance() => create();
+  GetStorageStatsResponse createEmptyInstance() => GetStorageStatsResponse._();
   @$core.pragma('dart2js:noInline')
   static GetStorageStatsResponse getDefault() => _defaultInstance ??=
-      $pb.GeneratedMessage.$_defaultFor<GetStorageStatsResponse>(create);
+      $pb.GeneratedMessage.$_defaultFor<GetStorageStatsResponse>(
+          GetStorageStatsResponse.$_createMessage);
   static GetStorageStatsResponse? _defaultInstance;
 
   @$pb.TagNumber(1)
@@ -1907,7 +2035,7 @@ class SetDownloadPriorityRequest extends $pb.GeneratedMessage {
     $core.int? taskId,
     $core.int? priority,
   }) {
-    final result = create();
+    final result = SetDownloadPriorityRequest._();
     if (taskId != null) result.taskId = taskId;
     if (priority != null) result.priority = priority;
     return result;
@@ -1917,15 +2045,15 @@ class SetDownloadPriorityRequest extends $pb.GeneratedMessage {
 
   factory SetDownloadPriorityRequest.fromBuffer($core.List<$core.int> data,
           [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
-      create()..mergeFromBuffer(data, registry);
+      SetDownloadPriorityRequest()..mergeFromBuffer(data, registry);
   factory SetDownloadPriorityRequest.fromJson($core.String json,
           [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
-      create()..mergeFromJson(json, registry);
+      SetDownloadPriorityRequest()..mergeFromJson(json, registry);
 
   static final $pb.BuilderInfo _i = $pb.BuilderInfo(
       _omitMessageNames ? '' : 'SetDownloadPriorityRequest',
       package: const $pb.PackageName(_omitMessageNames ? '' : 'miru'),
-      createEmptyInstance: create)
+      createEmptyInstance: SetDownloadPriorityRequest.$_createMessage)
     ..aI(1, _omitFieldNames ? '' : 'taskId')
     ..aI(2, _omitFieldNames ? '' : 'priority')
     ..hasRequiredFields = false;
@@ -1943,12 +2071,18 @@ class SetDownloadPriorityRequest extends $pb.GeneratedMessage {
   $pb.BuilderInfo get info_ => _i;
 
   @$core.pragma('dart2js:noInline')
+  @$core.Deprecated(
+      'Use SetDownloadPriorityRequest() / SetDownloadPriorityRequest.new instead')
   static SetDownloadPriorityRequest create() => SetDownloadPriorityRequest._();
+  static $pb.GeneratedMessage $_createMessage() =>
+      SetDownloadPriorityRequest._();
   @$core.override
-  SetDownloadPriorityRequest createEmptyInstance() => create();
+  SetDownloadPriorityRequest createEmptyInstance() =>
+      SetDownloadPriorityRequest._();
   @$core.pragma('dart2js:noInline')
   static SetDownloadPriorityRequest getDefault() => _defaultInstance ??=
-      $pb.GeneratedMessage.$_defaultFor<SetDownloadPriorityRequest>(create);
+      $pb.GeneratedMessage.$_defaultFor<SetDownloadPriorityRequest>(
+          SetDownloadPriorityRequest.$_createMessage);
   static SetDownloadPriorityRequest? _defaultInstance;
 
   @$pb.TagNumber(1)
@@ -1974,7 +2108,7 @@ class SetDownloadPriorityResponse extends $pb.GeneratedMessage {
   factory SetDownloadPriorityResponse({
     $core.String? message,
   }) {
-    final result = create();
+    final result = SetDownloadPriorityResponse._();
     if (message != null) result.message = message;
     return result;
   }
@@ -1983,15 +2117,15 @@ class SetDownloadPriorityResponse extends $pb.GeneratedMessage {
 
   factory SetDownloadPriorityResponse.fromBuffer($core.List<$core.int> data,
           [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
-      create()..mergeFromBuffer(data, registry);
+      SetDownloadPriorityResponse()..mergeFromBuffer(data, registry);
   factory SetDownloadPriorityResponse.fromJson($core.String json,
           [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
-      create()..mergeFromJson(json, registry);
+      SetDownloadPriorityResponse()..mergeFromJson(json, registry);
 
   static final $pb.BuilderInfo _i = $pb.BuilderInfo(
       _omitMessageNames ? '' : 'SetDownloadPriorityResponse',
       package: const $pb.PackageName(_omitMessageNames ? '' : 'miru'),
-      createEmptyInstance: create)
+      createEmptyInstance: SetDownloadPriorityResponse.$_createMessage)
     ..aOS(1, _omitFieldNames ? '' : 'message')
     ..hasRequiredFields = false;
 
@@ -2008,13 +2142,19 @@ class SetDownloadPriorityResponse extends $pb.GeneratedMessage {
   $pb.BuilderInfo get info_ => _i;
 
   @$core.pragma('dart2js:noInline')
+  @$core.Deprecated(
+      'Use SetDownloadPriorityResponse() / SetDownloadPriorityResponse.new instead')
   static SetDownloadPriorityResponse create() =>
       SetDownloadPriorityResponse._();
+  static $pb.GeneratedMessage $_createMessage() =>
+      SetDownloadPriorityResponse._();
   @$core.override
-  SetDownloadPriorityResponse createEmptyInstance() => create();
+  SetDownloadPriorityResponse createEmptyInstance() =>
+      SetDownloadPriorityResponse._();
   @$core.pragma('dart2js:noInline')
   static SetDownloadPriorityResponse getDefault() => _defaultInstance ??=
-      $pb.GeneratedMessage.$_defaultFor<SetDownloadPriorityResponse>(create);
+      $pb.GeneratedMessage.$_defaultFor<SetDownloadPriorityResponse>(
+          SetDownloadPriorityResponse.$_createMessage);
   static SetDownloadPriorityResponse? _defaultInstance;
 
   @$pb.TagNumber(1)
@@ -2031,7 +2171,7 @@ class SetDownloadConcurrentRequest extends $pb.GeneratedMessage {
   factory SetDownloadConcurrentRequest({
     $core.int? maxConcurrent,
   }) {
-    final result = create();
+    final result = SetDownloadConcurrentRequest._();
     if (maxConcurrent != null) result.maxConcurrent = maxConcurrent;
     return result;
   }
@@ -2040,15 +2180,15 @@ class SetDownloadConcurrentRequest extends $pb.GeneratedMessage {
 
   factory SetDownloadConcurrentRequest.fromBuffer($core.List<$core.int> data,
           [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
-      create()..mergeFromBuffer(data, registry);
+      SetDownloadConcurrentRequest()..mergeFromBuffer(data, registry);
   factory SetDownloadConcurrentRequest.fromJson($core.String json,
           [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
-      create()..mergeFromJson(json, registry);
+      SetDownloadConcurrentRequest()..mergeFromJson(json, registry);
 
   static final $pb.BuilderInfo _i = $pb.BuilderInfo(
       _omitMessageNames ? '' : 'SetDownloadConcurrentRequest',
       package: const $pb.PackageName(_omitMessageNames ? '' : 'miru'),
-      createEmptyInstance: create)
+      createEmptyInstance: SetDownloadConcurrentRequest.$_createMessage)
     ..aI(1, _omitFieldNames ? '' : 'maxConcurrent')
     ..hasRequiredFields = false;
 
@@ -2065,13 +2205,19 @@ class SetDownloadConcurrentRequest extends $pb.GeneratedMessage {
   $pb.BuilderInfo get info_ => _i;
 
   @$core.pragma('dart2js:noInline')
+  @$core.Deprecated(
+      'Use SetDownloadConcurrentRequest() / SetDownloadConcurrentRequest.new instead')
   static SetDownloadConcurrentRequest create() =>
       SetDownloadConcurrentRequest._();
+  static $pb.GeneratedMessage $_createMessage() =>
+      SetDownloadConcurrentRequest._();
   @$core.override
-  SetDownloadConcurrentRequest createEmptyInstance() => create();
+  SetDownloadConcurrentRequest createEmptyInstance() =>
+      SetDownloadConcurrentRequest._();
   @$core.pragma('dart2js:noInline')
   static SetDownloadConcurrentRequest getDefault() => _defaultInstance ??=
-      $pb.GeneratedMessage.$_defaultFor<SetDownloadConcurrentRequest>(create);
+      $pb.GeneratedMessage.$_defaultFor<SetDownloadConcurrentRequest>(
+          SetDownloadConcurrentRequest.$_createMessage);
   static SetDownloadConcurrentRequest? _defaultInstance;
 
   @$pb.TagNumber(1)
@@ -2088,7 +2234,7 @@ class SetDownloadConcurrentResponse extends $pb.GeneratedMessage {
   factory SetDownloadConcurrentResponse({
     $core.String? message,
   }) {
-    final result = create();
+    final result = SetDownloadConcurrentResponse._();
     if (message != null) result.message = message;
     return result;
   }
@@ -2097,15 +2243,15 @@ class SetDownloadConcurrentResponse extends $pb.GeneratedMessage {
 
   factory SetDownloadConcurrentResponse.fromBuffer($core.List<$core.int> data,
           [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
-      create()..mergeFromBuffer(data, registry);
+      SetDownloadConcurrentResponse()..mergeFromBuffer(data, registry);
   factory SetDownloadConcurrentResponse.fromJson($core.String json,
           [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
-      create()..mergeFromJson(json, registry);
+      SetDownloadConcurrentResponse()..mergeFromJson(json, registry);
 
   static final $pb.BuilderInfo _i = $pb.BuilderInfo(
       _omitMessageNames ? '' : 'SetDownloadConcurrentResponse',
       package: const $pb.PackageName(_omitMessageNames ? '' : 'miru'),
-      createEmptyInstance: create)
+      createEmptyInstance: SetDownloadConcurrentResponse.$_createMessage)
     ..aOS(1, _omitFieldNames ? '' : 'message')
     ..hasRequiredFields = false;
 
@@ -2122,13 +2268,19 @@ class SetDownloadConcurrentResponse extends $pb.GeneratedMessage {
   $pb.BuilderInfo get info_ => _i;
 
   @$core.pragma('dart2js:noInline')
+  @$core.Deprecated(
+      'Use SetDownloadConcurrentResponse() / SetDownloadConcurrentResponse.new instead')
   static SetDownloadConcurrentResponse create() =>
       SetDownloadConcurrentResponse._();
+  static $pb.GeneratedMessage $_createMessage() =>
+      SetDownloadConcurrentResponse._();
   @$core.override
-  SetDownloadConcurrentResponse createEmptyInstance() => create();
+  SetDownloadConcurrentResponse createEmptyInstance() =>
+      SetDownloadConcurrentResponse._();
   @$core.pragma('dart2js:noInline')
   static SetDownloadConcurrentResponse getDefault() => _defaultInstance ??=
-      $pb.GeneratedMessage.$_defaultFor<SetDownloadConcurrentResponse>(create);
+      $pb.GeneratedMessage.$_defaultFor<SetDownloadConcurrentResponse>(
+          SetDownloadConcurrentResponse.$_createMessage);
   static SetDownloadConcurrentResponse? _defaultInstance;
 
   @$pb.TagNumber(1)
@@ -2147,7 +2299,7 @@ class ReorderDownloadsRequest extends $pb.GeneratedMessage {
   factory ReorderDownloadsRequest({
     $core.Iterable<$core.int>? orderedTaskIds,
   }) {
-    final result = create();
+    final result = ReorderDownloadsRequest._();
     if (orderedTaskIds != null) result.orderedTaskIds.addAll(orderedTaskIds);
     return result;
   }
@@ -2156,15 +2308,15 @@ class ReorderDownloadsRequest extends $pb.GeneratedMessage {
 
   factory ReorderDownloadsRequest.fromBuffer($core.List<$core.int> data,
           [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
-      create()..mergeFromBuffer(data, registry);
+      ReorderDownloadsRequest()..mergeFromBuffer(data, registry);
   factory ReorderDownloadsRequest.fromJson($core.String json,
           [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
-      create()..mergeFromJson(json, registry);
+      ReorderDownloadsRequest()..mergeFromJson(json, registry);
 
   static final $pb.BuilderInfo _i = $pb.BuilderInfo(
       _omitMessageNames ? '' : 'ReorderDownloadsRequest',
       package: const $pb.PackageName(_omitMessageNames ? '' : 'miru'),
-      createEmptyInstance: create)
+      createEmptyInstance: ReorderDownloadsRequest.$_createMessage)
     ..p<$core.int>(
         1, _omitFieldNames ? '' : 'orderedTaskIds', $pb.PbFieldType.K3)
     ..hasRequiredFields = false;
@@ -2181,12 +2333,16 @@ class ReorderDownloadsRequest extends $pb.GeneratedMessage {
   $pb.BuilderInfo get info_ => _i;
 
   @$core.pragma('dart2js:noInline')
+  @$core.Deprecated(
+      'Use ReorderDownloadsRequest() / ReorderDownloadsRequest.new instead')
   static ReorderDownloadsRequest create() => ReorderDownloadsRequest._();
+  static $pb.GeneratedMessage $_createMessage() => ReorderDownloadsRequest._();
   @$core.override
-  ReorderDownloadsRequest createEmptyInstance() => create();
+  ReorderDownloadsRequest createEmptyInstance() => ReorderDownloadsRequest._();
   @$core.pragma('dart2js:noInline')
   static ReorderDownloadsRequest getDefault() => _defaultInstance ??=
-      $pb.GeneratedMessage.$_defaultFor<ReorderDownloadsRequest>(create);
+      $pb.GeneratedMessage.$_defaultFor<ReorderDownloadsRequest>(
+          ReorderDownloadsRequest.$_createMessage);
   static ReorderDownloadsRequest? _defaultInstance;
 
   @$pb.TagNumber(1)
@@ -2197,7 +2353,7 @@ class ReorderDownloadsResponse extends $pb.GeneratedMessage {
   factory ReorderDownloadsResponse({
     $core.String? message,
   }) {
-    final result = create();
+    final result = ReorderDownloadsResponse._();
     if (message != null) result.message = message;
     return result;
   }
@@ -2206,15 +2362,15 @@ class ReorderDownloadsResponse extends $pb.GeneratedMessage {
 
   factory ReorderDownloadsResponse.fromBuffer($core.List<$core.int> data,
           [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
-      create()..mergeFromBuffer(data, registry);
+      ReorderDownloadsResponse()..mergeFromBuffer(data, registry);
   factory ReorderDownloadsResponse.fromJson($core.String json,
           [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
-      create()..mergeFromJson(json, registry);
+      ReorderDownloadsResponse()..mergeFromJson(json, registry);
 
   static final $pb.BuilderInfo _i = $pb.BuilderInfo(
       _omitMessageNames ? '' : 'ReorderDownloadsResponse',
       package: const $pb.PackageName(_omitMessageNames ? '' : 'miru'),
-      createEmptyInstance: create)
+      createEmptyInstance: ReorderDownloadsResponse.$_createMessage)
     ..aOS(1, _omitFieldNames ? '' : 'message')
     ..hasRequiredFields = false;
 
@@ -2230,12 +2386,17 @@ class ReorderDownloadsResponse extends $pb.GeneratedMessage {
   $pb.BuilderInfo get info_ => _i;
 
   @$core.pragma('dart2js:noInline')
+  @$core.Deprecated(
+      'Use ReorderDownloadsResponse() / ReorderDownloadsResponse.new instead')
   static ReorderDownloadsResponse create() => ReorderDownloadsResponse._();
+  static $pb.GeneratedMessage $_createMessage() => ReorderDownloadsResponse._();
   @$core.override
-  ReorderDownloadsResponse createEmptyInstance() => create();
+  ReorderDownloadsResponse createEmptyInstance() =>
+      ReorderDownloadsResponse._();
   @$core.pragma('dart2js:noInline')
   static ReorderDownloadsResponse getDefault() => _defaultInstance ??=
-      $pb.GeneratedMessage.$_defaultFor<ReorderDownloadsResponse>(create);
+      $pb.GeneratedMessage.$_defaultFor<ReorderDownloadsResponse>(
+          ReorderDownloadsResponse.$_createMessage);
   static ReorderDownloadsResponse? _defaultInstance;
 
   @$pb.TagNumber(1)
@@ -2255,7 +2416,7 @@ class UpdateDownloadStatusRequest extends $pb.GeneratedMessage {
     $core.String? savePath,
     $core.String? error,
   }) {
-    final result = create();
+    final result = UpdateDownloadStatusRequest._();
     if (taskId != null) result.taskId = taskId;
     if (status != null) result.status = status;
     if (savePath != null) result.savePath = savePath;
@@ -2267,15 +2428,15 @@ class UpdateDownloadStatusRequest extends $pb.GeneratedMessage {
 
   factory UpdateDownloadStatusRequest.fromBuffer($core.List<$core.int> data,
           [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
-      create()..mergeFromBuffer(data, registry);
+      UpdateDownloadStatusRequest()..mergeFromBuffer(data, registry);
   factory UpdateDownloadStatusRequest.fromJson($core.String json,
           [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
-      create()..mergeFromJson(json, registry);
+      UpdateDownloadStatusRequest()..mergeFromJson(json, registry);
 
   static final $pb.BuilderInfo _i = $pb.BuilderInfo(
       _omitMessageNames ? '' : 'UpdateDownloadStatusRequest',
       package: const $pb.PackageName(_omitMessageNames ? '' : 'miru'),
-      createEmptyInstance: create)
+      createEmptyInstance: UpdateDownloadStatusRequest.$_createMessage)
     ..aI(1, _omitFieldNames ? '' : 'taskId')
     ..aE<$1.DownloadStatus>(2, _omitFieldNames ? '' : 'status',
         enumValues: $1.DownloadStatus.values)
@@ -2296,13 +2457,19 @@ class UpdateDownloadStatusRequest extends $pb.GeneratedMessage {
   $pb.BuilderInfo get info_ => _i;
 
   @$core.pragma('dart2js:noInline')
+  @$core.Deprecated(
+      'Use UpdateDownloadStatusRequest() / UpdateDownloadStatusRequest.new instead')
   static UpdateDownloadStatusRequest create() =>
       UpdateDownloadStatusRequest._();
+  static $pb.GeneratedMessage $_createMessage() =>
+      UpdateDownloadStatusRequest._();
   @$core.override
-  UpdateDownloadStatusRequest createEmptyInstance() => create();
+  UpdateDownloadStatusRequest createEmptyInstance() =>
+      UpdateDownloadStatusRequest._();
   @$core.pragma('dart2js:noInline')
   static UpdateDownloadStatusRequest getDefault() => _defaultInstance ??=
-      $pb.GeneratedMessage.$_defaultFor<UpdateDownloadStatusRequest>(create);
+      $pb.GeneratedMessage.$_defaultFor<UpdateDownloadStatusRequest>(
+          UpdateDownloadStatusRequest.$_createMessage);
   static UpdateDownloadStatusRequest? _defaultInstance;
 
   @$pb.TagNumber(1)
@@ -2348,7 +2515,7 @@ class UpdateDownloadStatusResponse extends $pb.GeneratedMessage {
   factory UpdateDownloadStatusResponse({
     $core.String? message,
   }) {
-    final result = create();
+    final result = UpdateDownloadStatusResponse._();
     if (message != null) result.message = message;
     return result;
   }
@@ -2357,15 +2524,15 @@ class UpdateDownloadStatusResponse extends $pb.GeneratedMessage {
 
   factory UpdateDownloadStatusResponse.fromBuffer($core.List<$core.int> data,
           [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
-      create()..mergeFromBuffer(data, registry);
+      UpdateDownloadStatusResponse()..mergeFromBuffer(data, registry);
   factory UpdateDownloadStatusResponse.fromJson($core.String json,
           [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
-      create()..mergeFromJson(json, registry);
+      UpdateDownloadStatusResponse()..mergeFromJson(json, registry);
 
   static final $pb.BuilderInfo _i = $pb.BuilderInfo(
       _omitMessageNames ? '' : 'UpdateDownloadStatusResponse',
       package: const $pb.PackageName(_omitMessageNames ? '' : 'miru'),
-      createEmptyInstance: create)
+      createEmptyInstance: UpdateDownloadStatusResponse.$_createMessage)
     ..aOS(1, _omitFieldNames ? '' : 'message')
     ..hasRequiredFields = false;
 
@@ -2382,13 +2549,19 @@ class UpdateDownloadStatusResponse extends $pb.GeneratedMessage {
   $pb.BuilderInfo get info_ => _i;
 
   @$core.pragma('dart2js:noInline')
+  @$core.Deprecated(
+      'Use UpdateDownloadStatusResponse() / UpdateDownloadStatusResponse.new instead')
   static UpdateDownloadStatusResponse create() =>
       UpdateDownloadStatusResponse._();
+  static $pb.GeneratedMessage $_createMessage() =>
+      UpdateDownloadStatusResponse._();
   @$core.override
-  UpdateDownloadStatusResponse createEmptyInstance() => create();
+  UpdateDownloadStatusResponse createEmptyInstance() =>
+      UpdateDownloadStatusResponse._();
   @$core.pragma('dart2js:noInline')
   static UpdateDownloadStatusResponse getDefault() => _defaultInstance ??=
-      $pb.GeneratedMessage.$_defaultFor<UpdateDownloadStatusResponse>(create);
+      $pb.GeneratedMessage.$_defaultFor<UpdateDownloadStatusResponse>(
+          UpdateDownloadStatusResponse.$_createMessage);
   static UpdateDownloadStatusResponse? _defaultInstance;
 
   @$pb.TagNumber(1)

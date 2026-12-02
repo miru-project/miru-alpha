@@ -33,7 +33,7 @@ class Detail extends $pb.GeneratedMessage {
     $core.Iterable<Tracker>? trackers,
     $core.Iterable<$core.String>? tags,
   }) {
-    final result = create();
+    final result = Detail._();
     if (id != null) result.id = id;
     if (title != null) result.title = title;
     if (cover != null) result.cover = cover;
@@ -53,15 +53,15 @@ class Detail extends $pb.GeneratedMessage {
 
   factory Detail.fromBuffer($core.List<$core.int> data,
           [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
-      create()..mergeFromBuffer(data, registry);
+      Detail()..mergeFromBuffer(data, registry);
   factory Detail.fromJson($core.String json,
           [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
-      create()..mergeFromJson(json, registry);
+      Detail()..mergeFromJson(json, registry);
 
   static final $pb.BuilderInfo _i = $pb.BuilderInfo(
       _omitMessageNames ? '' : 'Detail',
       package: const $pb.PackageName(_omitMessageNames ? '' : 'miru'),
-      createEmptyInstance: create)
+      createEmptyInstance: Detail.$_createMessage)
     ..aI(1, _omitFieldNames ? '' : 'id')
     ..aOS(2, _omitFieldNames ? '' : 'title')
     ..aOS(3, _omitFieldNames ? '' : 'cover')
@@ -77,7 +77,7 @@ class Detail extends $pb.GeneratedMessage {
         valueFieldType: $pb.PbFieldType.OS,
         packageName: const $pb.PackageName('miru'))
     ..pPM<Tracker>(11, _omitFieldNames ? '' : 'trackers',
-        subBuilder: Tracker.create)
+        subBuilder: Tracker.$_createMessage)
     ..pPS(12, _omitFieldNames ? '' : 'tags')
     ..hasRequiredFields = false;
 
@@ -91,12 +91,14 @@ class Detail extends $pb.GeneratedMessage {
   $pb.BuilderInfo get info_ => _i;
 
   @$core.pragma('dart2js:noInline')
+  @$core.Deprecated('Use Detail() / Detail.new instead')
   static Detail create() => Detail._();
+  static $pb.GeneratedMessage $_createMessage() => Detail._();
   @$core.override
-  Detail createEmptyInstance() => create();
+  Detail createEmptyInstance() => Detail._();
   @$core.pragma('dart2js:noInline')
-  static Detail getDefault() =>
-      _defaultInstance ??= $pb.GeneratedMessage.$_defaultFor<Detail>(create);
+  static Detail getDefault() => _defaultInstance ??=
+      $pb.GeneratedMessage.$_defaultFor<Detail>(Detail.$_createMessage);
   static Detail? _defaultInstance;
 
   @$pb.TagNumber(1)
@@ -198,7 +200,7 @@ class Tracker extends $pb.GeneratedMessage {
     $fixnum.Int64? finishDate,
     $core.int? totalProgress,
   }) {
-    final result = create();
+    final result = Tracker._();
     if (id != null) result.id = id;
     if (trackerId != null) result.trackerId = trackerId;
     if (provider != null) result.provider = provider;
@@ -215,15 +217,15 @@ class Tracker extends $pb.GeneratedMessage {
 
   factory Tracker.fromBuffer($core.List<$core.int> data,
           [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
-      create()..mergeFromBuffer(data, registry);
+      Tracker()..mergeFromBuffer(data, registry);
   factory Tracker.fromJson($core.String json,
           [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
-      create()..mergeFromJson(json, registry);
+      Tracker()..mergeFromJson(json, registry);
 
   static final $pb.BuilderInfo _i = $pb.BuilderInfo(
       _omitMessageNames ? '' : 'Tracker',
       package: const $pb.PackageName(_omitMessageNames ? '' : 'miru'),
-      createEmptyInstance: create)
+      createEmptyInstance: Tracker.$_createMessage)
     ..aI(1, _omitFieldNames ? '' : 'id')
     ..aOS(2, _omitFieldNames ? '' : 'trackerId')
     ..aOS(3, _omitFieldNames ? '' : 'provider')
@@ -245,12 +247,14 @@ class Tracker extends $pb.GeneratedMessage {
   $pb.BuilderInfo get info_ => _i;
 
   @$core.pragma('dart2js:noInline')
+  @$core.Deprecated('Use Tracker() / Tracker.new instead')
   static Tracker create() => Tracker._();
+  static $pb.GeneratedMessage $_createMessage() => Tracker._();
   @$core.override
-  Tracker createEmptyInstance() => create();
+  Tracker createEmptyInstance() => Tracker._();
   @$core.pragma('dart2js:noInline')
-  static Tracker getDefault() =>
-      _defaultInstance ??= $pb.GeneratedMessage.$_defaultFor<Tracker>(create);
+  static Tracker getDefault() => _defaultInstance ??=
+      $pb.GeneratedMessage.$_defaultFor<Tracker>(Tracker.$_createMessage);
   static Tracker? _defaultInstance;
 
   @$pb.TagNumber(1)
@@ -346,7 +350,7 @@ class Favorite extends $pb.GeneratedMessage {
     $core.String? cover,
     $core.String? date,
   }) {
-    final result = create();
+    final result = Favorite._();
     if (id != null) result.id = id;
     if (package != null) result.package = package;
     if (url != null) result.url = url;
@@ -361,15 +365,15 @@ class Favorite extends $pb.GeneratedMessage {
 
   factory Favorite.fromBuffer($core.List<$core.int> data,
           [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
-      create()..mergeFromBuffer(data, registry);
+      Favorite()..mergeFromBuffer(data, registry);
   factory Favorite.fromJson($core.String json,
           [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
-      create()..mergeFromJson(json, registry);
+      Favorite()..mergeFromJson(json, registry);
 
   static final $pb.BuilderInfo _i = $pb.BuilderInfo(
       _omitMessageNames ? '' : 'Favorite',
       package: const $pb.PackageName(_omitMessageNames ? '' : 'miru'),
-      createEmptyInstance: create)
+      createEmptyInstance: Favorite.$_createMessage)
     ..aI(1, _omitFieldNames ? '' : 'id')
     ..aOS(2, _omitFieldNames ? '' : 'package')
     ..aOS(3, _omitFieldNames ? '' : 'url')
@@ -389,12 +393,14 @@ class Favorite extends $pb.GeneratedMessage {
   $pb.BuilderInfo get info_ => _i;
 
   @$core.pragma('dart2js:noInline')
+  @$core.Deprecated('Use Favorite() / Favorite.new instead')
   static Favorite create() => Favorite._();
+  static $pb.GeneratedMessage $_createMessage() => Favorite._();
   @$core.override
-  Favorite createEmptyInstance() => create();
+  Favorite createEmptyInstance() => Favorite._();
   @$core.pragma('dart2js:noInline')
-  static Favorite getDefault() =>
-      _defaultInstance ??= $pb.GeneratedMessage.$_defaultFor<Favorite>(create);
+  static Favorite getDefault() => _defaultInstance ??=
+      $pb.GeneratedMessage.$_defaultFor<Favorite>(Favorite.$_createMessage);
   static Favorite? _defaultInstance;
 
   @$pb.TagNumber(1)
@@ -468,7 +474,7 @@ class FavoriteGroup extends $pb.GeneratedMessage {
     $core.String? date,
     $core.Iterable<Favorite>? favorites,
   }) {
-    final result = create();
+    final result = FavoriteGroup._();
     if (id != null) result.id = id;
     if (name != null) result.name = name;
     if (date != null) result.date = date;
@@ -480,20 +486,20 @@ class FavoriteGroup extends $pb.GeneratedMessage {
 
   factory FavoriteGroup.fromBuffer($core.List<$core.int> data,
           [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
-      create()..mergeFromBuffer(data, registry);
+      FavoriteGroup()..mergeFromBuffer(data, registry);
   factory FavoriteGroup.fromJson($core.String json,
           [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
-      create()..mergeFromJson(json, registry);
+      FavoriteGroup()..mergeFromJson(json, registry);
 
   static final $pb.BuilderInfo _i = $pb.BuilderInfo(
       _omitMessageNames ? '' : 'FavoriteGroup',
       package: const $pb.PackageName(_omitMessageNames ? '' : 'miru'),
-      createEmptyInstance: create)
+      createEmptyInstance: FavoriteGroup.$_createMessage)
     ..aI(1, _omitFieldNames ? '' : 'id')
     ..aOS(2, _omitFieldNames ? '' : 'name')
     ..aOS(3, _omitFieldNames ? '' : 'date')
     ..pPM<Favorite>(4, _omitFieldNames ? '' : 'favorites',
-        subBuilder: Favorite.create)
+        subBuilder: Favorite.$_createMessage)
     ..hasRequiredFields = false;
 
   @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
@@ -507,12 +513,15 @@ class FavoriteGroup extends $pb.GeneratedMessage {
   $pb.BuilderInfo get info_ => _i;
 
   @$core.pragma('dart2js:noInline')
+  @$core.Deprecated('Use FavoriteGroup() / FavoriteGroup.new instead')
   static FavoriteGroup create() => FavoriteGroup._();
+  static $pb.GeneratedMessage $_createMessage() => FavoriteGroup._();
   @$core.override
-  FavoriteGroup createEmptyInstance() => create();
+  FavoriteGroup createEmptyInstance() => FavoriteGroup._();
   @$core.pragma('dart2js:noInline')
-  static FavoriteGroup getDefault() => _defaultInstance ??=
-      $pb.GeneratedMessage.$_defaultFor<FavoriteGroup>(create);
+  static FavoriteGroup getDefault() =>
+      _defaultInstance ??= $pb.GeneratedMessage.$_defaultFor<FavoriteGroup>(
+          FavoriteGroup.$_createMessage);
   static FavoriteGroup? _defaultInstance;
 
   @$pb.TagNumber(1)
@@ -563,7 +572,7 @@ class History extends $pb.GeneratedMessage {
     $core.String? date,
     $core.String? detailUrl,
   }) {
-    final result = create();
+    final result = History._();
     if (id != null) result.id = id;
     if (package != null) result.package = package;
     if (url != null) result.url = url;
@@ -584,15 +593,15 @@ class History extends $pb.GeneratedMessage {
 
   factory History.fromBuffer($core.List<$core.int> data,
           [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
-      create()..mergeFromBuffer(data, registry);
+      History()..mergeFromBuffer(data, registry);
   factory History.fromJson($core.String json,
           [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
-      create()..mergeFromJson(json, registry);
+      History()..mergeFromJson(json, registry);
 
   static final $pb.BuilderInfo _i = $pb.BuilderInfo(
       _omitMessageNames ? '' : 'History',
       package: const $pb.PackageName(_omitMessageNames ? '' : 'miru'),
-      createEmptyInstance: create)
+      createEmptyInstance: History.$_createMessage)
     ..aI(1, _omitFieldNames ? '' : 'id')
     ..aOS(2, _omitFieldNames ? '' : 'package')
     ..aOS(3, _omitFieldNames ? '' : 'url')
@@ -618,12 +627,14 @@ class History extends $pb.GeneratedMessage {
   $pb.BuilderInfo get info_ => _i;
 
   @$core.pragma('dart2js:noInline')
+  @$core.Deprecated('Use History() / History.new instead')
   static History create() => History._();
+  static $pb.GeneratedMessage $_createMessage() => History._();
   @$core.override
-  History createEmptyInstance() => create();
+  History createEmptyInstance() => History._();
   @$core.pragma('dart2js:noInline')
-  static History getDefault() =>
-      _defaultInstance ??= $pb.GeneratedMessage.$_defaultFor<History>(create);
+  static History getDefault() => _defaultInstance ??=
+      $pb.GeneratedMessage.$_defaultFor<History>(History.$_createMessage);
   static History? _defaultInstance;
 
   @$pb.TagNumber(1)
@@ -753,7 +764,7 @@ class Track extends $pb.GeneratedMessage {
     $core.String? mediaType,
     $core.String? provider,
   }) {
-    final result = create();
+    final result = Track._();
     if (id != null) result.id = id;
     if (trackingId != null) result.trackingId = trackingId;
     if (data != null) result.data = data;
@@ -766,15 +777,15 @@ class Track extends $pb.GeneratedMessage {
 
   factory Track.fromBuffer($core.List<$core.int> data,
           [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
-      create()..mergeFromBuffer(data, registry);
+      Track()..mergeFromBuffer(data, registry);
   factory Track.fromJson($core.String json,
           [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
-      create()..mergeFromJson(json, registry);
+      Track()..mergeFromJson(json, registry);
 
   static final $pb.BuilderInfo _i = $pb.BuilderInfo(
       _omitMessageNames ? '' : 'Track',
       package: const $pb.PackageName(_omitMessageNames ? '' : 'miru'),
-      createEmptyInstance: create)
+      createEmptyInstance: Track.$_createMessage)
     ..aI(1, _omitFieldNames ? '' : 'id')
     ..aOS(2, _omitFieldNames ? '' : 'trackingId')
     ..aOS(3, _omitFieldNames ? '' : 'data')
@@ -792,12 +803,14 @@ class Track extends $pb.GeneratedMessage {
   $pb.BuilderInfo get info_ => _i;
 
   @$core.pragma('dart2js:noInline')
+  @$core.Deprecated('Use Track() / Track.new instead')
   static Track create() => Track._();
+  static $pb.GeneratedMessage $_createMessage() => Track._();
   @$core.override
-  Track createEmptyInstance() => create();
+  Track createEmptyInstance() => Track._();
   @$core.pragma('dart2js:noInline')
-  static Track getDefault() =>
-      _defaultInstance ??= $pb.GeneratedMessage.$_defaultFor<Track>(create);
+  static Track getDefault() => _defaultInstance ??=
+      $pb.GeneratedMessage.$_defaultFor<Track>(Track.$_createMessage);
   static Track? _defaultInstance;
 
   @$pb.TagNumber(1)

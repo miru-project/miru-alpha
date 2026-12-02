@@ -18,21 +18,21 @@ export 'package:protobuf/protobuf.dart' show GeneratedMessageGenericExtensions;
 
 /// Repo
 class GetReposRequest extends $pb.GeneratedMessage {
-  factory GetReposRequest() => create();
+  factory GetReposRequest() => GetReposRequest._();
 
   GetReposRequest._();
 
   factory GetReposRequest.fromBuffer($core.List<$core.int> data,
           [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
-      create()..mergeFromBuffer(data, registry);
+      GetReposRequest()..mergeFromBuffer(data, registry);
   factory GetReposRequest.fromJson($core.String json,
           [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
-      create()..mergeFromJson(json, registry);
+      GetReposRequest()..mergeFromJson(json, registry);
 
   static final $pb.BuilderInfo _i = $pb.BuilderInfo(
       _omitMessageNames ? '' : 'GetReposRequest',
       package: const $pb.PackageName(_omitMessageNames ? '' : 'miru'),
-      createEmptyInstance: create)
+      createEmptyInstance: GetReposRequest.$_createMessage)
     ..hasRequiredFields = false;
 
   @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
@@ -46,12 +46,15 @@ class GetReposRequest extends $pb.GeneratedMessage {
   $pb.BuilderInfo get info_ => _i;
 
   @$core.pragma('dart2js:noInline')
+  @$core.Deprecated('Use GetReposRequest() / GetReposRequest.new instead')
   static GetReposRequest create() => GetReposRequest._();
+  static $pb.GeneratedMessage $_createMessage() => GetReposRequest._();
   @$core.override
-  GetReposRequest createEmptyInstance() => create();
+  GetReposRequest createEmptyInstance() => GetReposRequest._();
   @$core.pragma('dart2js:noInline')
-  static GetReposRequest getDefault() => _defaultInstance ??=
-      $pb.GeneratedMessage.$_defaultFor<GetReposRequest>(create);
+  static GetReposRequest getDefault() =>
+      _defaultInstance ??= $pb.GeneratedMessage.$_defaultFor<GetReposRequest>(
+          GetReposRequest.$_createMessage);
   static GetReposRequest? _defaultInstance;
 }
 
@@ -59,7 +62,7 @@ class GetReposResponse extends $pb.GeneratedMessage {
   factory GetReposResponse({
     $core.String? data,
   }) {
-    final result = create();
+    final result = GetReposResponse._();
     if (data != null) result.data = data;
     return result;
   }
@@ -68,15 +71,15 @@ class GetReposResponse extends $pb.GeneratedMessage {
 
   factory GetReposResponse.fromBuffer($core.List<$core.int> data,
           [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
-      create()..mergeFromBuffer(data, registry);
+      GetReposResponse()..mergeFromBuffer(data, registry);
   factory GetReposResponse.fromJson($core.String json,
           [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
-      create()..mergeFromJson(json, registry);
+      GetReposResponse()..mergeFromJson(json, registry);
 
   static final $pb.BuilderInfo _i = $pb.BuilderInfo(
       _omitMessageNames ? '' : 'GetReposResponse',
       package: const $pb.PackageName(_omitMessageNames ? '' : 'miru'),
-      createEmptyInstance: create)
+      createEmptyInstance: GetReposResponse.$_createMessage)
     ..aOS(1, _omitFieldNames ? '' : 'data')
     ..hasRequiredFields = false;
 
@@ -91,12 +94,15 @@ class GetReposResponse extends $pb.GeneratedMessage {
   $pb.BuilderInfo get info_ => _i;
 
   @$core.pragma('dart2js:noInline')
+  @$core.Deprecated('Use GetReposResponse() / GetReposResponse.new instead')
   static GetReposResponse create() => GetReposResponse._();
+  static $pb.GeneratedMessage $_createMessage() => GetReposResponse._();
   @$core.override
-  GetReposResponse createEmptyInstance() => create();
+  GetReposResponse createEmptyInstance() => GetReposResponse._();
   @$core.pragma('dart2js:noInline')
-  static GetReposResponse getDefault() => _defaultInstance ??=
-      $pb.GeneratedMessage.$_defaultFor<GetReposResponse>(create);
+  static GetReposResponse getDefault() =>
+      _defaultInstance ??= $pb.GeneratedMessage.$_defaultFor<GetReposResponse>(
+          GetReposResponse.$_createMessage);
   static GetReposResponse? _defaultInstance;
 
   @$pb.TagNumber(1)
@@ -114,7 +120,7 @@ class SetRepoRequest extends $pb.GeneratedMessage {
     $core.String? repoUrl,
     $core.String? name,
   }) {
-    final result = create();
+    final result = SetRepoRequest._();
     if (repoUrl != null) result.repoUrl = repoUrl;
     if (name != null) result.name = name;
     return result;
@@ -124,15 +130,15 @@ class SetRepoRequest extends $pb.GeneratedMessage {
 
   factory SetRepoRequest.fromBuffer($core.List<$core.int> data,
           [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
-      create()..mergeFromBuffer(data, registry);
+      SetRepoRequest()..mergeFromBuffer(data, registry);
   factory SetRepoRequest.fromJson($core.String json,
           [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
-      create()..mergeFromJson(json, registry);
+      SetRepoRequest()..mergeFromJson(json, registry);
 
   static final $pb.BuilderInfo _i = $pb.BuilderInfo(
       _omitMessageNames ? '' : 'SetRepoRequest',
       package: const $pb.PackageName(_omitMessageNames ? '' : 'miru'),
-      createEmptyInstance: create)
+      createEmptyInstance: SetRepoRequest.$_createMessage)
     ..aOS(1, _omitFieldNames ? '' : 'repoUrl')
     ..aOS(2, _omitFieldNames ? '' : 'name')
     ..hasRequiredFields = false;
@@ -148,12 +154,15 @@ class SetRepoRequest extends $pb.GeneratedMessage {
   $pb.BuilderInfo get info_ => _i;
 
   @$core.pragma('dart2js:noInline')
+  @$core.Deprecated('Use SetRepoRequest() / SetRepoRequest.new instead')
   static SetRepoRequest create() => SetRepoRequest._();
+  static $pb.GeneratedMessage $_createMessage() => SetRepoRequest._();
   @$core.override
-  SetRepoRequest createEmptyInstance() => create();
+  SetRepoRequest createEmptyInstance() => SetRepoRequest._();
   @$core.pragma('dart2js:noInline')
-  static SetRepoRequest getDefault() => _defaultInstance ??=
-      $pb.GeneratedMessage.$_defaultFor<SetRepoRequest>(create);
+  static SetRepoRequest getDefault() =>
+      _defaultInstance ??= $pb.GeneratedMessage.$_defaultFor<SetRepoRequest>(
+          SetRepoRequest.$_createMessage);
   static SetRepoRequest? _defaultInstance;
 
   @$pb.TagNumber(1)
@@ -179,7 +188,7 @@ class SetRepoResponse extends $pb.GeneratedMessage {
   factory SetRepoResponse({
     $core.String? message,
   }) {
-    final result = create();
+    final result = SetRepoResponse._();
     if (message != null) result.message = message;
     return result;
   }
@@ -188,15 +197,15 @@ class SetRepoResponse extends $pb.GeneratedMessage {
 
   factory SetRepoResponse.fromBuffer($core.List<$core.int> data,
           [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
-      create()..mergeFromBuffer(data, registry);
+      SetRepoResponse()..mergeFromBuffer(data, registry);
   factory SetRepoResponse.fromJson($core.String json,
           [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
-      create()..mergeFromJson(json, registry);
+      SetRepoResponse()..mergeFromJson(json, registry);
 
   static final $pb.BuilderInfo _i = $pb.BuilderInfo(
       _omitMessageNames ? '' : 'SetRepoResponse',
       package: const $pb.PackageName(_omitMessageNames ? '' : 'miru'),
-      createEmptyInstance: create)
+      createEmptyInstance: SetRepoResponse.$_createMessage)
     ..aOS(1, _omitFieldNames ? '' : 'message')
     ..hasRequiredFields = false;
 
@@ -211,12 +220,15 @@ class SetRepoResponse extends $pb.GeneratedMessage {
   $pb.BuilderInfo get info_ => _i;
 
   @$core.pragma('dart2js:noInline')
+  @$core.Deprecated('Use SetRepoResponse() / SetRepoResponse.new instead')
   static SetRepoResponse create() => SetRepoResponse._();
+  static $pb.GeneratedMessage $_createMessage() => SetRepoResponse._();
   @$core.override
-  SetRepoResponse createEmptyInstance() => create();
+  SetRepoResponse createEmptyInstance() => SetRepoResponse._();
   @$core.pragma('dart2js:noInline')
-  static SetRepoResponse getDefault() => _defaultInstance ??=
-      $pb.GeneratedMessage.$_defaultFor<SetRepoResponse>(create);
+  static SetRepoResponse getDefault() =>
+      _defaultInstance ??= $pb.GeneratedMessage.$_defaultFor<SetRepoResponse>(
+          SetRepoResponse.$_createMessage);
   static SetRepoResponse? _defaultInstance;
 
   @$pb.TagNumber(1)
@@ -233,7 +245,7 @@ class DeleteRepoRequest extends $pb.GeneratedMessage {
   factory DeleteRepoRequest({
     $core.String? repoUrl,
   }) {
-    final result = create();
+    final result = DeleteRepoRequest._();
     if (repoUrl != null) result.repoUrl = repoUrl;
     return result;
   }
@@ -242,15 +254,15 @@ class DeleteRepoRequest extends $pb.GeneratedMessage {
 
   factory DeleteRepoRequest.fromBuffer($core.List<$core.int> data,
           [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
-      create()..mergeFromBuffer(data, registry);
+      DeleteRepoRequest()..mergeFromBuffer(data, registry);
   factory DeleteRepoRequest.fromJson($core.String json,
           [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
-      create()..mergeFromJson(json, registry);
+      DeleteRepoRequest()..mergeFromJson(json, registry);
 
   static final $pb.BuilderInfo _i = $pb.BuilderInfo(
       _omitMessageNames ? '' : 'DeleteRepoRequest',
       package: const $pb.PackageName(_omitMessageNames ? '' : 'miru'),
-      createEmptyInstance: create)
+      createEmptyInstance: DeleteRepoRequest.$_createMessage)
     ..aOS(1, _omitFieldNames ? '' : 'repoUrl')
     ..hasRequiredFields = false;
 
@@ -265,12 +277,15 @@ class DeleteRepoRequest extends $pb.GeneratedMessage {
   $pb.BuilderInfo get info_ => _i;
 
   @$core.pragma('dart2js:noInline')
+  @$core.Deprecated('Use DeleteRepoRequest() / DeleteRepoRequest.new instead')
   static DeleteRepoRequest create() => DeleteRepoRequest._();
+  static $pb.GeneratedMessage $_createMessage() => DeleteRepoRequest._();
   @$core.override
-  DeleteRepoRequest createEmptyInstance() => create();
+  DeleteRepoRequest createEmptyInstance() => DeleteRepoRequest._();
   @$core.pragma('dart2js:noInline')
-  static DeleteRepoRequest getDefault() => _defaultInstance ??=
-      $pb.GeneratedMessage.$_defaultFor<DeleteRepoRequest>(create);
+  static DeleteRepoRequest getDefault() =>
+      _defaultInstance ??= $pb.GeneratedMessage.$_defaultFor<DeleteRepoRequest>(
+          DeleteRepoRequest.$_createMessage);
   static DeleteRepoRequest? _defaultInstance;
 
   @$pb.TagNumber(1)
@@ -287,7 +302,7 @@ class DeleteRepoResponse extends $pb.GeneratedMessage {
   factory DeleteRepoResponse({
     $core.String? message,
   }) {
-    final result = create();
+    final result = DeleteRepoResponse._();
     if (message != null) result.message = message;
     return result;
   }
@@ -296,15 +311,15 @@ class DeleteRepoResponse extends $pb.GeneratedMessage {
 
   factory DeleteRepoResponse.fromBuffer($core.List<$core.int> data,
           [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
-      create()..mergeFromBuffer(data, registry);
+      DeleteRepoResponse()..mergeFromBuffer(data, registry);
   factory DeleteRepoResponse.fromJson($core.String json,
           [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
-      create()..mergeFromJson(json, registry);
+      DeleteRepoResponse()..mergeFromJson(json, registry);
 
   static final $pb.BuilderInfo _i = $pb.BuilderInfo(
       _omitMessageNames ? '' : 'DeleteRepoResponse',
       package: const $pb.PackageName(_omitMessageNames ? '' : 'miru'),
-      createEmptyInstance: create)
+      createEmptyInstance: DeleteRepoResponse.$_createMessage)
     ..aOS(1, _omitFieldNames ? '' : 'message')
     ..hasRequiredFields = false;
 
@@ -319,12 +334,15 @@ class DeleteRepoResponse extends $pb.GeneratedMessage {
   $pb.BuilderInfo get info_ => _i;
 
   @$core.pragma('dart2js:noInline')
+  @$core.Deprecated('Use DeleteRepoResponse() / DeleteRepoResponse.new instead')
   static DeleteRepoResponse create() => DeleteRepoResponse._();
+  static $pb.GeneratedMessage $_createMessage() => DeleteRepoResponse._();
   @$core.override
-  DeleteRepoResponse createEmptyInstance() => create();
+  DeleteRepoResponse createEmptyInstance() => DeleteRepoResponse._();
   @$core.pragma('dart2js:noInline')
   static DeleteRepoResponse getDefault() => _defaultInstance ??=
-      $pb.GeneratedMessage.$_defaultFor<DeleteRepoResponse>(create);
+      $pb.GeneratedMessage.$_defaultFor<DeleteRepoResponse>(
+          DeleteRepoResponse.$_createMessage);
   static DeleteRepoResponse? _defaultInstance;
 
   @$pb.TagNumber(1)
@@ -338,21 +356,21 @@ class DeleteRepoResponse extends $pb.GeneratedMessage {
 }
 
 class FetchRepoListRequest extends $pb.GeneratedMessage {
-  factory FetchRepoListRequest() => create();
+  factory FetchRepoListRequest() => FetchRepoListRequest._();
 
   FetchRepoListRequest._();
 
   factory FetchRepoListRequest.fromBuffer($core.List<$core.int> data,
           [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
-      create()..mergeFromBuffer(data, registry);
+      FetchRepoListRequest()..mergeFromBuffer(data, registry);
   factory FetchRepoListRequest.fromJson($core.String json,
           [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
-      create()..mergeFromJson(json, registry);
+      FetchRepoListRequest()..mergeFromJson(json, registry);
 
   static final $pb.BuilderInfo _i = $pb.BuilderInfo(
       _omitMessageNames ? '' : 'FetchRepoListRequest',
       package: const $pb.PackageName(_omitMessageNames ? '' : 'miru'),
-      createEmptyInstance: create)
+      createEmptyInstance: FetchRepoListRequest.$_createMessage)
     ..hasRequiredFields = false;
 
   @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
@@ -366,12 +384,16 @@ class FetchRepoListRequest extends $pb.GeneratedMessage {
   $pb.BuilderInfo get info_ => _i;
 
   @$core.pragma('dart2js:noInline')
+  @$core.Deprecated(
+      'Use FetchRepoListRequest() / FetchRepoListRequest.new instead')
   static FetchRepoListRequest create() => FetchRepoListRequest._();
+  static $pb.GeneratedMessage $_createMessage() => FetchRepoListRequest._();
   @$core.override
-  FetchRepoListRequest createEmptyInstance() => create();
+  FetchRepoListRequest createEmptyInstance() => FetchRepoListRequest._();
   @$core.pragma('dart2js:noInline')
   static FetchRepoListRequest getDefault() => _defaultInstance ??=
-      $pb.GeneratedMessage.$_defaultFor<FetchRepoListRequest>(create);
+      $pb.GeneratedMessage.$_defaultFor<FetchRepoListRequest>(
+          FetchRepoListRequest.$_createMessage);
   static FetchRepoListRequest? _defaultInstance;
 }
 
@@ -379,7 +401,7 @@ class FetchRepoListResponse extends $pb.GeneratedMessage {
   factory FetchRepoListResponse({
     $core.String? data,
   }) {
-    final result = create();
+    final result = FetchRepoListResponse._();
     if (data != null) result.data = data;
     return result;
   }
@@ -388,15 +410,15 @@ class FetchRepoListResponse extends $pb.GeneratedMessage {
 
   factory FetchRepoListResponse.fromBuffer($core.List<$core.int> data,
           [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
-      create()..mergeFromBuffer(data, registry);
+      FetchRepoListResponse()..mergeFromBuffer(data, registry);
   factory FetchRepoListResponse.fromJson($core.String json,
           [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
-      create()..mergeFromJson(json, registry);
+      FetchRepoListResponse()..mergeFromJson(json, registry);
 
   static final $pb.BuilderInfo _i = $pb.BuilderInfo(
       _omitMessageNames ? '' : 'FetchRepoListResponse',
       package: const $pb.PackageName(_omitMessageNames ? '' : 'miru'),
-      createEmptyInstance: create)
+      createEmptyInstance: FetchRepoListResponse.$_createMessage)
     ..aOS(1, _omitFieldNames ? '' : 'data')
     ..hasRequiredFields = false;
 
@@ -412,12 +434,16 @@ class FetchRepoListResponse extends $pb.GeneratedMessage {
   $pb.BuilderInfo get info_ => _i;
 
   @$core.pragma('dart2js:noInline')
+  @$core.Deprecated(
+      'Use FetchRepoListResponse() / FetchRepoListResponse.new instead')
   static FetchRepoListResponse create() => FetchRepoListResponse._();
+  static $pb.GeneratedMessage $_createMessage() => FetchRepoListResponse._();
   @$core.override
-  FetchRepoListResponse createEmptyInstance() => create();
+  FetchRepoListResponse createEmptyInstance() => FetchRepoListResponse._();
   @$core.pragma('dart2js:noInline')
   static FetchRepoListResponse getDefault() => _defaultInstance ??=
-      $pb.GeneratedMessage.$_defaultFor<FetchRepoListResponse>(create);
+      $pb.GeneratedMessage.$_defaultFor<FetchRepoListResponse>(
+          FetchRepoListResponse.$_createMessage);
   static FetchRepoListResponse? _defaultInstance;
 
   @$pb.TagNumber(1)

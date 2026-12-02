@@ -513,6 +513,30 @@ class _ResolutionSection extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
+    // The ladder is still in flight (V1 path): show a spinner row instead of
+    // "No quality options", which reads as a broken source while the fetch is
+    // merely slow. The row's tap does nothing until the ladder lands.
+    final qualityLoading = ref.watch(vidPr.select((s) => s.qualityLoading));
+    if (qualityLoading && qualityMap.isEmpty) {
+      return ListView(
+        padding: const EdgeInsets.only(bottom: 12),
+        children: [
+          _OptionGroup(
+            title: 'watch.tab_resolution'.i18n,
+            children: [
+              FTile(
+                enabled: false,
+                title: SizedBox(
+                  width: 20,
+                  height: 20,
+                  child: FCircularProgress(),
+                ),
+              ),
+            ],
+          ),
+        ],
+      );
+    }
     if (qualityMap.isEmpty) {
       return _EmptyOptionList('watch.no_quality_options'.i18n);
     }

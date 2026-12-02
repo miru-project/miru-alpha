@@ -22,7 +22,7 @@ class SetCookieRequest extends $pb.GeneratedMessage {
     $core.String? cookie,
     $core.String? url,
   }) {
-    final result = create();
+    final result = SetCookieRequest._();
     if (cookie != null) result.cookie = cookie;
     if (url != null) result.url = url;
     return result;
@@ -32,15 +32,15 @@ class SetCookieRequest extends $pb.GeneratedMessage {
 
   factory SetCookieRequest.fromBuffer($core.List<$core.int> data,
           [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
-      create()..mergeFromBuffer(data, registry);
+      SetCookieRequest()..mergeFromBuffer(data, registry);
   factory SetCookieRequest.fromJson($core.String json,
           [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
-      create()..mergeFromJson(json, registry);
+      SetCookieRequest()..mergeFromJson(json, registry);
 
   static final $pb.BuilderInfo _i = $pb.BuilderInfo(
       _omitMessageNames ? '' : 'SetCookieRequest',
       package: const $pb.PackageName(_omitMessageNames ? '' : 'miru'),
-      createEmptyInstance: create)
+      createEmptyInstance: SetCookieRequest.$_createMessage)
     ..aOS(1, _omitFieldNames ? '' : 'cookie')
     ..aOS(2, _omitFieldNames ? '' : 'url')
     ..hasRequiredFields = false;
@@ -56,12 +56,15 @@ class SetCookieRequest extends $pb.GeneratedMessage {
   $pb.BuilderInfo get info_ => _i;
 
   @$core.pragma('dart2js:noInline')
+  @$core.Deprecated('Use SetCookieRequest() / SetCookieRequest.new instead')
   static SetCookieRequest create() => SetCookieRequest._();
+  static $pb.GeneratedMessage $_createMessage() => SetCookieRequest._();
   @$core.override
-  SetCookieRequest createEmptyInstance() => create();
+  SetCookieRequest createEmptyInstance() => SetCookieRequest._();
   @$core.pragma('dart2js:noInline')
-  static SetCookieRequest getDefault() => _defaultInstance ??=
-      $pb.GeneratedMessage.$_defaultFor<SetCookieRequest>(create);
+  static SetCookieRequest getDefault() =>
+      _defaultInstance ??= $pb.GeneratedMessage.$_defaultFor<SetCookieRequest>(
+          SetCookieRequest.$_createMessage);
   static SetCookieRequest? _defaultInstance;
 
   @$pb.TagNumber(1)
@@ -87,7 +90,7 @@ class SetCookieResponse extends $pb.GeneratedMessage {
   factory SetCookieResponse({
     $core.String? message,
   }) {
-    final result = create();
+    final result = SetCookieResponse._();
     if (message != null) result.message = message;
     return result;
   }
@@ -96,15 +99,15 @@ class SetCookieResponse extends $pb.GeneratedMessage {
 
   factory SetCookieResponse.fromBuffer($core.List<$core.int> data,
           [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
-      create()..mergeFromBuffer(data, registry);
+      SetCookieResponse()..mergeFromBuffer(data, registry);
   factory SetCookieResponse.fromJson($core.String json,
           [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
-      create()..mergeFromJson(json, registry);
+      SetCookieResponse()..mergeFromJson(json, registry);
 
   static final $pb.BuilderInfo _i = $pb.BuilderInfo(
       _omitMessageNames ? '' : 'SetCookieResponse',
       package: const $pb.PackageName(_omitMessageNames ? '' : 'miru'),
-      createEmptyInstance: create)
+      createEmptyInstance: SetCookieResponse.$_createMessage)
     ..aOS(1, _omitFieldNames ? '' : 'message')
     ..hasRequiredFields = false;
 
@@ -119,12 +122,15 @@ class SetCookieResponse extends $pb.GeneratedMessage {
   $pb.BuilderInfo get info_ => _i;
 
   @$core.pragma('dart2js:noInline')
+  @$core.Deprecated('Use SetCookieResponse() / SetCookieResponse.new instead')
   static SetCookieResponse create() => SetCookieResponse._();
+  static $pb.GeneratedMessage $_createMessage() => SetCookieResponse._();
   @$core.override
-  SetCookieResponse createEmptyInstance() => create();
+  SetCookieResponse createEmptyInstance() => SetCookieResponse._();
   @$core.pragma('dart2js:noInline')
-  static SetCookieResponse getDefault() => _defaultInstance ??=
-      $pb.GeneratedMessage.$_defaultFor<SetCookieResponse>(create);
+  static SetCookieResponse getDefault() =>
+      _defaultInstance ??= $pb.GeneratedMessage.$_defaultFor<SetCookieResponse>(
+          SetCookieResponse.$_createMessage);
   static SetCookieResponse? _defaultInstance;
 
   @$pb.TagNumber(1)

@@ -1,28 +1,22 @@
 import 'package:collection/collection.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:forui/forui.dart';
-import 'package:miru_alpha/ui/core/widget/miru_dialog.dart';
 import 'package:go_router/go_router.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
 import 'package:miru_alpha/model/extension_meta_data.dart';
 import 'package:miru_alpha/model/index.dart';
-import 'package:miru_alpha/miru_core/grpc_client.dart';
-import 'package:miru_alpha/miru_core/network.dart';
-import 'package:miru_alpha/miru_core/proto/proto.dart' as proto;
-import 'package:miru_alpha/miru_core/proto/generate/proto/extension_model.pb.dart'
-    as pb_extension;
 import 'package:miru_alpha/provider/download_provider.dart';
 import 'package:miru_alpha/provider/detial_provider.dart';
 import 'package:miru_alpha/utils/core/episode_label.dart';
+import 'package:miru_alpha/provider/download/download_sheet_provider.dart';
+import 'package:miru_alpha/ui/features/detail/widget/download_sheet.dart';
 import 'package:miru_alpha/utils/core/i18n.dart';
 import 'package:miru_alpha/utils/core/log.dart';
-import 'package:miru_alpha/utils/core/miru_directory.dart';
 import 'package:miru_alpha/utils/router/page_entry.dart';
 import 'package:miru_alpha/ui/core/core/toast.dart';
 import 'package:miru_alpha/ui/core/widget/book_flip_indicator.dart';
 import 'package:miru_alpha/ui/core/widget/eq_bars.dart';
 import 'package:miru_alpha/ui/core/widget/pulsing_dot.dart';
-import 'package:path/path.dart' as p;
 
 /// Transient playback state a watch page can pin onto one episode row.
 enum EpisodeTileStatus {
@@ -95,15 +89,33 @@ class MobileDetailTile extends ConsumerWidget {
   /// invalidation. The retry control only renders when both are set.
   final VoidCallback? onRetry;
 
+  /// The single identity for this row's download task.
+  ///
+  /// The backend stores it on the task, the tile matches the running task by
+  /// it, and the download sheet sends it — three places that must agree, so it
+  /// is derived in exactly one place.
+  String get _taskKey =>
+      "${meta.packageName}_${detail.episodes?[selectedGpIndex].title}_${item.name}";
+
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final key =
-        "${meta.packageName}_${detail.episodes?[selectedGpIndex].title}_${item.name}";
+    final key = _taskKey;
     final isLoading = ref.watch(
       downloadProvider.select(
         (s) => s.value?.preparingKeys.contains(key) ?? false,
       ),
     );
+
+    /// The saved path for THIS row's download, read in build so the tap handler
+    /// does not call `ref.watch` inside a callback (a Riverpod violation that
+    /// throws with "No ProviderScope"/"watch in a callback" on tap).
+    final savedPath = detailPr == null
+        ? null
+        : ref
+              .watch(detailPr!.select((value) => value.downloadList))
+              .firstWhereOrNull((element) => element.key == _taskKey)
+              ?.savePath;
+
     final downloadProgress = ref.watch(
       downloadProvider.select((s) {
         final active = s.value?.active ?? [];
@@ -233,27 +245,39 @@ class MobileDetailTile extends ConsumerWidget {
                 ),
               ],
             )
-          : FTappableGroup.isolate(
-              child: FButton.icon(
-                variant: .ghost,
-                // Fully watched: a check replaces the download affordance —
-                // the mock's watched rows carry an emerald check_circle
-                // instead of an arrow.
-                onPress: (isLoading || isDownloaded || finished)
-                    ? null
-                    : () => _startDownload(context, ref, key),
-                child: isLoading
-                    ? const SizedBox(
-                        width: 16,
-                        height: 16,
-                        child: FCircularProgress(),
-                      )
-                    : isDownloaded || finished
-                    ? Icon(
-                        FLucideIcons.circleCheck,
-                        color: context.theme.colors.primary,
-                      )
-                    : Icon(FLucideIcons.arrowDownToLine),
+          // The suffix MUST absorb its own tap. `FTile(onPress:)` covers the
+          // whole row, and `FTappableGroup.isolate` only unregisters the child
+          // from slide-across groups — it does not consume a tap, so without
+          // this the download tap also pushed /watch and the queued task
+          // surfaced only after leaving the watch page. `HitTestBehavior.opaque`
+          // makes the 44x44 box win the gesture arena and stop there.
+          : GestureDetector(
+              behavior: HitTestBehavior.opaque,
+              // Disabled states still absorb the tap so a finished row cannot
+              // forward it to the row's open-episode handler.
+              onTap: (isLoading || isDownloaded || finished)
+                  ? () {}
+                  : () => _startDownload(context, ref, key),
+              child: SizedBox(
+                width: 44,
+                height: 44,
+                child: Center(
+                  child: isLoading
+                      ? const SizedBox(
+                          width: 16,
+                          height: 16,
+                          child: FCircularProgress(),
+                        )
+                      : isDownloaded || finished
+                      ? Icon(
+                          FLucideIcons.circleCheck,
+                          color: context.theme.colors.primary,
+                        )
+                      : Icon(
+                          FLucideIcons.arrowDownToLine,
+                          color: context.theme.colors.foreground,
+                        ),
+                ),
               ),
             ),
       title: Row(
@@ -317,22 +341,12 @@ class MobileDetailTile extends ConsumerWidget {
       onPress:
           onPress ??
           () {
-            final donwloadList = detailPr == null
-                ? const <proto.Download>[]
-                : ref.watch(detailPr!.select((value) => value.downloadList));
-            final savePath = donwloadList
-                .firstWhereOrNull(
-                  (element) =>
-                      element.key ==
-                      "${detail.title}-${detail.episodes?[selectedGpIndex].title}-${item.name}",
-                )
-                ?.savePath;
             context.push<WatchParams>(
               "/watch",
               extra: WatchParams(
                 detailPr: detailPr,
                 name: detail.title,
-                savePath: savePath,
+                savePath: savedPath,
                 detailImageUrl: detail.cover ?? '',
                 selectedEpisodeIndex: idx,
                 selectedGroupIndex: selectedGpIndex,
@@ -430,132 +444,42 @@ class MobileDetailTile extends ConsumerWidget {
     );
   }
 
+  /// Opens the download sheet for this episode.
+  ///
+  /// The sheet owns the whole decision (mirror, quality, size) and returns the
+  /// task id the backend queued — or null when the user backed out, which is a
+  /// cancel and must not toast. The old inline path resolved a mirror silently
+  /// and re-opened a resolution DIALOG after the download had already started;
+  /// that is now one sheet, before anything is queued.
   Future<void> _startDownload(
     BuildContext context,
     WidgetRef ref,
     String key,
   ) async {
     final notifier = ref.read(downloadProvider.notifier);
+    final group = detail.episodes?[selectedGpIndex];
     notifier.startPreparing(key);
     try {
-      var watchResult = await MiruCoreEndpoint.watch(
-        item.url,
-        meta.packageName,
-        meta,
-      );
-
-      // Handle mirrors for V2 flow
-      if (meta.api == "2" && watchResult is pb_extension.ExtensionWatch) {
-        if (watchResult.groups.isNotEmpty) {
-          final group = watchResult.groups.firstWhere(
-            (e) =>
-                watchResult.hasDefaultGroup() &&
-                e.title == watchResult.defaultGroup,
-            orElse: () => watchResult.groups.first,
-          );
-          if (group.mirrors.isNotEmpty) {
-            final index = watchResult.hasDefaultIndex()
-                ? watchResult.defaultIndex
-                : 0;
-            final mirror = (index >= 0 && index < group.mirrors.length)
-                ? group.mirrors[index]
-                : group.mirrors.first;
-
-            watchResult = await MiruCoreEndpoint.mirror(
-              meta.packageName,
-              mirror.url,
-            );
-          }
-        }
-      }
-
-      String videoUrl = "";
-      Map<String, String> videoHeaders = {};
-      String videoType = "";
-
-      if (watchResult is pb_extension.ExtensionBangumiWatch) {
-        videoUrl = watchResult.url;
-        videoHeaders = watchResult.headers;
-        videoType = watchResult.type;
-      }
-      if (!context.mounted) return;
-      if (videoUrl.isEmpty) {
-        showSimpleToast('media.failed_to_fetch_video_url'.i18n);
-        return;
-      }
-
-      final tempDir = await MiruDirectory.getTempDownloadDirectory();
-      final title =
-          "${detail.title}-${detail.episodes?[selectedGpIndex].title}-${item.name}";
-      final res = await MiruGrpcClient.downloadClient.download(
-        proto.DownloadRequest(
-          url: videoUrl,
-          downloadPath: p.join(tempDir, title),
-          mediaType: downloadMediaTypeFromString(videoType),
-          category: meta.type.category,
-          package: meta.packageName,
+      final taskId = await showDownloadSheet(
+        context: context,
+        target: DownloadTarget(
+          meta: meta,
+          // The backend files the row under this name, so it names the show and
+          // the episode rather than repeating the raw episode label.
+          title: '${detail.title}-${group?.title ?? ''}-${item.name}',
           detailUrl: detailUrl,
-          title: title,
-          key: key,
           watchUrl: item.url,
-        )..headers.addAll(videoHeaders),
+          // The row's own key, so the queued task reports its progress back to
+          // this row instead of disappearing into the downloads page.
+          rowKey: key,
+        ),
       );
-
-      if (res.variantSummary.isNotEmpty) {
-        if (!context.mounted) return;
-        showFDialog(
-          context: context,
-          builder: (context, _, animation) => MiruDialog(
-            animation: animation,
-            title: Text('media.select_resolution'.i18n),
-            body: SizedBox(
-              width: 300,
-              child: FTileGroup.builder(
-                count: res.variantSummary.length,
-                tileBuilder: (context, index) {
-                  final variant = res.variantSummary[index];
-                  return FTile(
-                    title: Text(variant.resolution),
-                    subtitle: Text(variant.codec),
-                    onPress: () async {
-                      Navigator.of(context).pop();
-                      final vRes = await MiruGrpcClient.downloadClient.download(
-                        proto.DownloadRequest(
-                          url: variant.url,
-                          downloadPath: p.join(tempDir, title),
-                          mediaType: downloadMediaTypeFromString(videoType),
-                          category: meta.type.category,
-                          package: meta.packageName,
-                          detailUrl: detailUrl,
-                          title: title,
-                          key: key,
-                          watchUrl: item.url,
-                        )..headers.addAll(videoHeaders),
-                      );
-                      if (!context.mounted) return;
-                      if (vRes.variantSummary.isEmpty) {
-                        showSimpleToast('media.download_started'.i18n);
-                      }
-                    },
-                  );
-                },
-              ),
-            ),
-            actions: [
-              FButton(
-                variant: .outline,
-                onPress: () => Navigator.of(context).pop(),
-                child: Text('common.cancel'.i18n),
-              ),
-            ],
-          ),
-        );
-        return;
-      }
-
+      if (!context.mounted) return;
+      if (taskId == null) return;
       showSimpleToast('media.download_started'.i18n);
     } catch (e) {
       logger.severe('Failed to start download: $e');
+      if (!context.mounted) return;
       showSimpleToast('${'media.failed_to_start_download'.i18n}: $e');
     } finally {
       notifier.finishPreparing(key);

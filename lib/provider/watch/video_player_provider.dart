@@ -80,6 +80,11 @@ class VideoPlayerTickState {
   final int settingsTab;
   final bool locked;
   final Map<String, String> qualityMap;
+
+  /// True while the quality ladder is still being fetched for an HLS master.
+  /// The resolution pane shows a loading row in this window instead of "No
+  /// quality options" — the ladder IS coming, it just hasn't landed yet.
+  final bool qualityLoading;
   final double ratio;
   final pb_extension.ExtensionWatch? v2watch;
 
@@ -106,6 +111,7 @@ class VideoPlayerTickState {
     this.subtitles = const [],
     this.isShowSubtitle = false,
     this.qualityMap = const {},
+    this.qualityLoading = false,
     this.ratio = 0.0,
     this.currentSubtitle = '',
     this.showControls = false,
@@ -142,6 +148,7 @@ class VideoPlayerTickState {
     String? currentSubtitle,
     double? ratio,
     Map<String, String>? qualityMap,
+    bool? qualityLoading,
     String? playerError,
     bool clearPlayerError = false,
     int? playbackEpoch,
@@ -162,6 +169,7 @@ class VideoPlayerTickState {
       currentSubtitle: currentSubtitle ?? this.currentSubtitle,
       ratio: ratio ?? this.ratio,
       qualityMap: qualityMap ?? this.qualityMap,
+      qualityLoading: qualityLoading ?? this.qualityLoading,
       showControls: showControls ?? this.showControls,
       showSettings: showSettings ?? this.showSettings,
       subtitleTrackKind: subtitleTrackKind ?? this.subtitleTrackKind,
@@ -418,13 +426,29 @@ class VideoPlayerNotifier extends _$VideoPlayerNotifier
     if (familyQualityMap.isNotEmpty) {
       // The manifest was already fetched + parsed before the player was
       // created (the master collapsed to its first variant there) — reuse
-      // it instead of re-fetching the same URL.
+      // it instead of re-fetching the same URL. V2 arrives here: the ladder
+      // is ready before the first frame, which is why V2 never shows a
+      // loading resolution pane.
       state = state.copyWith(qualityMap: familyQualityMap);
       return;
     }
-    getQuality(url, headers).then((val) {
-      state = state.copyWith(qualityMap: val);
-    });
+    // V1 has no mirror step, so the ladder is fetched here — and the pane
+    // must say so. `qualityLoading` is what separates "still fetching" from
+    // "this source genuinely has one file"; without it the resolution tab
+    // renders "No quality options" while the request is in flight, which
+    // reads as a broken source.
+    state = state.copyWith(qualityLoading: true);
+    getQuality(url, headers)
+        .then((val) {
+          state = state.copyWith(qualityMap: val, qualityLoading: false);
+        })
+        .catchError((Object e) {
+          // A failed ladder fetch is not a failed stream: the player keeps
+          // playing the url it already has, and the pane falls back to the
+          // single-file message rather than spinning forever.
+          _log.warning('quality ladder fetch failed: $e');
+          state = state.copyWith(qualityLoading: false);
+        });
   }
 
   List<double> get speedList => const [

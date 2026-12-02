@@ -176,6 +176,7 @@ class MiruSettings {
     SettingKey.novelVolumeKeysTurnPage: "false",
     SettingKey.novelBookmarks: "",
     SettingKey.downloadPath: "",
+    SettingKey.downloadQuality: "",
     SettingKey.downloadConcurrent: "3",
     SettingKey.hideMissingDownloads: "true",
     SettingKey.mangaFitMode: "fitWidth",
@@ -486,6 +487,10 @@ class SettingKey {
   static const novelVolumeKeysTurnPage = 'NovelVolumeKeysTurnPage';
   static const novelBookmarks = 'NovelBookmarks';
   static const downloadPath = 'DownloadPath';
+
+  /// Resolution the download sheet remembers ("Remember preferred quality"),
+  /// e.g. `1080p`. Empty means the sheet opens on the top quality.
+  static const downloadQuality = 'DownloadQuality';
   static const downloadConcurrent = 'downloadConcurrent';
   // When true (default), download entries whose file no longer exists on disk
   // are hidden in the desktop download list unless the user expands "show

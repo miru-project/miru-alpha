@@ -194,13 +194,77 @@ const AvailableHlsVariant$json = {
     {'1': 'resolution', '3': 1, '4': 1, '5': 9, '10': 'resolution'},
     {'1': 'url', '3': 2, '4': 1, '5': 9, '10': 'url'},
     {'1': 'codec', '3': 3, '4': 1, '5': 9, '10': 'codec'},
+    {'1': 'estimated_bytes', '3': 4, '4': 1, '5': 3, '10': 'estimatedBytes'},
+    {'1': 'bandwidth', '3': 5, '4': 1, '5': 3, '10': 'bandwidth'},
   ],
 };
 
 /// Descriptor for `AvailableHlsVariant`. Decode as a `google.protobuf.DescriptorProto`.
 final $typed_data.Uint8List availableHlsVariantDescriptor = $convert.base64Decode(
     'ChNBdmFpbGFibGVIbHNWYXJpYW50Eh4KCnJlc29sdXRpb24YASABKAlSCnJlc29sdXRpb24SEA'
-    'oDdXJsGAIgASgJUgN1cmwSFAoFY29kZWMYAyABKAlSBWNvZGVj');
+    'oDdXJsGAIgASgJUgN1cmwSFAoFY29kZWMYAyABKAlSBWNvZGVjEicKD2VzdGltYXRlZF9ieXRl'
+    'cxgEIAEoA1IOZXN0aW1hdGVkQnl0ZXMSHAoJYmFuZHdpZHRoGAUgASgDUgliYW5kd2lkdGg=');
+
+@$core.Deprecated('Use probeMediaRequestDescriptor instead')
+const ProbeMediaRequest$json = {
+  '1': 'ProbeMediaRequest',
+  '2': [
+    {'1': 'url', '3': 1, '4': 1, '5': 9, '10': 'url'},
+    {'1': 'media_type', '3': 2, '4': 1, '5': 9, '10': 'mediaType'},
+    {
+      '1': 'headers',
+      '3': 3,
+      '4': 3,
+      '5': 11,
+      '6': '.miru.ProbeMediaRequest.HeadersEntry',
+      '10': 'headers'
+    },
+  ],
+  '3': [ProbeMediaRequest_HeadersEntry$json],
+};
+
+@$core.Deprecated('Use probeMediaRequestDescriptor instead')
+const ProbeMediaRequest_HeadersEntry$json = {
+  '1': 'HeadersEntry',
+  '2': [
+    {'1': 'key', '3': 1, '4': 1, '5': 9, '10': 'key'},
+    {'1': 'value', '3': 2, '4': 1, '5': 9, '10': 'value'},
+  ],
+  '7': {'7': true},
+};
+
+/// Descriptor for `ProbeMediaRequest`. Decode as a `google.protobuf.DescriptorProto`.
+final $typed_data.Uint8List probeMediaRequestDescriptor = $convert.base64Decode(
+    'ChFQcm9iZU1lZGlhUmVxdWVzdBIQCgN1cmwYASABKAlSA3VybBIdCgptZWRpYV90eXBlGAIgAS'
+    'gJUgltZWRpYVR5cGUSPgoHaGVhZGVycxgDIAMoCzIkLm1pcnUuUHJvYmVNZWRpYVJlcXVlc3Qu'
+    'SGVhZGVyc0VudHJ5UgdoZWFkZXJzGjoKDEhlYWRlcnNFbnRyeRIQCgNrZXkYASABKAlSA2tleR'
+    'IUCgV2YWx1ZRgCIAEoCVIFdmFsdWU6AjgB');
+
+@$core.Deprecated('Use probeMediaResponseDescriptor instead')
+const ProbeMediaResponse$json = {
+  '1': 'ProbeMediaResponse',
+  '2': [
+    {'1': 'media_type', '3': 1, '4': 1, '5': 9, '10': 'mediaType'},
+    {
+      '1': 'variants',
+      '3': 2,
+      '4': 3,
+      '5': 11,
+      '6': '.miru.AvailableHlsVariant',
+      '10': 'variants'
+    },
+    {'1': 'estimated_bytes', '3': 3, '4': 1, '5': 3, '10': 'estimatedBytes'},
+    {'1': 'duration_seconds', '3': 4, '4': 1, '5': 1, '10': 'durationSeconds'},
+    {'1': 'estimated', '3': 5, '4': 1, '5': 8, '10': 'estimated'},
+  ],
+};
+
+/// Descriptor for `ProbeMediaResponse`. Decode as a `google.protobuf.DescriptorProto`.
+final $typed_data.Uint8List probeMediaResponseDescriptor = $convert.base64Decode(
+    'ChJQcm9iZU1lZGlhUmVzcG9uc2USHQoKbWVkaWFfdHlwZRgBIAEoCVIJbWVkaWFUeXBlEjUKCH'
+    'ZhcmlhbnRzGAIgAygLMhkubWlydS5BdmFpbGFibGVIbHNWYXJpYW50Ugh2YXJpYW50cxInCg9l'
+    'c3RpbWF0ZWRfYnl0ZXMYAyABKANSDmVzdGltYXRlZEJ5dGVzEikKEGR1cmF0aW9uX3NlY29uZH'
+    'MYBCABKAFSD2R1cmF0aW9uU2Vjb25kcxIcCgllc3RpbWF0ZWQYBSABKAhSCWVzdGltYXRlZA==');
 
 @$core.Deprecated('Use downloadDescriptor instead')
 const Download$json = {

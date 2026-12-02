@@ -21,7 +21,7 @@ class AppSetting extends $pb.GeneratedMessage {
     $core.String? key,
     $core.String? value,
   }) {
-    final result = create();
+    final result = AppSetting._();
     if (key != null) result.key = key;
     if (value != null) result.value = value;
     return result;
@@ -31,15 +31,15 @@ class AppSetting extends $pb.GeneratedMessage {
 
   factory AppSetting.fromBuffer($core.List<$core.int> data,
           [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
-      create()..mergeFromBuffer(data, registry);
+      AppSetting()..mergeFromBuffer(data, registry);
   factory AppSetting.fromJson($core.String json,
           [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
-      create()..mergeFromJson(json, registry);
+      AppSetting()..mergeFromJson(json, registry);
 
   static final $pb.BuilderInfo _i = $pb.BuilderInfo(
       _omitMessageNames ? '' : 'AppSetting',
       package: const $pb.PackageName(_omitMessageNames ? '' : 'miru'),
-      createEmptyInstance: create)
+      createEmptyInstance: AppSetting.$_createMessage)
     ..aOS(1, _omitFieldNames ? '' : 'key')
     ..aOS(2, _omitFieldNames ? '' : 'value')
     ..hasRequiredFields = false;
@@ -54,12 +54,14 @@ class AppSetting extends $pb.GeneratedMessage {
   $pb.BuilderInfo get info_ => _i;
 
   @$core.pragma('dart2js:noInline')
+  @$core.Deprecated('Use AppSetting() / AppSetting.new instead')
   static AppSetting create() => AppSetting._();
+  static $pb.GeneratedMessage $_createMessage() => AppSetting._();
   @$core.override
-  AppSetting createEmptyInstance() => create();
+  AppSetting createEmptyInstance() => AppSetting._();
   @$core.pragma('dart2js:noInline')
   static AppSetting getDefault() => _defaultInstance ??=
-      $pb.GeneratedMessage.$_defaultFor<AppSetting>(create);
+      $pb.GeneratedMessage.$_defaultFor<AppSetting>(AppSetting.$_createMessage);
   static AppSetting? _defaultInstance;
 
   @$pb.TagNumber(1)
@@ -82,21 +84,21 @@ class AppSetting extends $pb.GeneratedMessage {
 }
 
 class GetAppSettingRequest extends $pb.GeneratedMessage {
-  factory GetAppSettingRequest() => create();
+  factory GetAppSettingRequest() => GetAppSettingRequest._();
 
   GetAppSettingRequest._();
 
   factory GetAppSettingRequest.fromBuffer($core.List<$core.int> data,
           [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
-      create()..mergeFromBuffer(data, registry);
+      GetAppSettingRequest()..mergeFromBuffer(data, registry);
   factory GetAppSettingRequest.fromJson($core.String json,
           [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
-      create()..mergeFromJson(json, registry);
+      GetAppSettingRequest()..mergeFromJson(json, registry);
 
   static final $pb.BuilderInfo _i = $pb.BuilderInfo(
       _omitMessageNames ? '' : 'GetAppSettingRequest',
       package: const $pb.PackageName(_omitMessageNames ? '' : 'miru'),
-      createEmptyInstance: create)
+      createEmptyInstance: GetAppSettingRequest.$_createMessage)
     ..hasRequiredFields = false;
 
   @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
@@ -110,12 +112,16 @@ class GetAppSettingRequest extends $pb.GeneratedMessage {
   $pb.BuilderInfo get info_ => _i;
 
   @$core.pragma('dart2js:noInline')
+  @$core.Deprecated(
+      'Use GetAppSettingRequest() / GetAppSettingRequest.new instead')
   static GetAppSettingRequest create() => GetAppSettingRequest._();
+  static $pb.GeneratedMessage $_createMessage() => GetAppSettingRequest._();
   @$core.override
-  GetAppSettingRequest createEmptyInstance() => create();
+  GetAppSettingRequest createEmptyInstance() => GetAppSettingRequest._();
   @$core.pragma('dart2js:noInline')
   static GetAppSettingRequest getDefault() => _defaultInstance ??=
-      $pb.GeneratedMessage.$_defaultFor<GetAppSettingRequest>(create);
+      $pb.GeneratedMessage.$_defaultFor<GetAppSettingRequest>(
+          GetAppSettingRequest.$_createMessage);
   static GetAppSettingRequest? _defaultInstance;
 }
 
@@ -123,7 +129,7 @@ class GetAppSettingResponse extends $pb.GeneratedMessage {
   factory GetAppSettingResponse({
     $core.Iterable<AppSetting>? settings,
   }) {
-    final result = create();
+    final result = GetAppSettingResponse._();
     if (settings != null) result.settings.addAll(settings);
     return result;
   }
@@ -132,17 +138,17 @@ class GetAppSettingResponse extends $pb.GeneratedMessage {
 
   factory GetAppSettingResponse.fromBuffer($core.List<$core.int> data,
           [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
-      create()..mergeFromBuffer(data, registry);
+      GetAppSettingResponse()..mergeFromBuffer(data, registry);
   factory GetAppSettingResponse.fromJson($core.String json,
           [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
-      create()..mergeFromJson(json, registry);
+      GetAppSettingResponse()..mergeFromJson(json, registry);
 
   static final $pb.BuilderInfo _i = $pb.BuilderInfo(
       _omitMessageNames ? '' : 'GetAppSettingResponse',
       package: const $pb.PackageName(_omitMessageNames ? '' : 'miru'),
-      createEmptyInstance: create)
+      createEmptyInstance: GetAppSettingResponse.$_createMessage)
     ..pPM<AppSetting>(1, _omitFieldNames ? '' : 'settings',
-        subBuilder: AppSetting.create)
+        subBuilder: AppSetting.$_createMessage)
     ..hasRequiredFields = false;
 
   @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
@@ -157,12 +163,16 @@ class GetAppSettingResponse extends $pb.GeneratedMessage {
   $pb.BuilderInfo get info_ => _i;
 
   @$core.pragma('dart2js:noInline')
+  @$core.Deprecated(
+      'Use GetAppSettingResponse() / GetAppSettingResponse.new instead')
   static GetAppSettingResponse create() => GetAppSettingResponse._();
+  static $pb.GeneratedMessage $_createMessage() => GetAppSettingResponse._();
   @$core.override
-  GetAppSettingResponse createEmptyInstance() => create();
+  GetAppSettingResponse createEmptyInstance() => GetAppSettingResponse._();
   @$core.pragma('dart2js:noInline')
   static GetAppSettingResponse getDefault() => _defaultInstance ??=
-      $pb.GeneratedMessage.$_defaultFor<GetAppSettingResponse>(create);
+      $pb.GeneratedMessage.$_defaultFor<GetAppSettingResponse>(
+          GetAppSettingResponse.$_createMessage);
   static GetAppSettingResponse? _defaultInstance;
 
   @$pb.TagNumber(1)
@@ -173,7 +183,7 @@ class SetAppSettingRequest extends $pb.GeneratedMessage {
   factory SetAppSettingRequest({
     $core.Iterable<AppSetting>? settings,
   }) {
-    final result = create();
+    final result = SetAppSettingRequest._();
     if (settings != null) result.settings.addAll(settings);
     return result;
   }
@@ -182,17 +192,17 @@ class SetAppSettingRequest extends $pb.GeneratedMessage {
 
   factory SetAppSettingRequest.fromBuffer($core.List<$core.int> data,
           [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
-      create()..mergeFromBuffer(data, registry);
+      SetAppSettingRequest()..mergeFromBuffer(data, registry);
   factory SetAppSettingRequest.fromJson($core.String json,
           [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
-      create()..mergeFromJson(json, registry);
+      SetAppSettingRequest()..mergeFromJson(json, registry);
 
   static final $pb.BuilderInfo _i = $pb.BuilderInfo(
       _omitMessageNames ? '' : 'SetAppSettingRequest',
       package: const $pb.PackageName(_omitMessageNames ? '' : 'miru'),
-      createEmptyInstance: create)
+      createEmptyInstance: SetAppSettingRequest.$_createMessage)
     ..pPM<AppSetting>(1, _omitFieldNames ? '' : 'settings',
-        subBuilder: AppSetting.create)
+        subBuilder: AppSetting.$_createMessage)
     ..hasRequiredFields = false;
 
   @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
@@ -206,12 +216,16 @@ class SetAppSettingRequest extends $pb.GeneratedMessage {
   $pb.BuilderInfo get info_ => _i;
 
   @$core.pragma('dart2js:noInline')
+  @$core.Deprecated(
+      'Use SetAppSettingRequest() / SetAppSettingRequest.new instead')
   static SetAppSettingRequest create() => SetAppSettingRequest._();
+  static $pb.GeneratedMessage $_createMessage() => SetAppSettingRequest._();
   @$core.override
-  SetAppSettingRequest createEmptyInstance() => create();
+  SetAppSettingRequest createEmptyInstance() => SetAppSettingRequest._();
   @$core.pragma('dart2js:noInline')
   static SetAppSettingRequest getDefault() => _defaultInstance ??=
-      $pb.GeneratedMessage.$_defaultFor<SetAppSettingRequest>(create);
+      $pb.GeneratedMessage.$_defaultFor<SetAppSettingRequest>(
+          SetAppSettingRequest.$_createMessage);
   static SetAppSettingRequest? _defaultInstance;
 
   @$pb.TagNumber(1)
@@ -222,7 +236,7 @@ class SetAppSettingResponse extends $pb.GeneratedMessage {
   factory SetAppSettingResponse({
     $core.String? message,
   }) {
-    final result = create();
+    final result = SetAppSettingResponse._();
     if (message != null) result.message = message;
     return result;
   }
@@ -231,15 +245,15 @@ class SetAppSettingResponse extends $pb.GeneratedMessage {
 
   factory SetAppSettingResponse.fromBuffer($core.List<$core.int> data,
           [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
-      create()..mergeFromBuffer(data, registry);
+      SetAppSettingResponse()..mergeFromBuffer(data, registry);
   factory SetAppSettingResponse.fromJson($core.String json,
           [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
-      create()..mergeFromJson(json, registry);
+      SetAppSettingResponse()..mergeFromJson(json, registry);
 
   static final $pb.BuilderInfo _i = $pb.BuilderInfo(
       _omitMessageNames ? '' : 'SetAppSettingResponse',
       package: const $pb.PackageName(_omitMessageNames ? '' : 'miru'),
-      createEmptyInstance: create)
+      createEmptyInstance: SetAppSettingResponse.$_createMessage)
     ..aOS(1, _omitFieldNames ? '' : 'message')
     ..hasRequiredFields = false;
 
@@ -255,12 +269,16 @@ class SetAppSettingResponse extends $pb.GeneratedMessage {
   $pb.BuilderInfo get info_ => _i;
 
   @$core.pragma('dart2js:noInline')
+  @$core.Deprecated(
+      'Use SetAppSettingResponse() / SetAppSettingResponse.new instead')
   static SetAppSettingResponse create() => SetAppSettingResponse._();
+  static $pb.GeneratedMessage $_createMessage() => SetAppSettingResponse._();
   @$core.override
-  SetAppSettingResponse createEmptyInstance() => create();
+  SetAppSettingResponse createEmptyInstance() => SetAppSettingResponse._();
   @$core.pragma('dart2js:noInline')
   static SetAppSettingResponse getDefault() => _defaultInstance ??=
-      $pb.GeneratedMessage.$_defaultFor<SetAppSettingResponse>(create);
+      $pb.GeneratedMessage.$_defaultFor<SetAppSettingResponse>(
+          SetAppSettingResponse.$_createMessage);
   static SetAppSettingResponse? _defaultInstance;
 
   @$pb.TagNumber(1)

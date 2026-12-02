@@ -778,7 +778,19 @@
     "open_folder_failed": "无法打开下载文件夹",
     "delete_record_failed": "无法从列表移除 {title}",
     "finished_toast": "已下载完成 {title}",
-    "failed_toast": "下载 {title} 失败：{reason}"
+    "failed_toast": "下载 {title} 失败：{reason}",
+    "choose_source": "{count} 个线路 · 选择一个",
+    "source_label": "线路",
+    "cta_format": "下载 {format} 文件",
+    "cta_sized": "下载 · {size}",
+    "cta_format_sized": "下载 {format}",
+    "one_quality": "{count} 种画质可选",
+    "probing": "正在读取可选画质…",
+    "remember_quality": "记住首选画质",
+    "remember_quality_desc": "后续剧集自动使用 {quality}",
+    "cta_plain": "下载",
+    "cta_resolution": "下载 {quality}",
+    "sheet_failed": "无法解析本集，请关闭后换一条线路重试。"
   },
   "search": {
     "load_failed": "搜索加载失败",

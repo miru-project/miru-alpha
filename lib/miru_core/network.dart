@@ -208,6 +208,24 @@ class MiruCoreEndpoint {
     }
   }
 
+  /// Asks miru-core what [url] is and how big it will probably be, WITHOUT
+  /// queueing a download.
+  ///
+  /// Sizes are estimates for HLS (a declared bitrate over the measured
+  /// duration) and exact for a single file whose Content-Length the core could
+  /// read. [proto.ProbeMediaResponse.estimated] says which, so the UI can prefix
+  /// "~" instead of claiming a precision it does not have.
+  static Future<proto.ProbeMediaResponse> probeMedia({
+    required String url,
+    String mediaType = '',
+    Map<String, String> headers = const {},
+  }) async {
+    return MiruGrpcClient.downloadClient.probeMedia(
+      proto.ProbeMediaRequest(url: url, mediaType: mediaType)
+        ..headers.addAll(headers),
+    );
+  }
+
   static Future<dynamic> mirror(String pkg, String url) async {
     final response = await MiruGrpcClient.extensionClient.mirror(
       proto.MirrorRequest(pkg: pkg, url: url),

@@ -16,6 +16,7 @@ import 'dart:core' as $core;
 import 'package:grpc/service_api.dart' as $grpc;
 import 'package:protobuf/protobuf.dart' as $pb;
 
+import 'common.pb.dart' as $1;
 import 'download.pb.dart' as $0;
 
 export 'download.pb.dart';
@@ -166,6 +167,15 @@ class DownloadServiceClient extends $grpc.Client {
     return $createUnaryCall(_$getStorageStats, request, options: options);
   }
 
+  /// Read-only size/quality probe. Unlike Download it queues nothing, so the
+  /// UI can show "~412 MB at 1080p" before the user commits.
+  $grpc.ResponseFuture<$1.ProbeMediaResponse> probeMedia(
+    $1.ProbeMediaRequest request, {
+    $grpc.CallOptions? options,
+  }) {
+    return $createUnaryCall(_$probeMedia, request, options: options);
+  }
+
   // method descriptors
 
   static final _$getDownloadStatus = $grpc.ClientMethod<
@@ -262,6 +272,11 @@ class DownloadServiceClient extends $grpc.Client {
           '/miru.DownloadService/GetStorageStats',
           ($0.GetStorageStatsRequest value) => value.writeToBuffer(),
           $0.GetStorageStatsResponse.fromBuffer);
+  static final _$probeMedia =
+      $grpc.ClientMethod<$1.ProbeMediaRequest, $1.ProbeMediaResponse>(
+          '/miru.DownloadService/ProbeMedia',
+          ($1.ProbeMediaRequest value) => value.writeToBuffer(),
+          $1.ProbeMediaResponse.fromBuffer);
 }
 
 @$pb.GrpcServiceName('miru.DownloadService')
@@ -428,6 +443,13 @@ abstract class DownloadServiceBase extends $grpc.Service {
         ($core.List<$core.int> value) =>
             $0.GetStorageStatsRequest.fromBuffer(value),
         ($0.GetStorageStatsResponse value) => value.writeToBuffer()));
+    $addMethod($grpc.ServiceMethod<$1.ProbeMediaRequest, $1.ProbeMediaResponse>(
+        'ProbeMedia',
+        probeMedia_Pre,
+        false,
+        false,
+        ($core.List<$core.int> value) => $1.ProbeMediaRequest.fromBuffer(value),
+        ($1.ProbeMediaResponse value) => value.writeToBuffer()));
   }
 
   $async.Future<$0.GetDownloadStatusResponse> getDownloadStatus_Pre(
@@ -593,4 +615,12 @@ abstract class DownloadServiceBase extends $grpc.Service {
 
   $async.Future<$0.GetStorageStatsResponse> getStorageStats(
       $grpc.ServiceCall call, $0.GetStorageStatsRequest request);
+
+  $async.Future<$1.ProbeMediaResponse> probeMedia_Pre($grpc.ServiceCall $call,
+      $async.Future<$1.ProbeMediaRequest> $request) async {
+    return probeMedia($call, await $request);
+  }
+
+  $async.Future<$1.ProbeMediaResponse> probeMedia(
+      $grpc.ServiceCall call, $1.ProbeMediaRequest request);
 }

@@ -12,6 +12,7 @@ import 'package:miru_alpha/ui/core/error_state.dart';
 import 'package:miru_alpha/ui/core/widget/miru_card.dart';
 import 'package:miru_alpha/utils/core/i18n.dart';
 import 'package:miru_alpha/utils/download/download_utils.dart';
+import 'package:miru_alpha/utils/download/size_format.dart';
 import 'package:miru_alpha/utils/store/miru_settings.dart';
 
 /// Mobile download view based on the Material 3 design reference.
@@ -680,17 +681,11 @@ class _MobileActiveDownloadItem extends ConsumerWidget {
   }
 }
 
-String _formatBytes(int bytes) {
-  if (bytes <= 0) return '0 B';
-  const units = ['B', 'KB', 'MB', 'GB', 'TB'];
-  var unitIndex = 0;
-  var size = bytes.toDouble();
-  while (size >= 1024 && unitIndex < units.length - 1) {
-    size /= 1024;
-    unitIndex++;
-  }
-  return '${size.toStringAsFixed(unitIndex == 0 ? 0 : 1)} ${units[unitIndex]}';
-}
+/// Delegates to the shared formatter (lib/utils/download/size_format.dart) so a
+/// file reports the same size here and on the download sheet. The old local
+/// version divided by 1024 while the sheet divides by 1000, so the same file
+/// read "384.0 MB" in one place and "412 MB" in the other.
+String _formatBytes(int bytes) => formatBytes(bytes);
 
 String _fromProgress(int progress, proto.DownloadMediaType mediaType) {
   switch (mediaType) {

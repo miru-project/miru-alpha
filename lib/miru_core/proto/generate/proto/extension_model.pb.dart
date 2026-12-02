@@ -29,7 +29,7 @@ class ExtensionListItem extends $pb.GeneratedMessage {
     $core.String? update,
     $core.Iterable<$core.MapEntry<$core.String, $core.String>>? headers,
   }) {
-    final result = create();
+    final result = ExtensionListItem._();
     if (title != null) result.title = title;
     if (url != null) result.url = url;
     if (cover != null) result.cover = cover;
@@ -42,15 +42,15 @@ class ExtensionListItem extends $pb.GeneratedMessage {
 
   factory ExtensionListItem.fromBuffer($core.List<$core.int> data,
           [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
-      create()..mergeFromBuffer(data, registry);
+      ExtensionListItem()..mergeFromBuffer(data, registry);
   factory ExtensionListItem.fromJson($core.String json,
           [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
-      create()..mergeFromJson(json, registry);
+      ExtensionListItem()..mergeFromJson(json, registry);
 
   static final $pb.BuilderInfo _i = $pb.BuilderInfo(
       _omitMessageNames ? '' : 'ExtensionListItem',
       package: const $pb.PackageName(_omitMessageNames ? '' : 'miru'),
-      createEmptyInstance: create)
+      createEmptyInstance: ExtensionListItem.$_createMessage)
     ..aOS(1, _omitFieldNames ? '' : 'title')
     ..aOS(2, _omitFieldNames ? '' : 'url')
     ..aOS(3, _omitFieldNames ? '' : 'cover')
@@ -73,12 +73,15 @@ class ExtensionListItem extends $pb.GeneratedMessage {
   $pb.BuilderInfo get info_ => _i;
 
   @$core.pragma('dart2js:noInline')
+  @$core.Deprecated('Use ExtensionListItem() / ExtensionListItem.new instead')
   static ExtensionListItem create() => ExtensionListItem._();
+  static $pb.GeneratedMessage $_createMessage() => ExtensionListItem._();
   @$core.override
-  ExtensionListItem createEmptyInstance() => create();
+  ExtensionListItem createEmptyInstance() => ExtensionListItem._();
   @$core.pragma('dart2js:noInline')
-  static ExtensionListItem getDefault() => _defaultInstance ??=
-      $pb.GeneratedMessage.$_defaultFor<ExtensionListItem>(create);
+  static ExtensionListItem getDefault() =>
+      _defaultInstance ??= $pb.GeneratedMessage.$_defaultFor<ExtensionListItem>(
+          ExtensionListItem.$_createMessage);
   static ExtensionListItem? _defaultInstance;
 
   @$pb.TagNumber(1)
@@ -126,7 +129,7 @@ class FilterOption extends $pb.GeneratedMessage {
   factory FilterOption({
     $core.String? label,
   }) {
-    final result = create();
+    final result = FilterOption._();
     if (label != null) result.label = label;
     return result;
   }
@@ -135,15 +138,15 @@ class FilterOption extends $pb.GeneratedMessage {
 
   factory FilterOption.fromBuffer($core.List<$core.int> data,
           [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
-      create()..mergeFromBuffer(data, registry);
+      FilterOption()..mergeFromBuffer(data, registry);
   factory FilterOption.fromJson($core.String json,
           [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
-      create()..mergeFromJson(json, registry);
+      FilterOption()..mergeFromJson(json, registry);
 
   static final $pb.BuilderInfo _i = $pb.BuilderInfo(
       _omitMessageNames ? '' : 'FilterOption',
       package: const $pb.PackageName(_omitMessageNames ? '' : 'miru'),
-      createEmptyInstance: create)
+      createEmptyInstance: FilterOption.$_createMessage)
     ..aOS(1, _omitFieldNames ? '' : 'label')
     ..hasRequiredFields = false;
 
@@ -158,12 +161,15 @@ class FilterOption extends $pb.GeneratedMessage {
   $pb.BuilderInfo get info_ => _i;
 
   @$core.pragma('dart2js:noInline')
+  @$core.Deprecated('Use FilterOption() / FilterOption.new instead')
   static FilterOption create() => FilterOption._();
+  static $pb.GeneratedMessage $_createMessage() => FilterOption._();
   @$core.override
-  FilterOption createEmptyInstance() => create();
+  FilterOption createEmptyInstance() => FilterOption._();
   @$core.pragma('dart2js:noInline')
-  static FilterOption getDefault() => _defaultInstance ??=
-      $pb.GeneratedMessage.$_defaultFor<FilterOption>(create);
+  static FilterOption getDefault() =>
+      _defaultInstance ??= $pb.GeneratedMessage.$_defaultFor<FilterOption>(
+          FilterOption.$_createMessage);
   static FilterOption? _defaultInstance;
 
   @$pb.TagNumber(1)
@@ -184,7 +190,7 @@ class SelectFilter extends $pb.GeneratedMessage {
     $core.String? default_2,
     $core.Iterable<$core.MapEntry<$core.String, FilterOption>>? options,
   }) {
-    final result = create();
+    final result = SelectFilter._();
     if (title != null) result.title = title;
     if (default_2 != null) result.default_2 = default_2;
     if (options != null) result.options.addEntries(options);
@@ -195,22 +201,22 @@ class SelectFilter extends $pb.GeneratedMessage {
 
   factory SelectFilter.fromBuffer($core.List<$core.int> data,
           [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
-      create()..mergeFromBuffer(data, registry);
+      SelectFilter()..mergeFromBuffer(data, registry);
   factory SelectFilter.fromJson($core.String json,
           [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
-      create()..mergeFromJson(json, registry);
+      SelectFilter()..mergeFromJson(json, registry);
 
   static final $pb.BuilderInfo _i = $pb.BuilderInfo(
       _omitMessageNames ? '' : 'SelectFilter',
       package: const $pb.PackageName(_omitMessageNames ? '' : 'miru'),
-      createEmptyInstance: create)
+      createEmptyInstance: SelectFilter.$_createMessage)
     ..aOS(1, _omitFieldNames ? '' : 'title')
     ..aOS(2, _omitFieldNames ? '' : 'default')
     ..m<$core.String, FilterOption>(3, _omitFieldNames ? '' : 'options',
         entryClassName: 'SelectFilter.OptionsEntry',
         keyFieldType: $pb.PbFieldType.OS,
         valueFieldType: $pb.PbFieldType.OM,
-        valueCreator: FilterOption.create,
+        valueCreator: FilterOption.$_createMessage,
         valueDefaultOrMaker: FilterOption.getDefault,
         packageName: const $pb.PackageName('miru'))
     ..hasRequiredFields = false;
@@ -226,12 +232,15 @@ class SelectFilter extends $pb.GeneratedMessage {
   $pb.BuilderInfo get info_ => _i;
 
   @$core.pragma('dart2js:noInline')
+  @$core.Deprecated('Use SelectFilter() / SelectFilter.new instead')
   static SelectFilter create() => SelectFilter._();
+  static $pb.GeneratedMessage $_createMessage() => SelectFilter._();
   @$core.override
-  SelectFilter createEmptyInstance() => create();
+  SelectFilter createEmptyInstance() => SelectFilter._();
   @$core.pragma('dart2js:noInline')
-  static SelectFilter getDefault() => _defaultInstance ??=
-      $pb.GeneratedMessage.$_defaultFor<SelectFilter>(create);
+  static SelectFilter getDefault() =>
+      _defaultInstance ??= $pb.GeneratedMessage.$_defaultFor<SelectFilter>(
+          SelectFilter.$_createMessage);
   static SelectFilter? _defaultInstance;
 
   @$pb.TagNumber(1)
@@ -266,7 +275,7 @@ class MultiSelectFilter extends $pb.GeneratedMessage {
     $core.Iterable<$core.String>? default_4,
     $core.Iterable<$core.MapEntry<$core.String, FilterOption>>? options,
   }) {
-    final result = create();
+    final result = MultiSelectFilter._();
     if (title != null) result.title = title;
     if (min != null) result.min = min;
     if (max != null) result.max = max;
@@ -279,15 +288,15 @@ class MultiSelectFilter extends $pb.GeneratedMessage {
 
   factory MultiSelectFilter.fromBuffer($core.List<$core.int> data,
           [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
-      create()..mergeFromBuffer(data, registry);
+      MultiSelectFilter()..mergeFromBuffer(data, registry);
   factory MultiSelectFilter.fromJson($core.String json,
           [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
-      create()..mergeFromJson(json, registry);
+      MultiSelectFilter()..mergeFromJson(json, registry);
 
   static final $pb.BuilderInfo _i = $pb.BuilderInfo(
       _omitMessageNames ? '' : 'MultiSelectFilter',
       package: const $pb.PackageName(_omitMessageNames ? '' : 'miru'),
-      createEmptyInstance: create)
+      createEmptyInstance: MultiSelectFilter.$_createMessage)
     ..aOS(1, _omitFieldNames ? '' : 'title')
     ..aI(2, _omitFieldNames ? '' : 'min')
     ..aI(3, _omitFieldNames ? '' : 'max')
@@ -296,7 +305,7 @@ class MultiSelectFilter extends $pb.GeneratedMessage {
         entryClassName: 'MultiSelectFilter.OptionsEntry',
         keyFieldType: $pb.PbFieldType.OS,
         valueFieldType: $pb.PbFieldType.OM,
-        valueCreator: FilterOption.create,
+        valueCreator: FilterOption.$_createMessage,
         valueDefaultOrMaker: FilterOption.getDefault,
         packageName: const $pb.PackageName('miru'))
     ..hasRequiredFields = false;
@@ -312,12 +321,15 @@ class MultiSelectFilter extends $pb.GeneratedMessage {
   $pb.BuilderInfo get info_ => _i;
 
   @$core.pragma('dart2js:noInline')
+  @$core.Deprecated('Use MultiSelectFilter() / MultiSelectFilter.new instead')
   static MultiSelectFilter create() => MultiSelectFilter._();
+  static $pb.GeneratedMessage $_createMessage() => MultiSelectFilter._();
   @$core.override
-  MultiSelectFilter createEmptyInstance() => create();
+  MultiSelectFilter createEmptyInstance() => MultiSelectFilter._();
   @$core.pragma('dart2js:noInline')
-  static MultiSelectFilter getDefault() => _defaultInstance ??=
-      $pb.GeneratedMessage.$_defaultFor<MultiSelectFilter>(create);
+  static MultiSelectFilter getDefault() =>
+      _defaultInstance ??= $pb.GeneratedMessage.$_defaultFor<MultiSelectFilter>(
+          MultiSelectFilter.$_createMessage);
   static MultiSelectFilter? _defaultInstance;
 
   @$pb.TagNumber(1)
@@ -365,7 +377,7 @@ class RangeFilter extends $pb.GeneratedMessage {
     $core.int? defaultMin,
     $core.int? defaultMax,
   }) {
-    final result = create();
+    final result = RangeFilter._();
     if (title != null) result.title = title;
     if (min != null) result.min = min;
     if (max != null) result.max = max;
@@ -378,15 +390,15 @@ class RangeFilter extends $pb.GeneratedMessage {
 
   factory RangeFilter.fromBuffer($core.List<$core.int> data,
           [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
-      create()..mergeFromBuffer(data, registry);
+      RangeFilter()..mergeFromBuffer(data, registry);
   factory RangeFilter.fromJson($core.String json,
           [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
-      create()..mergeFromJson(json, registry);
+      RangeFilter()..mergeFromJson(json, registry);
 
   static final $pb.BuilderInfo _i = $pb.BuilderInfo(
       _omitMessageNames ? '' : 'RangeFilter',
       package: const $pb.PackageName(_omitMessageNames ? '' : 'miru'),
-      createEmptyInstance: create)
+      createEmptyInstance: RangeFilter.$_createMessage)
     ..aOS(1, _omitFieldNames ? '' : 'title')
     ..aI(2, _omitFieldNames ? '' : 'min')
     ..aI(3, _omitFieldNames ? '' : 'max')
@@ -405,12 +417,15 @@ class RangeFilter extends $pb.GeneratedMessage {
   $pb.BuilderInfo get info_ => _i;
 
   @$core.pragma('dart2js:noInline')
+  @$core.Deprecated('Use RangeFilter() / RangeFilter.new instead')
   static RangeFilter create() => RangeFilter._();
+  static $pb.GeneratedMessage $_createMessage() => RangeFilter._();
   @$core.override
-  RangeFilter createEmptyInstance() => create();
+  RangeFilter createEmptyInstance() => RangeFilter._();
   @$core.pragma('dart2js:noInline')
-  static RangeFilter getDefault() => _defaultInstance ??=
-      $pb.GeneratedMessage.$_defaultFor<RangeFilter>(create);
+  static RangeFilter getDefault() =>
+      _defaultInstance ??= $pb.GeneratedMessage.$_defaultFor<RangeFilter>(
+          RangeFilter.$_createMessage);
   static RangeFilter? _defaultInstance;
 
   @$pb.TagNumber(1)
@@ -473,7 +488,7 @@ class TextFilter extends $pb.GeneratedMessage {
     $core.String? default_2,
     $core.String? hint,
   }) {
-    final result = create();
+    final result = TextFilter._();
     if (title != null) result.title = title;
     if (default_2 != null) result.default_2 = default_2;
     if (hint != null) result.hint = hint;
@@ -484,15 +499,15 @@ class TextFilter extends $pb.GeneratedMessage {
 
   factory TextFilter.fromBuffer($core.List<$core.int> data,
           [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
-      create()..mergeFromBuffer(data, registry);
+      TextFilter()..mergeFromBuffer(data, registry);
   factory TextFilter.fromJson($core.String json,
           [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
-      create()..mergeFromJson(json, registry);
+      TextFilter()..mergeFromJson(json, registry);
 
   static final $pb.BuilderInfo _i = $pb.BuilderInfo(
       _omitMessageNames ? '' : 'TextFilter',
       package: const $pb.PackageName(_omitMessageNames ? '' : 'miru'),
-      createEmptyInstance: create)
+      createEmptyInstance: TextFilter.$_createMessage)
     ..aOS(1, _omitFieldNames ? '' : 'title')
     ..aOS(2, _omitFieldNames ? '' : 'default')
     ..aOS(3, _omitFieldNames ? '' : 'hint')
@@ -508,12 +523,14 @@ class TextFilter extends $pb.GeneratedMessage {
   $pb.BuilderInfo get info_ => _i;
 
   @$core.pragma('dart2js:noInline')
+  @$core.Deprecated('Use TextFilter() / TextFilter.new instead')
   static TextFilter create() => TextFilter._();
+  static $pb.GeneratedMessage $_createMessage() => TextFilter._();
   @$core.override
-  TextFilter createEmptyInstance() => create();
+  TextFilter createEmptyInstance() => TextFilter._();
   @$core.pragma('dart2js:noInline')
   static TextFilter getDefault() => _defaultInstance ??=
-      $pb.GeneratedMessage.$_defaultFor<TextFilter>(create);
+      $pb.GeneratedMessage.$_defaultFor<TextFilter>(TextFilter.$_createMessage);
   static TextFilter? _defaultInstance;
 
   @$pb.TagNumber(1)
@@ -555,7 +572,7 @@ class ExtensionFilter extends $pb.GeneratedMessage {
     RangeFilter? range,
     TextFilter? text,
   }) {
-    final result = create();
+    final result = ExtensionFilter._();
     if (select != null) result.select = select;
     if (multiSelect != null) result.multiSelect = multiSelect;
     if (range != null) result.range = range;
@@ -567,10 +584,10 @@ class ExtensionFilter extends $pb.GeneratedMessage {
 
   factory ExtensionFilter.fromBuffer($core.List<$core.int> data,
           [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
-      create()..mergeFromBuffer(data, registry);
+      ExtensionFilter()..mergeFromBuffer(data, registry);
   factory ExtensionFilter.fromJson($core.String json,
           [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
-      create()..mergeFromJson(json, registry);
+      ExtensionFilter()..mergeFromJson(json, registry);
 
   static const $core.Map<$core.int, ExtensionFilter_Kind>
       _ExtensionFilter_KindByTag = {
@@ -583,16 +600,16 @@ class ExtensionFilter extends $pb.GeneratedMessage {
   static final $pb.BuilderInfo _i = $pb.BuilderInfo(
       _omitMessageNames ? '' : 'ExtensionFilter',
       package: const $pb.PackageName(_omitMessageNames ? '' : 'miru'),
-      createEmptyInstance: create)
+      createEmptyInstance: ExtensionFilter.$_createMessage)
     ..oo(0, [1, 2, 3, 4])
     ..aOM<SelectFilter>(1, _omitFieldNames ? '' : 'select',
-        subBuilder: SelectFilter.create)
+        subBuilder: SelectFilter.$_createMessage)
     ..aOM<MultiSelectFilter>(2, _omitFieldNames ? '' : 'multiSelect',
-        subBuilder: MultiSelectFilter.create)
+        subBuilder: MultiSelectFilter.$_createMessage)
     ..aOM<RangeFilter>(3, _omitFieldNames ? '' : 'range',
-        subBuilder: RangeFilter.create)
+        subBuilder: RangeFilter.$_createMessage)
     ..aOM<TextFilter>(4, _omitFieldNames ? '' : 'text',
-        subBuilder: TextFilter.create)
+        subBuilder: TextFilter.$_createMessage)
     ..hasRequiredFields = false;
 
   @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
@@ -606,12 +623,15 @@ class ExtensionFilter extends $pb.GeneratedMessage {
   $pb.BuilderInfo get info_ => _i;
 
   @$core.pragma('dart2js:noInline')
+  @$core.Deprecated('Use ExtensionFilter() / ExtensionFilter.new instead')
   static ExtensionFilter create() => ExtensionFilter._();
+  static $pb.GeneratedMessage $_createMessage() => ExtensionFilter._();
   @$core.override
-  ExtensionFilter createEmptyInstance() => create();
+  ExtensionFilter createEmptyInstance() => ExtensionFilter._();
   @$core.pragma('dart2js:noInline')
-  static ExtensionFilter getDefault() => _defaultInstance ??=
-      $pb.GeneratedMessage.$_defaultFor<ExtensionFilter>(create);
+  static ExtensionFilter getDefault() =>
+      _defaultInstance ??= $pb.GeneratedMessage.$_defaultFor<ExtensionFilter>(
+          ExtensionFilter.$_createMessage);
   static ExtensionFilter? _defaultInstance;
 
   @$pb.TagNumber(1)
@@ -680,7 +700,7 @@ class ExtensionDetail extends $pb.GeneratedMessage {
     $core.Iterable<$core.MapEntry<$core.String, $core.String>>? headers,
     $core.Iterable<$core.String>? tags,
   }) {
-    final result = create();
+    final result = ExtensionDetail._();
     if (title != null) result.title = title;
     if (cover != null) result.cover = cover;
     if (desc != null) result.desc = desc;
@@ -694,20 +714,20 @@ class ExtensionDetail extends $pb.GeneratedMessage {
 
   factory ExtensionDetail.fromBuffer($core.List<$core.int> data,
           [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
-      create()..mergeFromBuffer(data, registry);
+      ExtensionDetail()..mergeFromBuffer(data, registry);
   factory ExtensionDetail.fromJson($core.String json,
           [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
-      create()..mergeFromJson(json, registry);
+      ExtensionDetail()..mergeFromJson(json, registry);
 
   static final $pb.BuilderInfo _i = $pb.BuilderInfo(
       _omitMessageNames ? '' : 'ExtensionDetail',
       package: const $pb.PackageName(_omitMessageNames ? '' : 'miru'),
-      createEmptyInstance: create)
+      createEmptyInstance: ExtensionDetail.$_createMessage)
     ..aOS(1, _omitFieldNames ? '' : 'title')
     ..aOS(2, _omitFieldNames ? '' : 'cover')
     ..aOS(3, _omitFieldNames ? '' : 'desc')
     ..pPM<ExtensionEpisodeGroup>(4, _omitFieldNames ? '' : 'episodes',
-        subBuilder: ExtensionEpisodeGroup.create)
+        subBuilder: ExtensionEpisodeGroup.$_createMessage)
     ..m<$core.String, $core.String>(5, _omitFieldNames ? '' : 'headers',
         entryClassName: 'ExtensionDetail.HeadersEntry',
         keyFieldType: $pb.PbFieldType.OS,
@@ -727,12 +747,15 @@ class ExtensionDetail extends $pb.GeneratedMessage {
   $pb.BuilderInfo get info_ => _i;
 
   @$core.pragma('dart2js:noInline')
+  @$core.Deprecated('Use ExtensionDetail() / ExtensionDetail.new instead')
   static ExtensionDetail create() => ExtensionDetail._();
+  static $pb.GeneratedMessage $_createMessage() => ExtensionDetail._();
   @$core.override
-  ExtensionDetail createEmptyInstance() => create();
+  ExtensionDetail createEmptyInstance() => ExtensionDetail._();
   @$core.pragma('dart2js:noInline')
-  static ExtensionDetail getDefault() => _defaultInstance ??=
-      $pb.GeneratedMessage.$_defaultFor<ExtensionDetail>(create);
+  static ExtensionDetail getDefault() =>
+      _defaultInstance ??= $pb.GeneratedMessage.$_defaultFor<ExtensionDetail>(
+          ExtensionDetail.$_createMessage);
   static ExtensionDetail? _defaultInstance;
 
   @$pb.TagNumber(1)
@@ -777,7 +800,7 @@ class ExtensionEpisodeGroup extends $pb.GeneratedMessage {
     $core.String? title,
     $core.Iterable<ExtensionEpisode>? urls,
   }) {
-    final result = create();
+    final result = ExtensionEpisodeGroup._();
     if (title != null) result.title = title;
     if (urls != null) result.urls.addAll(urls);
     return result;
@@ -787,18 +810,18 @@ class ExtensionEpisodeGroup extends $pb.GeneratedMessage {
 
   factory ExtensionEpisodeGroup.fromBuffer($core.List<$core.int> data,
           [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
-      create()..mergeFromBuffer(data, registry);
+      ExtensionEpisodeGroup()..mergeFromBuffer(data, registry);
   factory ExtensionEpisodeGroup.fromJson($core.String json,
           [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
-      create()..mergeFromJson(json, registry);
+      ExtensionEpisodeGroup()..mergeFromJson(json, registry);
 
   static final $pb.BuilderInfo _i = $pb.BuilderInfo(
       _omitMessageNames ? '' : 'ExtensionEpisodeGroup',
       package: const $pb.PackageName(_omitMessageNames ? '' : 'miru'),
-      createEmptyInstance: create)
+      createEmptyInstance: ExtensionEpisodeGroup.$_createMessage)
     ..aOS(1, _omitFieldNames ? '' : 'title')
     ..pPM<ExtensionEpisode>(2, _omitFieldNames ? '' : 'urls',
-        subBuilder: ExtensionEpisode.create)
+        subBuilder: ExtensionEpisode.$_createMessage)
     ..hasRequiredFields = false;
 
   @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
@@ -813,12 +836,16 @@ class ExtensionEpisodeGroup extends $pb.GeneratedMessage {
   $pb.BuilderInfo get info_ => _i;
 
   @$core.pragma('dart2js:noInline')
+  @$core.Deprecated(
+      'Use ExtensionEpisodeGroup() / ExtensionEpisodeGroup.new instead')
   static ExtensionEpisodeGroup create() => ExtensionEpisodeGroup._();
+  static $pb.GeneratedMessage $_createMessage() => ExtensionEpisodeGroup._();
   @$core.override
-  ExtensionEpisodeGroup createEmptyInstance() => create();
+  ExtensionEpisodeGroup createEmptyInstance() => ExtensionEpisodeGroup._();
   @$core.pragma('dart2js:noInline')
   static ExtensionEpisodeGroup getDefault() => _defaultInstance ??=
-      $pb.GeneratedMessage.$_defaultFor<ExtensionEpisodeGroup>(create);
+      $pb.GeneratedMessage.$_defaultFor<ExtensionEpisodeGroup>(
+          ExtensionEpisodeGroup.$_createMessage);
   static ExtensionEpisodeGroup? _defaultInstance;
 
   @$pb.TagNumber(1)
@@ -841,7 +868,7 @@ class ExtensionEpisode extends $pb.GeneratedMessage {
     $core.String? update,
     $core.String? description,
   }) {
-    final result = create();
+    final result = ExtensionEpisode._();
     if (name != null) result.name = name;
     if (url != null) result.url = url;
     if (update != null) result.update = update;
@@ -853,15 +880,15 @@ class ExtensionEpisode extends $pb.GeneratedMessage {
 
   factory ExtensionEpisode.fromBuffer($core.List<$core.int> data,
           [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
-      create()..mergeFromBuffer(data, registry);
+      ExtensionEpisode()..mergeFromBuffer(data, registry);
   factory ExtensionEpisode.fromJson($core.String json,
           [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
-      create()..mergeFromJson(json, registry);
+      ExtensionEpisode()..mergeFromJson(json, registry);
 
   static final $pb.BuilderInfo _i = $pb.BuilderInfo(
       _omitMessageNames ? '' : 'ExtensionEpisode',
       package: const $pb.PackageName(_omitMessageNames ? '' : 'miru'),
-      createEmptyInstance: create)
+      createEmptyInstance: ExtensionEpisode.$_createMessage)
     ..aOS(1, _omitFieldNames ? '' : 'name')
     ..aOS(2, _omitFieldNames ? '' : 'url')
     ..aOS(3, _omitFieldNames ? '' : 'update')
@@ -879,12 +906,15 @@ class ExtensionEpisode extends $pb.GeneratedMessage {
   $pb.BuilderInfo get info_ => _i;
 
   @$core.pragma('dart2js:noInline')
+  @$core.Deprecated('Use ExtensionEpisode() / ExtensionEpisode.new instead')
   static ExtensionEpisode create() => ExtensionEpisode._();
+  static $pb.GeneratedMessage $_createMessage() => ExtensionEpisode._();
   @$core.override
-  ExtensionEpisode createEmptyInstance() => create();
+  ExtensionEpisode createEmptyInstance() => ExtensionEpisode._();
   @$core.pragma('dart2js:noInline')
-  static ExtensionEpisode getDefault() => _defaultInstance ??=
-      $pb.GeneratedMessage.$_defaultFor<ExtensionEpisode>(create);
+  static ExtensionEpisode getDefault() =>
+      _defaultInstance ??= $pb.GeneratedMessage.$_defaultFor<ExtensionEpisode>(
+          ExtensionEpisode.$_createMessage);
   static ExtensionEpisode? _defaultInstance;
 
   @$pb.TagNumber(1)
@@ -930,7 +960,7 @@ class ExtensionMirror extends $pb.GeneratedMessage {
     $core.String? url,
     $core.Iterable<$core.MapEntry<$core.String, $core.String>>? headers,
   }) {
-    final result = create();
+    final result = ExtensionMirror._();
     if (name != null) result.name = name;
     if (url != null) result.url = url;
     if (headers != null) result.headers.addEntries(headers);
@@ -941,15 +971,15 @@ class ExtensionMirror extends $pb.GeneratedMessage {
 
   factory ExtensionMirror.fromBuffer($core.List<$core.int> data,
           [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
-      create()..mergeFromBuffer(data, registry);
+      ExtensionMirror()..mergeFromBuffer(data, registry);
   factory ExtensionMirror.fromJson($core.String json,
           [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
-      create()..mergeFromJson(json, registry);
+      ExtensionMirror()..mergeFromJson(json, registry);
 
   static final $pb.BuilderInfo _i = $pb.BuilderInfo(
       _omitMessageNames ? '' : 'ExtensionMirror',
       package: const $pb.PackageName(_omitMessageNames ? '' : 'miru'),
-      createEmptyInstance: create)
+      createEmptyInstance: ExtensionMirror.$_createMessage)
     ..aOS(1, _omitFieldNames ? '' : 'name')
     ..aOS(2, _omitFieldNames ? '' : 'url')
     ..m<$core.String, $core.String>(3, _omitFieldNames ? '' : 'headers',
@@ -970,12 +1000,15 @@ class ExtensionMirror extends $pb.GeneratedMessage {
   $pb.BuilderInfo get info_ => _i;
 
   @$core.pragma('dart2js:noInline')
+  @$core.Deprecated('Use ExtensionMirror() / ExtensionMirror.new instead')
   static ExtensionMirror create() => ExtensionMirror._();
+  static $pb.GeneratedMessage $_createMessage() => ExtensionMirror._();
   @$core.override
-  ExtensionMirror createEmptyInstance() => create();
+  ExtensionMirror createEmptyInstance() => ExtensionMirror._();
   @$core.pragma('dart2js:noInline')
-  static ExtensionMirror getDefault() => _defaultInstance ??=
-      $pb.GeneratedMessage.$_defaultFor<ExtensionMirror>(create);
+  static ExtensionMirror getDefault() =>
+      _defaultInstance ??= $pb.GeneratedMessage.$_defaultFor<ExtensionMirror>(
+          ExtensionMirror.$_createMessage);
   static ExtensionMirror? _defaultInstance;
 
   @$pb.TagNumber(1)
@@ -1008,7 +1041,7 @@ class ExtensionMirrorGroup extends $pb.GeneratedMessage {
     $core.String? title,
     $core.Iterable<ExtensionMirror>? mirrors,
   }) {
-    final result = create();
+    final result = ExtensionMirrorGroup._();
     if (title != null) result.title = title;
     if (mirrors != null) result.mirrors.addAll(mirrors);
     return result;
@@ -1018,18 +1051,18 @@ class ExtensionMirrorGroup extends $pb.GeneratedMessage {
 
   factory ExtensionMirrorGroup.fromBuffer($core.List<$core.int> data,
           [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
-      create()..mergeFromBuffer(data, registry);
+      ExtensionMirrorGroup()..mergeFromBuffer(data, registry);
   factory ExtensionMirrorGroup.fromJson($core.String json,
           [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
-      create()..mergeFromJson(json, registry);
+      ExtensionMirrorGroup()..mergeFromJson(json, registry);
 
   static final $pb.BuilderInfo _i = $pb.BuilderInfo(
       _omitMessageNames ? '' : 'ExtensionMirrorGroup',
       package: const $pb.PackageName(_omitMessageNames ? '' : 'miru'),
-      createEmptyInstance: create)
+      createEmptyInstance: ExtensionMirrorGroup.$_createMessage)
     ..aOS(1, _omitFieldNames ? '' : 'title')
     ..pPM<ExtensionMirror>(2, _omitFieldNames ? '' : 'mirrors',
-        subBuilder: ExtensionMirror.create)
+        subBuilder: ExtensionMirror.$_createMessage)
     ..hasRequiredFields = false;
 
   @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
@@ -1043,12 +1076,16 @@ class ExtensionMirrorGroup extends $pb.GeneratedMessage {
   $pb.BuilderInfo get info_ => _i;
 
   @$core.pragma('dart2js:noInline')
+  @$core.Deprecated(
+      'Use ExtensionMirrorGroup() / ExtensionMirrorGroup.new instead')
   static ExtensionMirrorGroup create() => ExtensionMirrorGroup._();
+  static $pb.GeneratedMessage $_createMessage() => ExtensionMirrorGroup._();
   @$core.override
-  ExtensionMirrorGroup createEmptyInstance() => create();
+  ExtensionMirrorGroup createEmptyInstance() => ExtensionMirrorGroup._();
   @$core.pragma('dart2js:noInline')
   static ExtensionMirrorGroup getDefault() => _defaultInstance ??=
-      $pb.GeneratedMessage.$_defaultFor<ExtensionMirrorGroup>(create);
+      $pb.GeneratedMessage.$_defaultFor<ExtensionMirrorGroup>(
+          ExtensionMirrorGroup.$_createMessage);
   static ExtensionMirrorGroup? _defaultInstance;
 
   @$pb.TagNumber(1)
@@ -1070,7 +1107,7 @@ class ExtensionBangumiWatchSubtitle extends $pb.GeneratedMessage {
     $core.String? title,
     $core.String? url,
   }) {
-    final result = create();
+    final result = ExtensionBangumiWatchSubtitle._();
     if (language != null) result.language = language;
     if (title != null) result.title = title;
     if (url != null) result.url = url;
@@ -1081,15 +1118,15 @@ class ExtensionBangumiWatchSubtitle extends $pb.GeneratedMessage {
 
   factory ExtensionBangumiWatchSubtitle.fromBuffer($core.List<$core.int> data,
           [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
-      create()..mergeFromBuffer(data, registry);
+      ExtensionBangumiWatchSubtitle()..mergeFromBuffer(data, registry);
   factory ExtensionBangumiWatchSubtitle.fromJson($core.String json,
           [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
-      create()..mergeFromJson(json, registry);
+      ExtensionBangumiWatchSubtitle()..mergeFromJson(json, registry);
 
   static final $pb.BuilderInfo _i = $pb.BuilderInfo(
       _omitMessageNames ? '' : 'ExtensionBangumiWatchSubtitle',
       package: const $pb.PackageName(_omitMessageNames ? '' : 'miru'),
-      createEmptyInstance: create)
+      createEmptyInstance: ExtensionBangumiWatchSubtitle.$_createMessage)
     ..aOS(1, _omitFieldNames ? '' : 'language')
     ..aOS(2, _omitFieldNames ? '' : 'title')
     ..aOS(3, _omitFieldNames ? '' : 'url')
@@ -1108,13 +1145,19 @@ class ExtensionBangumiWatchSubtitle extends $pb.GeneratedMessage {
   $pb.BuilderInfo get info_ => _i;
 
   @$core.pragma('dart2js:noInline')
+  @$core.Deprecated(
+      'Use ExtensionBangumiWatchSubtitle() / ExtensionBangumiWatchSubtitle.new instead')
   static ExtensionBangumiWatchSubtitle create() =>
       ExtensionBangumiWatchSubtitle._();
+  static $pb.GeneratedMessage $_createMessage() =>
+      ExtensionBangumiWatchSubtitle._();
   @$core.override
-  ExtensionBangumiWatchSubtitle createEmptyInstance() => create();
+  ExtensionBangumiWatchSubtitle createEmptyInstance() =>
+      ExtensionBangumiWatchSubtitle._();
   @$core.pragma('dart2js:noInline')
   static ExtensionBangumiWatchSubtitle getDefault() => _defaultInstance ??=
-      $pb.GeneratedMessage.$_defaultFor<ExtensionBangumiWatchSubtitle>(create);
+      $pb.GeneratedMessage.$_defaultFor<ExtensionBangumiWatchSubtitle>(
+          ExtensionBangumiWatchSubtitle.$_createMessage);
   static ExtensionBangumiWatchSubtitle? _defaultInstance;
 
   @$pb.TagNumber(1)
@@ -1153,7 +1196,7 @@ class ExtensionBangumiWatchTorrentFileTreeFile extends $pb.GeneratedMessage {
     $fixnum.Int64? length,
     $core.String? piecesRoot,
   }) {
-    final result = create();
+    final result = ExtensionBangumiWatchTorrentFileTreeFile._();
     if (length != null) result.length = length;
     if (piecesRoot != null) result.piecesRoot = piecesRoot;
     return result;
@@ -1164,15 +1207,17 @@ class ExtensionBangumiWatchTorrentFileTreeFile extends $pb.GeneratedMessage {
   factory ExtensionBangumiWatchTorrentFileTreeFile.fromBuffer(
           $core.List<$core.int> data,
           [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
-      create()..mergeFromBuffer(data, registry);
+      ExtensionBangumiWatchTorrentFileTreeFile()
+        ..mergeFromBuffer(data, registry);
   factory ExtensionBangumiWatchTorrentFileTreeFile.fromJson($core.String json,
           [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
-      create()..mergeFromJson(json, registry);
+      ExtensionBangumiWatchTorrentFileTreeFile()..mergeFromJson(json, registry);
 
   static final $pb.BuilderInfo _i = $pb.BuilderInfo(
       _omitMessageNames ? '' : 'ExtensionBangumiWatchTorrentFileTreeFile',
       package: const $pb.PackageName(_omitMessageNames ? '' : 'miru'),
-      createEmptyInstance: create)
+      createEmptyInstance:
+          ExtensionBangumiWatchTorrentFileTreeFile.$_createMessage)
     ..aInt64(1, _omitFieldNames ? '' : 'length')
     ..aOS(2, _omitFieldNames ? '' : 'piecesRoot', protoName: 'piecesRoot')
     ..hasRequiredFields = false;
@@ -1190,14 +1235,20 @@ class ExtensionBangumiWatchTorrentFileTreeFile extends $pb.GeneratedMessage {
   $pb.BuilderInfo get info_ => _i;
 
   @$core.pragma('dart2js:noInline')
+  @$core.Deprecated(
+      'Use ExtensionBangumiWatchTorrentFileTreeFile() / ExtensionBangumiWatchTorrentFileTreeFile.new instead')
   static ExtensionBangumiWatchTorrentFileTreeFile create() =>
       ExtensionBangumiWatchTorrentFileTreeFile._();
+  static $pb.GeneratedMessage $_createMessage() =>
+      ExtensionBangumiWatchTorrentFileTreeFile._();
   @$core.override
-  ExtensionBangumiWatchTorrentFileTreeFile createEmptyInstance() => create();
+  ExtensionBangumiWatchTorrentFileTreeFile createEmptyInstance() =>
+      ExtensionBangumiWatchTorrentFileTreeFile._();
   @$core.pragma('dart2js:noInline')
   static ExtensionBangumiWatchTorrentFileTreeFile getDefault() =>
       _defaultInstance ??= $pb.GeneratedMessage.$_defaultFor<
-          ExtensionBangumiWatchTorrentFileTreeFile>(create);
+              ExtensionBangumiWatchTorrentFileTreeFile>(
+          ExtensionBangumiWatchTorrentFileTreeFile.$_createMessage);
   static ExtensionBangumiWatchTorrentFileTreeFile? _defaultInstance;
 
   @$pb.TagNumber(1)
@@ -1226,7 +1277,7 @@ class ExtensionBangumiWatchTorrentFileTree extends $pb.GeneratedMessage {
             $core.MapEntry<$core.String, ExtensionBangumiWatchTorrentFileTree>>?
         dir,
   }) {
-    final result = create();
+    final result = ExtensionBangumiWatchTorrentFileTree._();
     if (file != null) result.file = file;
     if (dir != null) result.dir.addEntries(dir);
     return result;
@@ -1237,24 +1288,24 @@ class ExtensionBangumiWatchTorrentFileTree extends $pb.GeneratedMessage {
   factory ExtensionBangumiWatchTorrentFileTree.fromBuffer(
           $core.List<$core.int> data,
           [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
-      create()..mergeFromBuffer(data, registry);
+      ExtensionBangumiWatchTorrentFileTree()..mergeFromBuffer(data, registry);
   factory ExtensionBangumiWatchTorrentFileTree.fromJson($core.String json,
           [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
-      create()..mergeFromJson(json, registry);
+      ExtensionBangumiWatchTorrentFileTree()..mergeFromJson(json, registry);
 
   static final $pb.BuilderInfo _i = $pb.BuilderInfo(
       _omitMessageNames ? '' : 'ExtensionBangumiWatchTorrentFileTree',
       package: const $pb.PackageName(_omitMessageNames ? '' : 'miru'),
-      createEmptyInstance: create)
+      createEmptyInstance: ExtensionBangumiWatchTorrentFileTree.$_createMessage)
     ..aOM<ExtensionBangumiWatchTorrentFileTreeFile>(
         1, _omitFieldNames ? '' : 'file',
-        subBuilder: ExtensionBangumiWatchTorrentFileTreeFile.create)
+        subBuilder: ExtensionBangumiWatchTorrentFileTreeFile.$_createMessage)
     ..m<$core.String, ExtensionBangumiWatchTorrentFileTree>(
         2, _omitFieldNames ? '' : 'dir',
         entryClassName: 'ExtensionBangumiWatchTorrentFileTree.DirEntry',
         keyFieldType: $pb.PbFieldType.OS,
         valueFieldType: $pb.PbFieldType.OM,
-        valueCreator: ExtensionBangumiWatchTorrentFileTree.create,
+        valueCreator: ExtensionBangumiWatchTorrentFileTree.$_createMessage,
         valueDefaultOrMaker: ExtensionBangumiWatchTorrentFileTree.getDefault,
         packageName: const $pb.PackageName('miru'))
     ..hasRequiredFields = false;
@@ -1272,14 +1323,20 @@ class ExtensionBangumiWatchTorrentFileTree extends $pb.GeneratedMessage {
   $pb.BuilderInfo get info_ => _i;
 
   @$core.pragma('dart2js:noInline')
+  @$core.Deprecated(
+      'Use ExtensionBangumiWatchTorrentFileTree() / ExtensionBangumiWatchTorrentFileTree.new instead')
   static ExtensionBangumiWatchTorrentFileTree create() =>
       ExtensionBangumiWatchTorrentFileTree._();
+  static $pb.GeneratedMessage $_createMessage() =>
+      ExtensionBangumiWatchTorrentFileTree._();
   @$core.override
-  ExtensionBangumiWatchTorrentFileTree createEmptyInstance() => create();
+  ExtensionBangumiWatchTorrentFileTree createEmptyInstance() =>
+      ExtensionBangumiWatchTorrentFileTree._();
   @$core.pragma('dart2js:noInline')
   static ExtensionBangumiWatchTorrentFileTree getDefault() =>
       _defaultInstance ??= $pb.GeneratedMessage.$_defaultFor<
-          ExtensionBangumiWatchTorrentFileTree>(create);
+              ExtensionBangumiWatchTorrentFileTree>(
+          ExtensionBangumiWatchTorrentFileTree.$_createMessage);
   static ExtensionBangumiWatchTorrentFileTree? _defaultInstance;
 
   @$pb.TagNumber(1)
@@ -1310,7 +1367,7 @@ class ExtensionBangumiWatchTorrentDetail extends $pb.GeneratedMessage {
     $core.int? metaVersion,
     ExtensionBangumiWatchTorrentFileTree? fileTree,
   }) {
-    final result = create();
+    final result = ExtensionBangumiWatchTorrentDetail._();
     if (pieceLength != null) result.pieceLength = pieceLength;
     if (pieces != null) result.pieces = pieces;
     if (name != null) result.name = name;
@@ -1327,15 +1384,15 @@ class ExtensionBangumiWatchTorrentDetail extends $pb.GeneratedMessage {
   factory ExtensionBangumiWatchTorrentDetail.fromBuffer(
           $core.List<$core.int> data,
           [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
-      create()..mergeFromBuffer(data, registry);
+      ExtensionBangumiWatchTorrentDetail()..mergeFromBuffer(data, registry);
   factory ExtensionBangumiWatchTorrentDetail.fromJson($core.String json,
           [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
-      create()..mergeFromJson(json, registry);
+      ExtensionBangumiWatchTorrentDetail()..mergeFromJson(json, registry);
 
   static final $pb.BuilderInfo _i = $pb.BuilderInfo(
       _omitMessageNames ? '' : 'ExtensionBangumiWatchTorrentDetail',
       package: const $pb.PackageName(_omitMessageNames ? '' : 'miru'),
-      createEmptyInstance: create)
+      createEmptyInstance: ExtensionBangumiWatchTorrentDetail.$_createMessage)
     ..aI(1, _omitFieldNames ? '' : 'pieceLength', protoName: 'pieceLength')
     ..aOS(2, _omitFieldNames ? '' : 'pieces')
     ..aOS(3, _omitFieldNames ? '' : 'name')
@@ -1346,7 +1403,7 @@ class ExtensionBangumiWatchTorrentDetail extends $pb.GeneratedMessage {
     ..aOM<ExtensionBangumiWatchTorrentFileTree>(
         8, _omitFieldNames ? '' : 'fileTree',
         protoName: 'fileTree',
-        subBuilder: ExtensionBangumiWatchTorrentFileTree.create)
+        subBuilder: ExtensionBangumiWatchTorrentFileTree.$_createMessage)
     ..hasRequiredFields = false;
 
   @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
@@ -1362,14 +1419,19 @@ class ExtensionBangumiWatchTorrentDetail extends $pb.GeneratedMessage {
   $pb.BuilderInfo get info_ => _i;
 
   @$core.pragma('dart2js:noInline')
+  @$core.Deprecated(
+      'Use ExtensionBangumiWatchTorrentDetail() / ExtensionBangumiWatchTorrentDetail.new instead')
   static ExtensionBangumiWatchTorrentDetail create() =>
       ExtensionBangumiWatchTorrentDetail._();
+  static $pb.GeneratedMessage $_createMessage() =>
+      ExtensionBangumiWatchTorrentDetail._();
   @$core.override
-  ExtensionBangumiWatchTorrentDetail createEmptyInstance() => create();
+  ExtensionBangumiWatchTorrentDetail createEmptyInstance() =>
+      ExtensionBangumiWatchTorrentDetail._();
   @$core.pragma('dart2js:noInline')
   static ExtensionBangumiWatchTorrentDetail getDefault() => _defaultInstance ??=
       $pb.GeneratedMessage.$_defaultFor<ExtensionBangumiWatchTorrentDetail>(
-          create);
+          ExtensionBangumiWatchTorrentDetail.$_createMessage);
   static ExtensionBangumiWatchTorrentDetail? _defaultInstance;
 
   @$pb.TagNumber(1)
@@ -1454,7 +1516,7 @@ class ExtensionBangumiWatchTorrent extends $pb.GeneratedMessage {
     ExtensionBangumiWatchTorrentDetail? detail,
     $core.Iterable<$core.String>? files,
   }) {
-    final result = create();
+    final result = ExtensionBangumiWatchTorrent._();
     if (infoHash != null) result.infoHash = infoHash;
     if (detail != null) result.detail = detail;
     if (files != null) result.files.addAll(files);
@@ -1465,19 +1527,19 @@ class ExtensionBangumiWatchTorrent extends $pb.GeneratedMessage {
 
   factory ExtensionBangumiWatchTorrent.fromBuffer($core.List<$core.int> data,
           [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
-      create()..mergeFromBuffer(data, registry);
+      ExtensionBangumiWatchTorrent()..mergeFromBuffer(data, registry);
   factory ExtensionBangumiWatchTorrent.fromJson($core.String json,
           [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
-      create()..mergeFromJson(json, registry);
+      ExtensionBangumiWatchTorrent()..mergeFromJson(json, registry);
 
   static final $pb.BuilderInfo _i = $pb.BuilderInfo(
       _omitMessageNames ? '' : 'ExtensionBangumiWatchTorrent',
       package: const $pb.PackageName(_omitMessageNames ? '' : 'miru'),
-      createEmptyInstance: create)
+      createEmptyInstance: ExtensionBangumiWatchTorrent.$_createMessage)
     ..aOS(1, _omitFieldNames ? '' : 'infoHash', protoName: 'infoHash')
     ..aOM<ExtensionBangumiWatchTorrentDetail>(
         2, _omitFieldNames ? '' : 'detail',
-        subBuilder: ExtensionBangumiWatchTorrentDetail.create)
+        subBuilder: ExtensionBangumiWatchTorrentDetail.$_createMessage)
     ..pPS(3, _omitFieldNames ? '' : 'files')
     ..hasRequiredFields = false;
 
@@ -1494,13 +1556,19 @@ class ExtensionBangumiWatchTorrent extends $pb.GeneratedMessage {
   $pb.BuilderInfo get info_ => _i;
 
   @$core.pragma('dart2js:noInline')
+  @$core.Deprecated(
+      'Use ExtensionBangumiWatchTorrent() / ExtensionBangumiWatchTorrent.new instead')
   static ExtensionBangumiWatchTorrent create() =>
       ExtensionBangumiWatchTorrent._();
+  static $pb.GeneratedMessage $_createMessage() =>
+      ExtensionBangumiWatchTorrent._();
   @$core.override
-  ExtensionBangumiWatchTorrent createEmptyInstance() => create();
+  ExtensionBangumiWatchTorrent createEmptyInstance() =>
+      ExtensionBangumiWatchTorrent._();
   @$core.pragma('dart2js:noInline')
   static ExtensionBangumiWatchTorrent getDefault() => _defaultInstance ??=
-      $pb.GeneratedMessage.$_defaultFor<ExtensionBangumiWatchTorrent>(create);
+      $pb.GeneratedMessage.$_defaultFor<ExtensionBangumiWatchTorrent>(
+          ExtensionBangumiWatchTorrent.$_createMessage);
   static ExtensionBangumiWatchTorrent? _defaultInstance;
 
   @$pb.TagNumber(1)
@@ -1536,7 +1604,7 @@ class ExtensionBangumiWatch extends $pb.GeneratedMessage {
     $core.String? audioTrack,
     ExtensionBangumiWatchTorrent? torrent,
   }) {
-    final result = create();
+    final result = ExtensionBangumiWatch._();
     if (type != null) result.type = type;
     if (url != null) result.url = url;
     if (subtitles != null) result.subtitles.addAll(subtitles);
@@ -1550,19 +1618,19 @@ class ExtensionBangumiWatch extends $pb.GeneratedMessage {
 
   factory ExtensionBangumiWatch.fromBuffer($core.List<$core.int> data,
           [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
-      create()..mergeFromBuffer(data, registry);
+      ExtensionBangumiWatch()..mergeFromBuffer(data, registry);
   factory ExtensionBangumiWatch.fromJson($core.String json,
           [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
-      create()..mergeFromJson(json, registry);
+      ExtensionBangumiWatch()..mergeFromJson(json, registry);
 
   static final $pb.BuilderInfo _i = $pb.BuilderInfo(
       _omitMessageNames ? '' : 'ExtensionBangumiWatch',
       package: const $pb.PackageName(_omitMessageNames ? '' : 'miru'),
-      createEmptyInstance: create)
+      createEmptyInstance: ExtensionBangumiWatch.$_createMessage)
     ..aOS(1, _omitFieldNames ? '' : 'type')
     ..aOS(2, _omitFieldNames ? '' : 'url')
     ..pPM<ExtensionBangumiWatchSubtitle>(3, _omitFieldNames ? '' : 'subtitles',
-        subBuilder: ExtensionBangumiWatchSubtitle.create)
+        subBuilder: ExtensionBangumiWatchSubtitle.$_createMessage)
     ..m<$core.String, $core.String>(4, _omitFieldNames ? '' : 'headers',
         entryClassName: 'ExtensionBangumiWatch.HeadersEntry',
         keyFieldType: $pb.PbFieldType.OS,
@@ -1570,7 +1638,7 @@ class ExtensionBangumiWatch extends $pb.GeneratedMessage {
         packageName: const $pb.PackageName('miru'))
     ..aOS(5, _omitFieldNames ? '' : 'audioTrack', protoName: 'audioTrack')
     ..aOM<ExtensionBangumiWatchTorrent>(6, _omitFieldNames ? '' : 'torrent',
-        subBuilder: ExtensionBangumiWatchTorrent.create)
+        subBuilder: ExtensionBangumiWatchTorrent.$_createMessage)
     ..hasRequiredFields = false;
 
   @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
@@ -1585,12 +1653,16 @@ class ExtensionBangumiWatch extends $pb.GeneratedMessage {
   $pb.BuilderInfo get info_ => _i;
 
   @$core.pragma('dart2js:noInline')
+  @$core.Deprecated(
+      'Use ExtensionBangumiWatch() / ExtensionBangumiWatch.new instead')
   static ExtensionBangumiWatch create() => ExtensionBangumiWatch._();
+  static $pb.GeneratedMessage $_createMessage() => ExtensionBangumiWatch._();
   @$core.override
-  ExtensionBangumiWatch createEmptyInstance() => create();
+  ExtensionBangumiWatch createEmptyInstance() => ExtensionBangumiWatch._();
   @$core.pragma('dart2js:noInline')
   static ExtensionBangumiWatch getDefault() => _defaultInstance ??=
-      $pb.GeneratedMessage.$_defaultFor<ExtensionBangumiWatch>(create);
+      $pb.GeneratedMessage.$_defaultFor<ExtensionBangumiWatch>(
+          ExtensionBangumiWatch.$_createMessage);
   static ExtensionBangumiWatch? _defaultInstance;
 
   @$pb.TagNumber(1)
@@ -1646,7 +1718,7 @@ class ExtensionMangaWatch extends $pb.GeneratedMessage {
     $core.Iterable<$core.String>? urls,
     $core.Iterable<$core.MapEntry<$core.String, $core.String>>? headers,
   }) {
-    final result = create();
+    final result = ExtensionMangaWatch._();
     if (urls != null) result.urls.addAll(urls);
     if (headers != null) result.headers.addEntries(headers);
     return result;
@@ -1656,15 +1728,15 @@ class ExtensionMangaWatch extends $pb.GeneratedMessage {
 
   factory ExtensionMangaWatch.fromBuffer($core.List<$core.int> data,
           [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
-      create()..mergeFromBuffer(data, registry);
+      ExtensionMangaWatch()..mergeFromBuffer(data, registry);
   factory ExtensionMangaWatch.fromJson($core.String json,
           [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
-      create()..mergeFromJson(json, registry);
+      ExtensionMangaWatch()..mergeFromJson(json, registry);
 
   static final $pb.BuilderInfo _i = $pb.BuilderInfo(
       _omitMessageNames ? '' : 'ExtensionMangaWatch',
       package: const $pb.PackageName(_omitMessageNames ? '' : 'miru'),
-      createEmptyInstance: create)
+      createEmptyInstance: ExtensionMangaWatch.$_createMessage)
     ..pPS(1, _omitFieldNames ? '' : 'urls')
     ..m<$core.String, $core.String>(2, _omitFieldNames ? '' : 'headers',
         entryClassName: 'ExtensionMangaWatch.HeadersEntry',
@@ -1684,12 +1756,16 @@ class ExtensionMangaWatch extends $pb.GeneratedMessage {
   $pb.BuilderInfo get info_ => _i;
 
   @$core.pragma('dart2js:noInline')
+  @$core
+      .Deprecated('Use ExtensionMangaWatch() / ExtensionMangaWatch.new instead')
   static ExtensionMangaWatch create() => ExtensionMangaWatch._();
+  static $pb.GeneratedMessage $_createMessage() => ExtensionMangaWatch._();
   @$core.override
-  ExtensionMangaWatch createEmptyInstance() => create();
+  ExtensionMangaWatch createEmptyInstance() => ExtensionMangaWatch._();
   @$core.pragma('dart2js:noInline')
   static ExtensionMangaWatch getDefault() => _defaultInstance ??=
-      $pb.GeneratedMessage.$_defaultFor<ExtensionMangaWatch>(create);
+      $pb.GeneratedMessage.$_defaultFor<ExtensionMangaWatch>(
+          ExtensionMangaWatch.$_createMessage);
   static ExtensionMangaWatch? _defaultInstance;
 
   @$pb.TagNumber(1)
@@ -1705,7 +1781,7 @@ class ExtensionFikushonWatch extends $pb.GeneratedMessage {
     $core.String? title,
     $core.String? subtitle,
   }) {
-    final result = create();
+    final result = ExtensionFikushonWatch._();
     if (content != null) result.content.addAll(content);
     if (title != null) result.title = title;
     if (subtitle != null) result.subtitle = subtitle;
@@ -1716,15 +1792,15 @@ class ExtensionFikushonWatch extends $pb.GeneratedMessage {
 
   factory ExtensionFikushonWatch.fromBuffer($core.List<$core.int> data,
           [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
-      create()..mergeFromBuffer(data, registry);
+      ExtensionFikushonWatch()..mergeFromBuffer(data, registry);
   factory ExtensionFikushonWatch.fromJson($core.String json,
           [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
-      create()..mergeFromJson(json, registry);
+      ExtensionFikushonWatch()..mergeFromJson(json, registry);
 
   static final $pb.BuilderInfo _i = $pb.BuilderInfo(
       _omitMessageNames ? '' : 'ExtensionFikushonWatch',
       package: const $pb.PackageName(_omitMessageNames ? '' : 'miru'),
-      createEmptyInstance: create)
+      createEmptyInstance: ExtensionFikushonWatch.$_createMessage)
     ..pPS(1, _omitFieldNames ? '' : 'content')
     ..aOS(2, _omitFieldNames ? '' : 'title')
     ..aOS(3, _omitFieldNames ? '' : 'subtitle')
@@ -1742,12 +1818,16 @@ class ExtensionFikushonWatch extends $pb.GeneratedMessage {
   $pb.BuilderInfo get info_ => _i;
 
   @$core.pragma('dart2js:noInline')
+  @$core.Deprecated(
+      'Use ExtensionFikushonWatch() / ExtensionFikushonWatch.new instead')
   static ExtensionFikushonWatch create() => ExtensionFikushonWatch._();
+  static $pb.GeneratedMessage $_createMessage() => ExtensionFikushonWatch._();
   @$core.override
-  ExtensionFikushonWatch createEmptyInstance() => create();
+  ExtensionFikushonWatch createEmptyInstance() => ExtensionFikushonWatch._();
   @$core.pragma('dart2js:noInline')
   static ExtensionFikushonWatch getDefault() => _defaultInstance ??=
-      $pb.GeneratedMessage.$_defaultFor<ExtensionFikushonWatch>(create);
+      $pb.GeneratedMessage.$_defaultFor<ExtensionFikushonWatch>(
+          ExtensionFikushonWatch.$_createMessage);
   static ExtensionFikushonWatch? _defaultInstance;
 
   @$pb.TagNumber(1)
@@ -1782,7 +1862,7 @@ class ExtensionAllWatch extends $pb.GeneratedMessage {
     ExtensionFikushonWatch? fikushon,
     ExtensionBangumiWatch? bangumi,
   }) {
-    final result = create();
+    final result = ExtensionAllWatch._();
     if (manga != null) result.manga = manga;
     if (fikushon != null) result.fikushon = fikushon;
     if (bangumi != null) result.bangumi = bangumi;
@@ -1793,21 +1873,21 @@ class ExtensionAllWatch extends $pb.GeneratedMessage {
 
   factory ExtensionAllWatch.fromBuffer($core.List<$core.int> data,
           [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
-      create()..mergeFromBuffer(data, registry);
+      ExtensionAllWatch()..mergeFromBuffer(data, registry);
   factory ExtensionAllWatch.fromJson($core.String json,
           [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
-      create()..mergeFromJson(json, registry);
+      ExtensionAllWatch()..mergeFromJson(json, registry);
 
   static final $pb.BuilderInfo _i = $pb.BuilderInfo(
       _omitMessageNames ? '' : 'ExtensionAllWatch',
       package: const $pb.PackageName(_omitMessageNames ? '' : 'miru'),
-      createEmptyInstance: create)
+      createEmptyInstance: ExtensionAllWatch.$_createMessage)
     ..aOM<ExtensionMangaWatch>(1, _omitFieldNames ? '' : 'manga',
-        subBuilder: ExtensionMangaWatch.create)
+        subBuilder: ExtensionMangaWatch.$_createMessage)
     ..aOM<ExtensionFikushonWatch>(2, _omitFieldNames ? '' : 'fikushon',
-        subBuilder: ExtensionFikushonWatch.create)
+        subBuilder: ExtensionFikushonWatch.$_createMessage)
     ..aOM<ExtensionBangumiWatch>(3, _omitFieldNames ? '' : 'bangumi',
-        subBuilder: ExtensionBangumiWatch.create)
+        subBuilder: ExtensionBangumiWatch.$_createMessage)
     ..hasRequiredFields = false;
 
   @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
@@ -1821,12 +1901,15 @@ class ExtensionAllWatch extends $pb.GeneratedMessage {
   $pb.BuilderInfo get info_ => _i;
 
   @$core.pragma('dart2js:noInline')
+  @$core.Deprecated('Use ExtensionAllWatch() / ExtensionAllWatch.new instead')
   static ExtensionAllWatch create() => ExtensionAllWatch._();
+  static $pb.GeneratedMessage $_createMessage() => ExtensionAllWatch._();
   @$core.override
-  ExtensionAllWatch createEmptyInstance() => create();
+  ExtensionAllWatch createEmptyInstance() => ExtensionAllWatch._();
   @$core.pragma('dart2js:noInline')
-  static ExtensionAllWatch getDefault() => _defaultInstance ??=
-      $pb.GeneratedMessage.$_defaultFor<ExtensionAllWatch>(create);
+  static ExtensionAllWatch getDefault() =>
+      _defaultInstance ??= $pb.GeneratedMessage.$_defaultFor<ExtensionAllWatch>(
+          ExtensionAllWatch.$_createMessage);
   static ExtensionAllWatch? _defaultInstance;
 
   @$pb.TagNumber(1)
@@ -1870,7 +1953,7 @@ class ExtensionWatch extends $pb.GeneratedMessage {
     $core.String? defaultGroup,
     $core.int? defaultIndex,
   }) {
-    final result = create();
+    final result = ExtensionWatch._();
     if (groups != null) result.groups.addAll(groups);
     if (defaultGroup != null) result.defaultGroup = defaultGroup;
     if (defaultIndex != null) result.defaultIndex = defaultIndex;
@@ -1881,17 +1964,17 @@ class ExtensionWatch extends $pb.GeneratedMessage {
 
   factory ExtensionWatch.fromBuffer($core.List<$core.int> data,
           [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
-      create()..mergeFromBuffer(data, registry);
+      ExtensionWatch()..mergeFromBuffer(data, registry);
   factory ExtensionWatch.fromJson($core.String json,
           [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
-      create()..mergeFromJson(json, registry);
+      ExtensionWatch()..mergeFromJson(json, registry);
 
   static final $pb.BuilderInfo _i = $pb.BuilderInfo(
       _omitMessageNames ? '' : 'ExtensionWatch',
       package: const $pb.PackageName(_omitMessageNames ? '' : 'miru'),
-      createEmptyInstance: create)
+      createEmptyInstance: ExtensionWatch.$_createMessage)
     ..pPM<ExtensionMirrorGroup>(1, _omitFieldNames ? '' : 'groups',
-        subBuilder: ExtensionMirrorGroup.create)
+        subBuilder: ExtensionMirrorGroup.$_createMessage)
     ..aOS(2, _omitFieldNames ? '' : 'defaultGroup')
     ..aI(3, _omitFieldNames ? '' : 'defaultIndex')
     ..hasRequiredFields = false;
@@ -1907,12 +1990,15 @@ class ExtensionWatch extends $pb.GeneratedMessage {
   $pb.BuilderInfo get info_ => _i;
 
   @$core.pragma('dart2js:noInline')
+  @$core.Deprecated('Use ExtensionWatch() / ExtensionWatch.new instead')
   static ExtensionWatch create() => ExtensionWatch._();
+  static $pb.GeneratedMessage $_createMessage() => ExtensionWatch._();
   @$core.override
-  ExtensionWatch createEmptyInstance() => create();
+  ExtensionWatch createEmptyInstance() => ExtensionWatch._();
   @$core.pragma('dart2js:noInline')
-  static ExtensionWatch getDefault() => _defaultInstance ??=
-      $pb.GeneratedMessage.$_defaultFor<ExtensionWatch>(create);
+  static ExtensionWatch getDefault() =>
+      _defaultInstance ??= $pb.GeneratedMessage.$_defaultFor<ExtensionWatch>(
+          ExtensionWatch.$_createMessage);
   static ExtensionWatch? _defaultInstance;
 
   @$pb.TagNumber(1)
@@ -1952,7 +2038,7 @@ class GithubExtension extends $pb.GeneratedMessage {
     $core.String? package,
     $core.Iterable<$core.String>? tags,
   }) {
-    final result = create();
+    final result = GithubExtension._();
     if (name != null) result.name = name;
     if (description != null) result.description = description;
     if (license != null) result.license = license;
@@ -1972,15 +2058,15 @@ class GithubExtension extends $pb.GeneratedMessage {
 
   factory GithubExtension.fromBuffer($core.List<$core.int> data,
           [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
-      create()..mergeFromBuffer(data, registry);
+      GithubExtension()..mergeFromBuffer(data, registry);
   factory GithubExtension.fromJson($core.String json,
           [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
-      create()..mergeFromJson(json, registry);
+      GithubExtension()..mergeFromJson(json, registry);
 
   static final $pb.BuilderInfo _i = $pb.BuilderInfo(
       _omitMessageNames ? '' : 'GithubExtension',
       package: const $pb.PackageName(_omitMessageNames ? '' : 'miru'),
-      createEmptyInstance: create)
+      createEmptyInstance: GithubExtension.$_createMessage)
     ..aOS(1, _omitFieldNames ? '' : 'name')
     ..aOS(2, _omitFieldNames ? '' : 'description')
     ..aOS(3, _omitFieldNames ? '' : 'license')
@@ -2006,12 +2092,15 @@ class GithubExtension extends $pb.GeneratedMessage {
   $pb.BuilderInfo get info_ => _i;
 
   @$core.pragma('dart2js:noInline')
+  @$core.Deprecated('Use GithubExtension() / GithubExtension.new instead')
   static GithubExtension create() => GithubExtension._();
+  static $pb.GeneratedMessage $_createMessage() => GithubExtension._();
   @$core.override
-  GithubExtension createEmptyInstance() => create();
+  GithubExtension createEmptyInstance() => GithubExtension._();
   @$core.pragma('dart2js:noInline')
-  static GithubExtension getDefault() => _defaultInstance ??=
-      $pb.GeneratedMessage.$_defaultFor<GithubExtension>(create);
+  static GithubExtension getDefault() =>
+      _defaultInstance ??= $pb.GeneratedMessage.$_defaultFor<GithubExtension>(
+          GithubExtension.$_createMessage);
   static GithubExtension? _defaultInstance;
 
   @$pb.TagNumber(1)
@@ -2123,7 +2212,7 @@ class ExtensionRepo extends $pb.GeneratedMessage {
     $core.String? name,
     $core.String? url,
   }) {
-    final result = create();
+    final result = ExtensionRepo._();
     if (extensions != null) result.extensions.addAll(extensions);
     if (name != null) result.name = name;
     if (url != null) result.url = url;
@@ -2134,17 +2223,17 @@ class ExtensionRepo extends $pb.GeneratedMessage {
 
   factory ExtensionRepo.fromBuffer($core.List<$core.int> data,
           [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
-      create()..mergeFromBuffer(data, registry);
+      ExtensionRepo()..mergeFromBuffer(data, registry);
   factory ExtensionRepo.fromJson($core.String json,
           [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
-      create()..mergeFromJson(json, registry);
+      ExtensionRepo()..mergeFromJson(json, registry);
 
   static final $pb.BuilderInfo _i = $pb.BuilderInfo(
       _omitMessageNames ? '' : 'ExtensionRepo',
       package: const $pb.PackageName(_omitMessageNames ? '' : 'miru'),
-      createEmptyInstance: create)
+      createEmptyInstance: ExtensionRepo.$_createMessage)
     ..pPM<GithubExtension>(1, _omitFieldNames ? '' : 'extensions',
-        subBuilder: GithubExtension.create)
+        subBuilder: GithubExtension.$_createMessage)
     ..aOS(2, _omitFieldNames ? '' : 'name')
     ..aOS(3, _omitFieldNames ? '' : 'url')
     ..hasRequiredFields = false;
@@ -2160,12 +2249,15 @@ class ExtensionRepo extends $pb.GeneratedMessage {
   $pb.BuilderInfo get info_ => _i;
 
   @$core.pragma('dart2js:noInline')
+  @$core.Deprecated('Use ExtensionRepo() / ExtensionRepo.new instead')
   static ExtensionRepo create() => ExtensionRepo._();
+  static $pb.GeneratedMessage $_createMessage() => ExtensionRepo._();
   @$core.override
-  ExtensionRepo createEmptyInstance() => create();
+  ExtensionRepo createEmptyInstance() => ExtensionRepo._();
   @$core.pragma('dart2js:noInline')
-  static ExtensionRepo getDefault() => _defaultInstance ??=
-      $pb.GeneratedMessage.$_defaultFor<ExtensionRepo>(create);
+  static ExtensionRepo getDefault() =>
+      _defaultInstance ??= $pb.GeneratedMessage.$_defaultFor<ExtensionRepo>(
+          ExtensionRepo.$_createMessage);
   static ExtensionRepo? _defaultInstance;
 
   @$pb.TagNumber(1)
@@ -2196,7 +2288,7 @@ class RepoConfig extends $pb.GeneratedMessage {
     $core.String? name,
     $core.int? id,
   }) {
-    final result = create();
+    final result = RepoConfig._();
     if (link != null) result.link = link;
     if (name != null) result.name = name;
     if (id != null) result.id = id;
@@ -2207,15 +2299,15 @@ class RepoConfig extends $pb.GeneratedMessage {
 
   factory RepoConfig.fromBuffer($core.List<$core.int> data,
           [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
-      create()..mergeFromBuffer(data, registry);
+      RepoConfig()..mergeFromBuffer(data, registry);
   factory RepoConfig.fromJson($core.String json,
           [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
-      create()..mergeFromJson(json, registry);
+      RepoConfig()..mergeFromJson(json, registry);
 
   static final $pb.BuilderInfo _i = $pb.BuilderInfo(
       _omitMessageNames ? '' : 'RepoConfig',
       package: const $pb.PackageName(_omitMessageNames ? '' : 'miru'),
-      createEmptyInstance: create)
+      createEmptyInstance: RepoConfig.$_createMessage)
     ..aOS(1, _omitFieldNames ? '' : 'link')
     ..aOS(2, _omitFieldNames ? '' : 'name')
     ..aI(3, _omitFieldNames ? '' : 'id')
@@ -2231,12 +2323,14 @@ class RepoConfig extends $pb.GeneratedMessage {
   $pb.BuilderInfo get info_ => _i;
 
   @$core.pragma('dart2js:noInline')
+  @$core.Deprecated('Use RepoConfig() / RepoConfig.new instead')
   static RepoConfig create() => RepoConfig._();
+  static $pb.GeneratedMessage $_createMessage() => RepoConfig._();
   @$core.override
-  RepoConfig createEmptyInstance() => create();
+  RepoConfig createEmptyInstance() => RepoConfig._();
   @$core.pragma('dart2js:noInline')
   static RepoConfig getDefault() => _defaultInstance ??=
-      $pb.GeneratedMessage.$_defaultFor<RepoConfig>(create);
+      $pb.GeneratedMessage.$_defaultFor<RepoConfig>(RepoConfig.$_createMessage);
   static RepoConfig? _defaultInstance;
 
   @$pb.TagNumber(1)
@@ -2279,7 +2373,7 @@ class ExtensionSetting extends $pb.GeneratedMessage {
     $core.String? description,
     $core.String? options,
   }) {
-    final result = create();
+    final result = ExtensionSetting._();
     if (id != null) result.id = id;
     if (package != null) result.package = package;
     if (title != null) result.title = title;
@@ -2296,15 +2390,15 @@ class ExtensionSetting extends $pb.GeneratedMessage {
 
   factory ExtensionSetting.fromBuffer($core.List<$core.int> data,
           [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
-      create()..mergeFromBuffer(data, registry);
+      ExtensionSetting()..mergeFromBuffer(data, registry);
   factory ExtensionSetting.fromJson($core.String json,
           [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
-      create()..mergeFromJson(json, registry);
+      ExtensionSetting()..mergeFromJson(json, registry);
 
   static final $pb.BuilderInfo _i = $pb.BuilderInfo(
       _omitMessageNames ? '' : 'ExtensionSetting',
       package: const $pb.PackageName(_omitMessageNames ? '' : 'miru'),
-      createEmptyInstance: create)
+      createEmptyInstance: ExtensionSetting.$_createMessage)
     ..aI(1, _omitFieldNames ? '' : 'id')
     ..aOS(2, _omitFieldNames ? '' : 'package')
     ..aOS(3, _omitFieldNames ? '' : 'title')
@@ -2328,12 +2422,15 @@ class ExtensionSetting extends $pb.GeneratedMessage {
   $pb.BuilderInfo get info_ => _i;
 
   @$core.pragma('dart2js:noInline')
+  @$core.Deprecated('Use ExtensionSetting() / ExtensionSetting.new instead')
   static ExtensionSetting create() => ExtensionSetting._();
+  static $pb.GeneratedMessage $_createMessage() => ExtensionSetting._();
   @$core.override
-  ExtensionSetting createEmptyInstance() => create();
+  ExtensionSetting createEmptyInstance() => ExtensionSetting._();
   @$core.pragma('dart2js:noInline')
-  static ExtensionSetting getDefault() => _defaultInstance ??=
-      $pb.GeneratedMessage.$_defaultFor<ExtensionSetting>(create);
+  static ExtensionSetting getDefault() =>
+      _defaultInstance ??= $pb.GeneratedMessage.$_defaultFor<ExtensionSetting>(
+          ExtensionSetting.$_createMessage);
   static ExtensionSetting? _defaultInstance;
 
   @$pb.TagNumber(1)

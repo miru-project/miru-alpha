@@ -21,21 +21,21 @@ import 'db_model.pb.dart' as $2;
 export 'package:protobuf/protobuf.dart' show GeneratedMessageGenericExtensions;
 
 class WatchEventsRequest extends $pb.GeneratedMessage {
-  factory WatchEventsRequest() => create();
+  factory WatchEventsRequest() => WatchEventsRequest._();
 
   WatchEventsRequest._();
 
   factory WatchEventsRequest.fromBuffer($core.List<$core.int> data,
           [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
-      create()..mergeFromBuffer(data, registry);
+      WatchEventsRequest()..mergeFromBuffer(data, registry);
   factory WatchEventsRequest.fromJson($core.String json,
           [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
-      create()..mergeFromJson(json, registry);
+      WatchEventsRequest()..mergeFromJson(json, registry);
 
   static final $pb.BuilderInfo _i = $pb.BuilderInfo(
       _omitMessageNames ? '' : 'WatchEventsRequest',
       package: const $pb.PackageName(_omitMessageNames ? '' : 'miru'),
-      createEmptyInstance: create)
+      createEmptyInstance: WatchEventsRequest.$_createMessage)
     ..hasRequiredFields = false;
 
   @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
@@ -49,12 +49,15 @@ class WatchEventsRequest extends $pb.GeneratedMessage {
   $pb.BuilderInfo get info_ => _i;
 
   @$core.pragma('dart2js:noInline')
+  @$core.Deprecated('Use WatchEventsRequest() / WatchEventsRequest.new instead')
   static WatchEventsRequest create() => WatchEventsRequest._();
+  static $pb.GeneratedMessage $_createMessage() => WatchEventsRequest._();
   @$core.override
-  WatchEventsRequest createEmptyInstance() => create();
+  WatchEventsRequest createEmptyInstance() => WatchEventsRequest._();
   @$core.pragma('dart2js:noInline')
   static WatchEventsRequest getDefault() => _defaultInstance ??=
-      $pb.GeneratedMessage.$_defaultFor<WatchEventsRequest>(create);
+      $pb.GeneratedMessage.$_defaultFor<WatchEventsRequest>(
+          WatchEventsRequest.$_createMessage);
   static WatchEventsRequest? _defaultInstance;
 }
 
@@ -75,7 +78,7 @@ class WatchEventsResponse extends $pb.GeneratedMessage {
     DevLogEvent? devLogEvent,
     DevNetworkEvent? devNetworkEvent,
   }) {
-    final result = create();
+    final result = WatchEventsResponse._();
     if (downloadEvent != null) result.downloadEvent = downloadEvent;
     if (extensionEvent != null) result.extensionEvent = extensionEvent;
     if (historyEvent != null) result.historyEvent = historyEvent;
@@ -88,10 +91,10 @@ class WatchEventsResponse extends $pb.GeneratedMessage {
 
   factory WatchEventsResponse.fromBuffer($core.List<$core.int> data,
           [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
-      create()..mergeFromBuffer(data, registry);
+      WatchEventsResponse()..mergeFromBuffer(data, registry);
   factory WatchEventsResponse.fromJson($core.String json,
           [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
-      create()..mergeFromJson(json, registry);
+      WatchEventsResponse()..mergeFromJson(json, registry);
 
   static const $core.Map<$core.int, WatchEventsResponse_Event>
       _WatchEventsResponse_EventByTag = {
@@ -105,18 +108,18 @@ class WatchEventsResponse extends $pb.GeneratedMessage {
   static final $pb.BuilderInfo _i = $pb.BuilderInfo(
       _omitMessageNames ? '' : 'WatchEventsResponse',
       package: const $pb.PackageName(_omitMessageNames ? '' : 'miru'),
-      createEmptyInstance: create)
+      createEmptyInstance: WatchEventsResponse.$_createMessage)
     ..oo(0, [1, 2, 3, 4, 5])
     ..aOM<DownloadEvent>(1, _omitFieldNames ? '' : 'downloadEvent',
-        subBuilder: DownloadEvent.create)
+        subBuilder: DownloadEvent.$_createMessage)
     ..aOM<ExtensionEvent>(2, _omitFieldNames ? '' : 'extensionEvent',
-        subBuilder: ExtensionEvent.create)
+        subBuilder: ExtensionEvent.$_createMessage)
     ..aOM<HistoryEvent>(3, _omitFieldNames ? '' : 'historyEvent',
-        subBuilder: HistoryEvent.create)
+        subBuilder: HistoryEvent.$_createMessage)
     ..aOM<DevLogEvent>(4, _omitFieldNames ? '' : 'devLogEvent',
-        subBuilder: DevLogEvent.create)
+        subBuilder: DevLogEvent.$_createMessage)
     ..aOM<DevNetworkEvent>(5, _omitFieldNames ? '' : 'devNetworkEvent',
-        subBuilder: DevNetworkEvent.create)
+        subBuilder: DevNetworkEvent.$_createMessage)
     ..hasRequiredFields = false;
 
   @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
@@ -130,12 +133,16 @@ class WatchEventsResponse extends $pb.GeneratedMessage {
   $pb.BuilderInfo get info_ => _i;
 
   @$core.pragma('dart2js:noInline')
+  @$core
+      .Deprecated('Use WatchEventsResponse() / WatchEventsResponse.new instead')
   static WatchEventsResponse create() => WatchEventsResponse._();
+  static $pb.GeneratedMessage $_createMessage() => WatchEventsResponse._();
   @$core.override
-  WatchEventsResponse createEmptyInstance() => create();
+  WatchEventsResponse createEmptyInstance() => WatchEventsResponse._();
   @$core.pragma('dart2js:noInline')
   static WatchEventsResponse getDefault() => _defaultInstance ??=
-      $pb.GeneratedMessage.$_defaultFor<WatchEventsResponse>(create);
+      $pb.GeneratedMessage.$_defaultFor<WatchEventsResponse>(
+          WatchEventsResponse.$_createMessage);
   static WatchEventsResponse? _defaultInstance;
 
   @$pb.TagNumber(1)
@@ -213,7 +220,7 @@ class DownloadEvent extends $pb.GeneratedMessage {
     $core.Iterable<$core.MapEntry<$core.int, $1.DownloadProgress>>?
         downloadStatus,
   }) {
-    final result = create();
+    final result = DownloadEvent._();
     if (downloadStatus != null)
       result.downloadStatus.addEntries(downloadStatus);
     return result;
@@ -223,21 +230,21 @@ class DownloadEvent extends $pb.GeneratedMessage {
 
   factory DownloadEvent.fromBuffer($core.List<$core.int> data,
           [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
-      create()..mergeFromBuffer(data, registry);
+      DownloadEvent()..mergeFromBuffer(data, registry);
   factory DownloadEvent.fromJson($core.String json,
           [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
-      create()..mergeFromJson(json, registry);
+      DownloadEvent()..mergeFromJson(json, registry);
 
   static final $pb.BuilderInfo _i = $pb.BuilderInfo(
       _omitMessageNames ? '' : 'DownloadEvent',
       package: const $pb.PackageName(_omitMessageNames ? '' : 'miru'),
-      createEmptyInstance: create)
+      createEmptyInstance: DownloadEvent.$_createMessage)
     ..m<$core.int, $1.DownloadProgress>(
         1, _omitFieldNames ? '' : 'downloadStatus',
         entryClassName: 'DownloadEvent.DownloadStatusEntry',
         keyFieldType: $pb.PbFieldType.O3,
         valueFieldType: $pb.PbFieldType.OM,
-        valueCreator: $1.DownloadProgress.create,
+        valueCreator: $1.DownloadProgress.$_createMessage,
         valueDefaultOrMaker: $1.DownloadProgress.getDefault,
         packageName: const $pb.PackageName('miru'))
     ..hasRequiredFields = false;
@@ -253,12 +260,15 @@ class DownloadEvent extends $pb.GeneratedMessage {
   $pb.BuilderInfo get info_ => _i;
 
   @$core.pragma('dart2js:noInline')
+  @$core.Deprecated('Use DownloadEvent() / DownloadEvent.new instead')
   static DownloadEvent create() => DownloadEvent._();
+  static $pb.GeneratedMessage $_createMessage() => DownloadEvent._();
   @$core.override
-  DownloadEvent createEmptyInstance() => create();
+  DownloadEvent createEmptyInstance() => DownloadEvent._();
   @$core.pragma('dart2js:noInline')
-  static DownloadEvent getDefault() => _defaultInstance ??=
-      $pb.GeneratedMessage.$_defaultFor<DownloadEvent>(create);
+  static DownloadEvent getDefault() =>
+      _defaultInstance ??= $pb.GeneratedMessage.$_defaultFor<DownloadEvent>(
+          DownloadEvent.$_createMessage);
   static DownloadEvent? _defaultInstance;
 
   @$pb.TagNumber(1)
@@ -269,7 +279,7 @@ class ExtensionEvent extends $pb.GeneratedMessage {
   factory ExtensionEvent({
     $core.Iterable<$1.ExtensionMeta>? extensionMeta,
   }) {
-    final result = create();
+    final result = ExtensionEvent._();
     if (extensionMeta != null) result.extensionMeta.addAll(extensionMeta);
     return result;
   }
@@ -278,17 +288,17 @@ class ExtensionEvent extends $pb.GeneratedMessage {
 
   factory ExtensionEvent.fromBuffer($core.List<$core.int> data,
           [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
-      create()..mergeFromBuffer(data, registry);
+      ExtensionEvent()..mergeFromBuffer(data, registry);
   factory ExtensionEvent.fromJson($core.String json,
           [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
-      create()..mergeFromJson(json, registry);
+      ExtensionEvent()..mergeFromJson(json, registry);
 
   static final $pb.BuilderInfo _i = $pb.BuilderInfo(
       _omitMessageNames ? '' : 'ExtensionEvent',
       package: const $pb.PackageName(_omitMessageNames ? '' : 'miru'),
-      createEmptyInstance: create)
+      createEmptyInstance: ExtensionEvent.$_createMessage)
     ..pPM<$1.ExtensionMeta>(1, _omitFieldNames ? '' : 'extensionMeta',
-        subBuilder: $1.ExtensionMeta.create)
+        subBuilder: $1.ExtensionMeta.$_createMessage)
     ..hasRequiredFields = false;
 
   @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
@@ -302,12 +312,15 @@ class ExtensionEvent extends $pb.GeneratedMessage {
   $pb.BuilderInfo get info_ => _i;
 
   @$core.pragma('dart2js:noInline')
+  @$core.Deprecated('Use ExtensionEvent() / ExtensionEvent.new instead')
   static ExtensionEvent create() => ExtensionEvent._();
+  static $pb.GeneratedMessage $_createMessage() => ExtensionEvent._();
   @$core.override
-  ExtensionEvent createEmptyInstance() => create();
+  ExtensionEvent createEmptyInstance() => ExtensionEvent._();
   @$core.pragma('dart2js:noInline')
-  static ExtensionEvent getDefault() => _defaultInstance ??=
-      $pb.GeneratedMessage.$_defaultFor<ExtensionEvent>(create);
+  static ExtensionEvent getDefault() =>
+      _defaultInstance ??= $pb.GeneratedMessage.$_defaultFor<ExtensionEvent>(
+          ExtensionEvent.$_createMessage);
   static ExtensionEvent? _defaultInstance;
 
   @$pb.TagNumber(1)
@@ -318,7 +331,7 @@ class HistoryEvent extends $pb.GeneratedMessage {
   factory HistoryEvent({
     $core.Iterable<$2.History>? history,
   }) {
-    final result = create();
+    final result = HistoryEvent._();
     if (history != null) result.history.addAll(history);
     return result;
   }
@@ -327,17 +340,17 @@ class HistoryEvent extends $pb.GeneratedMessage {
 
   factory HistoryEvent.fromBuffer($core.List<$core.int> data,
           [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
-      create()..mergeFromBuffer(data, registry);
+      HistoryEvent()..mergeFromBuffer(data, registry);
   factory HistoryEvent.fromJson($core.String json,
           [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
-      create()..mergeFromJson(json, registry);
+      HistoryEvent()..mergeFromJson(json, registry);
 
   static final $pb.BuilderInfo _i = $pb.BuilderInfo(
       _omitMessageNames ? '' : 'HistoryEvent',
       package: const $pb.PackageName(_omitMessageNames ? '' : 'miru'),
-      createEmptyInstance: create)
+      createEmptyInstance: HistoryEvent.$_createMessage)
     ..pPM<$2.History>(1, _omitFieldNames ? '' : 'history',
-        subBuilder: $2.History.create)
+        subBuilder: $2.History.$_createMessage)
     ..hasRequiredFields = false;
 
   @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
@@ -351,12 +364,15 @@ class HistoryEvent extends $pb.GeneratedMessage {
   $pb.BuilderInfo get info_ => _i;
 
   @$core.pragma('dart2js:noInline')
+  @$core.Deprecated('Use HistoryEvent() / HistoryEvent.new instead')
   static HistoryEvent create() => HistoryEvent._();
+  static $pb.GeneratedMessage $_createMessage() => HistoryEvent._();
   @$core.override
-  HistoryEvent createEmptyInstance() => create();
+  HistoryEvent createEmptyInstance() => HistoryEvent._();
   @$core.pragma('dart2js:noInline')
-  static HistoryEvent getDefault() => _defaultInstance ??=
-      $pb.GeneratedMessage.$_defaultFor<HistoryEvent>(create);
+  static HistoryEvent getDefault() =>
+      _defaultInstance ??= $pb.GeneratedMessage.$_defaultFor<HistoryEvent>(
+          HistoryEvent.$_createMessage);
   static HistoryEvent? _defaultInstance;
 
   @$pb.TagNumber(1)
@@ -370,7 +386,7 @@ class DevLogEvent extends $pb.GeneratedMessage {
     $core.String? level,
     $fixnum.Int64? timestamp,
   }) {
-    final result = create();
+    final result = DevLogEvent._();
     if (package != null) result.package = package;
     if (message != null) result.message = message;
     if (level != null) result.level = level;
@@ -382,15 +398,15 @@ class DevLogEvent extends $pb.GeneratedMessage {
 
   factory DevLogEvent.fromBuffer($core.List<$core.int> data,
           [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
-      create()..mergeFromBuffer(data, registry);
+      DevLogEvent()..mergeFromBuffer(data, registry);
   factory DevLogEvent.fromJson($core.String json,
           [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
-      create()..mergeFromJson(json, registry);
+      DevLogEvent()..mergeFromJson(json, registry);
 
   static final $pb.BuilderInfo _i = $pb.BuilderInfo(
       _omitMessageNames ? '' : 'DevLogEvent',
       package: const $pb.PackageName(_omitMessageNames ? '' : 'miru'),
-      createEmptyInstance: create)
+      createEmptyInstance: DevLogEvent.$_createMessage)
     ..aOS(1, _omitFieldNames ? '' : 'package')
     ..aOS(2, _omitFieldNames ? '' : 'message')
     ..aOS(3, _omitFieldNames ? '' : 'level')
@@ -408,12 +424,15 @@ class DevLogEvent extends $pb.GeneratedMessage {
   $pb.BuilderInfo get info_ => _i;
 
   @$core.pragma('dart2js:noInline')
+  @$core.Deprecated('Use DevLogEvent() / DevLogEvent.new instead')
   static DevLogEvent create() => DevLogEvent._();
+  static $pb.GeneratedMessage $_createMessage() => DevLogEvent._();
   @$core.override
-  DevLogEvent createEmptyInstance() => create();
+  DevLogEvent createEmptyInstance() => DevLogEvent._();
   @$core.pragma('dart2js:noInline')
-  static DevLogEvent getDefault() => _defaultInstance ??=
-      $pb.GeneratedMessage.$_defaultFor<DevLogEvent>(create);
+  static DevLogEvent getDefault() =>
+      _defaultInstance ??= $pb.GeneratedMessage.$_defaultFor<DevLogEvent>(
+          DevLogEvent.$_createMessage);
   static DevLogEvent? _defaultInstance;
 
   @$pb.TagNumber(1)
@@ -466,7 +485,7 @@ class DevNetworkEvent extends $pb.GeneratedMessage {
     $core.String? responseHeaders,
     $core.String? responseBody,
   }) {
-    final result = create();
+    final result = DevNetworkEvent._();
     if (package != null) result.package = package;
     if (url != null) result.url = url;
     if (method != null) result.method = method;
@@ -484,15 +503,15 @@ class DevNetworkEvent extends $pb.GeneratedMessage {
 
   factory DevNetworkEvent.fromBuffer($core.List<$core.int> data,
           [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
-      create()..mergeFromBuffer(data, registry);
+      DevNetworkEvent()..mergeFromBuffer(data, registry);
   factory DevNetworkEvent.fromJson($core.String json,
           [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
-      create()..mergeFromJson(json, registry);
+      DevNetworkEvent()..mergeFromJson(json, registry);
 
   static final $pb.BuilderInfo _i = $pb.BuilderInfo(
       _omitMessageNames ? '' : 'DevNetworkEvent',
       package: const $pb.PackageName(_omitMessageNames ? '' : 'miru'),
-      createEmptyInstance: create)
+      createEmptyInstance: DevNetworkEvent.$_createMessage)
     ..aOS(1, _omitFieldNames ? '' : 'package')
     ..aOS(2, _omitFieldNames ? '' : 'url')
     ..aOS(3, _omitFieldNames ? '' : 'method')
@@ -516,12 +535,15 @@ class DevNetworkEvent extends $pb.GeneratedMessage {
   $pb.BuilderInfo get info_ => _i;
 
   @$core.pragma('dart2js:noInline')
+  @$core.Deprecated('Use DevNetworkEvent() / DevNetworkEvent.new instead')
   static DevNetworkEvent create() => DevNetworkEvent._();
+  static $pb.GeneratedMessage $_createMessage() => DevNetworkEvent._();
   @$core.override
-  DevNetworkEvent createEmptyInstance() => create();
+  DevNetworkEvent createEmptyInstance() => DevNetworkEvent._();
   @$core.pragma('dart2js:noInline')
-  static DevNetworkEvent getDefault() => _defaultInstance ??=
-      $pb.GeneratedMessage.$_defaultFor<DevNetworkEvent>(create);
+  static DevNetworkEvent getDefault() =>
+      _defaultInstance ??= $pb.GeneratedMessage.$_defaultFor<DevNetworkEvent>(
+          DevNetworkEvent.$_createMessage);
   static DevNetworkEvent? _defaultInstance;
 
   @$pb.TagNumber(1)
