@@ -445,7 +445,7 @@ final class FetchExtensionSearchLatestProvider
 }
 
 String _$fetchExtensionSearchLatestHash() =>
-    r'0ffd7bc2b3be3430a3bf45000eadb971f59fb45a';
+    r'08ce12b9aa23dd1cc71cdbab98c7fa141bb2b9de';
 
 final class FetchExtensionSearchLatestFamily extends $Family
     with

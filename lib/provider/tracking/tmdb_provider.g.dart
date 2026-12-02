@@ -33,7 +33,7 @@ final class TMDBNotifierProvider
   TMDBNotifier create() => TMDBNotifier();
 }
 
-String _$tMDBNotifierHash() => r'221371d36fcb435576e783b62168333c0b1fd3a7';
+String _$tMDBNotifierHash() => r'629456abf03f9b9e093c8b20112f7b8cecc5db12';
 
 abstract class _$TMDBNotifier extends $AsyncNotifier<TMDBDetail?> {
   FutureOr<TMDBDetail?> build();

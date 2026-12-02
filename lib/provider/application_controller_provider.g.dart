@@ -42,7 +42,7 @@ final class ApplicationControllerProvider
 }
 
 String _$applicationControllerHash() =>
-    r'8a0c8dc4439074e225dc74c40f75b2b4331ccf30';
+    r'3842aea1cca34a4df5aec39ae220595feea80ef8';
 
 abstract class _$ApplicationController extends $Notifier<ApplicationState> {
   ApplicationState build();

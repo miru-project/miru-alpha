@@ -81,7 +81,7 @@ final class DownloadSheetControllerProvider
 }
 
 String _$downloadSheetControllerHash() =>
-    r'de9f14826f63136713dca39d2c681cd21e0aba65';
+    r'a2da4fba4cc704f349df575b2c50159379cf3210';
 
 /// Drives one sheet: fetch the mirror list, resolve the chosen mirror, probe
 /// the ladder, and remember the quality the user keeps.

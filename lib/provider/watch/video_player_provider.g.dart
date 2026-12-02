@@ -67,7 +67,7 @@ final class VideoPlayerNotifierProvider
 }
 
 String _$videoPlayerNotifierHash() =>
-    r'2bfb74c0f53622b4c98cdc5dc050f273942d49e6';
+    r'1dfc2aee344b98bbb3ff807e3977e5a3389be97a';
 
 final class VideoPlayerNotifierFamily extends $Family
     with

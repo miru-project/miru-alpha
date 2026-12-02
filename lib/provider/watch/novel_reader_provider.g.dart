@@ -68,7 +68,7 @@ final class NovelReaderProvider
   }
 }
 
-String _$novelReaderHash() => r'ef3d747979caf705f5fd98eb2e530d988c10fba1';
+String _$novelReaderHash() => r'3d5c6ed42bf9d8a3cb1e2a04a6131a9b8caf1f48';
 
 /// The one novel reader state.
 ///

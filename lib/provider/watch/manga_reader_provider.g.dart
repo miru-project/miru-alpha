@@ -113,7 +113,7 @@ final class MangaReaderProvider
   }
 }
 
-String _$mangaReaderHash() => r'fa9d5ff1446175d69e6033a2bd676aff858a696b';
+String _$mangaReaderHash() => r'80e8d95df30bdee54cb4fbb4fe83ab149b41c2d6';
 
 /// The one manga reader state.
 ///
