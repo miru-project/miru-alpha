@@ -3,6 +3,27 @@ import 'dart:async';
 import 'package:flutter/gestures.dart';
 import 'package:material_ui/material_ui.dart';
 
+/// Whether a still, sub-slop contact is a deliberate tap rather than a
+/// resting finger riding a scroll.
+///
+/// A finger resting on the glass while the page scrolls under it never
+/// crosses [kTouchSlop], so travel alone reads it as a tap — the "scroll
+/// sometimes summons the HUD" report. The discriminator is the contact's
+/// DURATION: a deliberate tap is brief ([maxTapDuration]); a finger resting
+/// after a scroll lingers.
+bool isDeliberateTap({
+  required double travel,
+  required double touchSlop,
+  required bool wasPinch,
+  required bool isDoubleTap,
+  required Duration contact,
+  Duration maxTapDuration = const Duration(milliseconds: 250),
+}) {
+  if (wasPinch || isDoubleTap) return false;
+  if (travel >= touchSlop) return false;
+  return contact <= maxTapDuration;
+}
+
 /// Live zoom state handed to [ReaderZoomSurface.builder], so the scrollable
 /// inside can decide whether it is still allowed to drag.
 @immutable
@@ -215,6 +236,13 @@ class _ReaderZoomSurfaceState extends State<ReaderZoomSurface>
 
   final Map<int, Offset> _downAt = {};
 
+  /// Contact start time per pointer, for the tap rule's duration check.
+  final Map<int, Stopwatch> _downSince = {};
+
+  /// Contact duration of the most recent lift per pointer, consumed by the 1x
+  /// tap recogniser so a scroll's still contact is not read as a tap.
+  final Map<int, Duration> _lastUpContact = {};
+
   double _scale = 1;
 
   /// Paint translation, frozen once the fingers lift so the zoomed view stays
@@ -390,6 +418,27 @@ class _ReaderZoomSurfaceState extends State<ReaderZoomSurface>
                 ? null
                 : (details) {
                     if (_zoomed) return;
+                    // Same duration rule as the magnified path: a finger
+                    // resting on the glass while the scrollable drags under it
+                    // never crosses kTouchSlop, so travel alone would read
+                    // that scroll's still contact as a tap and summon the
+                    // HUD. The recognizer resolves after the Listener saw the
+                    // up (pointer events precede gesture callbacks), so the
+                    // duration of THIS lift is already recorded.
+                    final contact = _lastUpContact.values.isEmpty
+                        ? null
+                        : _lastUpContact.values.last;
+                    if (contact == null ||
+                        !isDeliberateTap(
+                          travel: 0,
+                          touchSlop: kTouchSlop,
+                          wasPinch: false,
+                          isDoubleTap: false,
+                          contact: contact,
+                        )) {
+                      return;
+                    }
+                    _lastUpContact.clear();
                     widget.onTapUp!(details.localPosition);
                   },
             // The focal is captured on the second tap's down but the zoom only
@@ -516,6 +565,7 @@ class _ReaderZoomSurfaceState extends State<ReaderZoomSurface>
     _pendingSecondTap = false;
     _pointers[event.pointer] = event.localPosition;
     _downAt[event.pointer] = event.localPosition;
+    _downSince[event.pointer] = Stopwatch()..start();
     // A touch means the reader is driving now. Any coast still running has to
     // stop: it would otherwise fight the pan for every move, and — because the
     // fling controller is still animating — the *next* flick would find it busy
@@ -616,6 +666,18 @@ class _ReaderZoomSurfaceState extends State<ReaderZoomSurface>
   void _onPointerUp(PointerEvent event) {
     _pointers.remove(event.pointer);
     final start = _downAt.remove(event.pointer);
+    final downSince = _downSince.remove(event.pointer);
+    final contact = downSince?.elapsed ?? Duration.zero;
+    // The tap recogniser's callbacks run after this (pointer events precede
+    // gesture callbacks), so this is what the 1x tap path consults — keyed by
+    // the pointer so a quickly-following second tap cannot inherit the last
+    // gesture's duration. A cancel records nothing, so a stray lift is not
+    // mistaken for a tap by the next gesture.
+    if (event is PointerUpEvent) {
+      _lastUpContact[event.pointer] = contact;
+    } else {
+      _lastUpContact.remove(event.pointer);
+    }
     final wasZoomed = _zoomed;
     // A sub-slop lift while magnified IS a tap: fire it instantly (the tap
     // recogniser is disarmed while zoomed) and discard the micro-drift
@@ -626,11 +688,14 @@ class _ReaderZoomSurfaceState extends State<ReaderZoomSurface>
         : (event.localPosition - start).distance;
     final wasPinch = _gesturePinched;
     if (_pointers.isEmpty) _gesturePinched = false;
-    if (_zoomed &&
-        !wasPinch &&
-        !_gestureIsDoubleTap &&
-        travel != null &&
-        travel < kTouchSlop) {
+    final isTap = isDeliberateTap(
+      travel: travel ?? kTouchSlop,
+      touchSlop: kTouchSlop,
+      wasPinch: wasPinch,
+      isDoubleTap: _gestureIsDoubleTap,
+      contact: contact,
+    );
+    if (_zoomed && isTap) {
       // Fire after the double-tap window: a second tap cancels this, so a
       // double tap (zoom or un-zoom) never triggers the HUD, while a single
       // tap still toggles it. The dismissal race that made this window feel
