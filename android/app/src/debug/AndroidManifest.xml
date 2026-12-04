@@ -4,4 +4,16 @@
          to allow setting breakpoints, to provide hot reload, etc.
     -->
     <uses-permission android:name="android.permission.INTERNET"/>
+
+    <application>
+        <!-- The launcher label distinguishes a debug build from the release
+             app in the home screen / app drawer: the package name already
+             carries the .debug suffix, and the display name should say so
+             too.
+        -->
+        <activity
+            android:name=".MainActivity"
+            android:label="Miru Alpha Debug"
+            android:exported="true"/>
+    </application>
 </manifest>
