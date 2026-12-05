@@ -510,9 +510,21 @@ class MangaReader extends _$MangaReader {
     // already holds this chapter, the reader is looking at it right now and a
     // reset would throw away that position. This cannot be defeated by stale
     // bookkeeping because it reads the same segments the canvas renders.
+    //
+    // EXCEPTION — a segment with no pages is not "already loaded". A local
+    // (.cbz) chapter opens its anchor before the archive is read, so the
+    // first open carries totalPage 0; when the page list arrives the shell
+    // re-runs its open effect, and the guard here MUST let that re-open
+    // replace the empty anchor instead of parking the reader on 0/0 forever.
     if (ref.mounted && state.segments.isNotEmpty) {
-      final already = state.segments.any((s) => s.episodeIndex == episodeIndex);
-      if (already) {
+      final existingIndex = state.segments.indexWhere(
+        (s) => s.episodeIndex == episodeIndex,
+      );
+      final existing = existingIndex >= 0 ? state.segments[existingIndex] : null;
+      final loaded = existing != null &&
+          existing.items != null &&
+          existing.items!.isNotEmpty;
+      if (existingIndex >= 0 && loaded) {
         diag(
           'JUMP open ignored: ep=$episodeIndex already in window '
           'segs=${state.segments.map((s) => s.episodeIndex).toList()} '
@@ -1001,9 +1013,13 @@ class MangaReader extends _$MangaReader {
   bool tracksEpisode(int episodeIndex) {
     final segments = state.segments;
     final tracked = state.trackedSegmentIndex;
-    return tracked >= 0 &&
-        tracked < segments.length &&
-        segments[tracked].episodeIndex == episodeIndex;
+    // An untracked or page-less segment is not "tracking": a local (.cbz)
+    // chapter opens its anchor with 0 pages before the archive is read, and
+    // the shell's re-run must be allowed to fill it (see the open guard).
+    if (tracked < 0 || tracked >= segments.length) return false;
+    final trackedSegment = segments[tracked];
+    if (trackedSegment.episodeIndex != episodeIndex) return false;
+    return trackedSegment.items != null && trackedSegment.items!.isNotEmpty;
   }
 
   /// Whether the reader already has a session open for [groupIndex]/[episodeIndex].
@@ -1017,6 +1033,23 @@ class MangaReader extends _$MangaReader {
     final key = _openKey;
     if (key == null) return false;
     return key == '$groupIndex:$episodeIndex:${state.totalPage}';
+  }
+
+  /// Whether the open session's segment for [episodeIndex] is a page-less
+  /// placeholder — a local (.cbz) chapter opened before its archive finished
+  /// loading. The shell's open effect must treat this as "needs re-open"
+  /// (unlike a mid-flip empty segments list, which must NOT re-open), or the
+  /// arriving page list never reaches [open] and the reader parks on 0/0 with
+  /// a black canvas.
+  bool isOpenWithEmptyAnchorFor(int groupIndex, int episodeIndex) {
+    final key = _openKey;
+    if (key == null) return false;
+    if (key != '$groupIndex:$episodeIndex:${state.totalPage}') return false;
+    return state.segments.any(
+      (s) =>
+          s.episodeIndex == episodeIndex &&
+          (s.items == null || s.items!.isEmpty),
+    );
   }
 
   /// Whether a resume page is now available that the current session did not

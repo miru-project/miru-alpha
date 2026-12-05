@@ -1,17 +1,18 @@
+import 'package:miru_alpha/utils/core/log.dart';
 import 'package:miru_alpha/utils/http/request.dart';
+import 'package:miru_alpha/utils/download/local_page_loader.dart';
 import 'package:extended_image/extended_image.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:forui/forui.dart';
 
+/// The local-chapter page scheme the reader shell generates for a downloaded
+/// chapter: `local:<artifactPath>:<pageIndex>`. Pages live INSIDE the .cbz and
+/// have no path of their own — [LocalPageLoader] streams the entry out.
+final RegExp _localPageUri = RegExp(r'^local:(.*):(\d+)$');
+
 /// Handle for an [ImageWidget]'s inner [ExtendedImage], captured from its
 /// load-state stream. Pass it to [ImageWidget.controller], then call [retry]
-/// to force a reload — e.g. from a retry button shown over the error child:
-///
-/// ```dart
-/// final controller = ImageWidgetController();
-/// ImageWidget(imageUrl: url, controller: controller);
-/// controller.retry();
-/// ```
+/// to force a reload — e.g. from a retry button shown over the error child.
 class ImageWidgetController {
   ExtendedImageState? _state;
 
@@ -22,6 +23,10 @@ class ImageWidgetController {
 }
 
 class ImageWidget extends StatelessWidget {
+  /// Bumped when this widget's construction changes, so a live probe can tell
+  /// whether the running binary actually carries the current code.
+  static const int kImageWidgetRev = 7;
+
   const ImageWidget({
     super.key,
     this.imageUrl,
@@ -44,36 +49,22 @@ class ImageWidget extends StatelessWidget {
   final Widget errChild;
   final Widget loadingChild;
 
-  /// Builds the loading state from the live download progress, in place of
-  /// [loadingChild].
+  /// Builds the loading state in place of [loadingChild].
   ///
-  /// The fraction is real: bytes received / total bytes from the image stream's
-  /// chunk events. It is null when the server did not report a total size, so
-  /// callers can fall back to an indeterminate indicator instead of a made-up
-  /// number. Enabling this installs a chunk listener on the image stream —
-  /// every chunk then rebuilds the loading child — which is why it is opt-in.
-  ///
-  /// Note the reader's pages go through the local core proxy, which currently
-  /// buffers the whole body before answering, so the events usually arrive as
-  /// one final 1.0 jump. The value stays real, and becomes granular the moment
-  /// a load streams (direct URLs, or the proxy streaming responses).
+  /// For NETWORK loads the fraction is real: bytes received / total bytes from
+  /// the image stream's chunk events. For LOCAL pages there is no chunk
+  /// stream, so the builder is invoked once with null — the point is the
+  /// placeholder WIDGET it returns (the reader's full-page 2:3 reservation),
+  /// which is why a local page must go through it too and not fall back to
+  /// the small [loadingChild] spinner.
   final Widget Function(double? progress)? loadingProgressBuilder;
 
   /// Fired once the image has finished loading, with the decoded image's
-  /// pixel dimensions.
-  ///
-  /// Used by the reader pages to build a cache of page aspects — the moment
-  /// one page of a chapter is decoded, the surrounding pages (still loading)
-  /// can reserve the identical height and the list never reflows mid-flip.
+  /// pixel dimensions — the reader uses it to reserve page height.
   final ValueChanged<Size>? onCompletedSize;
   final double borderRadius;
   final Clip clipBehavior;
   final String title;
-
-  /// How many times a failed network load is retried automatically.
-  /// Defaults to 1: every retry failure is also reported through the image
-  /// stream to the global error handler, and the failed state already renders
-  /// [errChild] — more retries means more noise for little extra success.
   final int retries;
 
   /// Drives the inner [ExtendedImage] — see [ImageWidgetController.retry].
@@ -112,9 +103,65 @@ class ImageWidget extends StatelessWidget {
     );
   }
 
+  /// The shared load-state → widget mapping. A downloaded page and a network
+  /// page get the same placeholder and the same error child through this.
+  Widget? _loadState(ExtendedImageState state, {bool localPage = false}) {
+    controller?._attach(state);
+    switch (state.extendedImageLoadState) {
+      case LoadState.loading:
+        final builder = loadingProgressBuilder;
+        if (builder == null) return loadingChild;
+        if (localPage) return builder(null);
+        final event = state.loadingProgress;
+        final expected = event?.expectedTotalBytes ?? 0;
+        return builder(
+          event == null || expected <= 0
+              ? null
+              : (event.cumulativeBytesLoaded / expected).clamp(0.0, 1.0),
+        );
+      case LoadState.completed:
+        final pixels = state.extendedImageInfo?.image;
+        if (pixels != null) {
+          onCompletedSize?.call(
+            Size(pixels.width.toDouble(), pixels.height.toDouble()),
+          );
+        }
+        return null;
+      case LoadState.failed:
+        return buildErrchild();
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     if (imageUrl?.isEmpty ?? true) return buildErrchild();
+
+    // A downloaded chapter page is a memory image streamed out of the .cbz —
+    // there is no file to point at, and it must not go through the proxy. It
+    // rides the SAME ExtendedImage + _loadState path as the network branch.
+    final page = _localPageUri.firstMatch(imageUrl!);
+    if (page != null) {
+      final index = int.tryParse(page.group(2)!);
+      if (index != null) {
+        return ExtendedImage(
+          image: LocalPageLoader.instance.pageProvider(page.group(1)!, index),
+          // The generic constructor defaults this to FALSE (unlike the
+          // network/file ones), which silences loadStateChanged entirely —
+          // no placeholder and a failed load painting black.
+          enableLoadState: true,
+          borderRadius: BorderRadius.circular(borderRadius),
+          clipBehavior: clipBehavior,
+          shape: BoxShape.rectangle,
+          width: width,
+          height: height,
+          fit: fit,
+          loadStateChanged: (state) => _loadState(state, localPage: true),
+        );
+      }
+      logger.warning(
+        'Local Image ${page.group(1)} not found use Network image instead ...',
+      );
+    }
 
     return ExtendedImage.network(
       MiruRequest.proxyUrl(imageUrl!).toString(),
@@ -128,31 +175,7 @@ class ImageWidget extends StatelessWidget {
       // Only listen for chunks when someone consumes them; the listener makes
       // every chunk rebuild this widget.
       handleLoadingProgress: loadingProgressBuilder != null,
-      loadStateChanged: (ExtendedImageState state) {
-        controller?._attach(state);
-        switch (state.extendedImageLoadState) {
-          case LoadState.loading:
-            final builder = loadingProgressBuilder;
-            if (builder == null) return loadingChild;
-            final event = state.loadingProgress;
-            final expected = event?.expectedTotalBytes ?? 0;
-            return builder(
-              event == null || expected <= 0
-                  ? null
-                  : (event.cumulativeBytesLoaded / expected).clamp(0.0, 1.0),
-            );
-          case LoadState.completed:
-            final pixels = state.extendedImageInfo?.image;
-            if (pixels != null) {
-              onCompletedSize?.call(
-                Size(pixels.width.toDouble(), pixels.height.toDouble()),
-              );
-            }
-            return null;
-          case LoadState.failed:
-            return buildErrchild();
-        }
-      },
+      loadStateChanged: (state) => _loadState(state),
     );
   }
 }

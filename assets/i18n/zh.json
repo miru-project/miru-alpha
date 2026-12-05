@@ -782,6 +782,7 @@
     "choose_source": "{count} 个线路 · 选择一个",
     "source_label": "线路",
     "cta_format": "下载 {format} 文件",
+    "cta_pages": "下载 {count} 页",
     "cta_sized": "下载 · {size}",
     "cta_format_sized": "下载 {format}",
     "one_quality": "{count} 种画质可选",

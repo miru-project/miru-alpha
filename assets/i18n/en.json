@@ -785,6 +785,7 @@
     "choose_source": "{count} sources · pick one",
     "source_label": "Source",
     "cta_format": "Download {format} stream",
+    "cta_pages": "Download {count} pages",
     "cta_sized": "Download · {size}",
     "cta_format_sized": "Download {format}",
     "one_quality": "{count} qualities available",

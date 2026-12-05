@@ -63,7 +63,12 @@ class MiruMangaViewPort extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final state = ref.watch(mangaProvider);
     final reader = ref.read(mangaProvider.notifier);
-    final urls = data?.urls ?? const <String>[];
+    // A local chapter has no network watch data — its pages are the
+    // `local:<artifactPath>:<index>` list the shell passed into
+    // `reader.open(urls:)`, now living in the anchor segment.
+    final urls = data?.urls ??
+        (state.segments.isNotEmpty ? state.segments.first.items : null) ??
+        const <String>[];
     final gap = state.pageGap.toDouble();
 
     final pages = switch (state.readMode) {

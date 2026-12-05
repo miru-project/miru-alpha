@@ -66,8 +66,13 @@ class DownloadSheet extends HookConsumerWidget {
           .isNotEmpty,
     );
 
+    // A page chapter (manga/novel) has no stream url; its downloadability is
+    // the resolved page list itself.
+    final isPageDownload = state.pages.isNotEmpty;
     final canConfirm =
-        state.downloadUrl != null && !state.loading && state.error == null;
+        (isPageDownload || state.downloadUrl != null) &&
+        !state.loading &&
+        state.error == null;
     // With a ladder the CTA names the rung; without one it names the format, so
     // the button never degrades to a bare "Download" that says nothing about
     // what is about to be queued.
@@ -80,6 +85,8 @@ class DownloadSheet extends HookConsumerWidget {
     );
     final cta = state.loading
         ? 'download.probing'.i18n
+        : isPageDownload
+        ? 'download.cta_pages'.i18n.fill({'count': '${state.pages.length}'})
         : switch (state.choice) {
             final choice? when size != '—' => 'download.cta_sized'.i18n.fill({
               'quality': choice.label,

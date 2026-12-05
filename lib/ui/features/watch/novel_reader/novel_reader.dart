@@ -16,6 +16,7 @@ import 'package:miru_alpha/ui/features/watch/manga_reader/widget/reader_top_bar.
 import 'package:miru_alpha/ui/features/watch/novel_reader/novel_content.dart';
 import 'package:miru_alpha/ui/features/watch/novel_reader/widget/novel_bottom_bar.dart';
 import 'package:miru_alpha/ui/features/watch/novel_reader/widget/novel_reading_view.dart';
+import 'package:miru_alpha/utils/download/local_chapter_archive.dart';
 import 'package:miru_alpha/ui/features/watch/novel_reader/widget/novel_settings_sheet.dart';
 import 'package:miru_alpha/utils/watch/history_session.dart';
 
@@ -76,12 +77,29 @@ class MiruNovelReader extends HookConsumerWidget {
     final state = container.watch(novelProvider);
     final reader = container.read(novelProvider.notifier);
 
+    // A local download (the `.local` constructor) carries the chapter's
+    // concatenated .txt; its lines feed the same blocks slot the network
+    // watch would. The file is small, so reading it once in a microtask is
+    // fine.
+    final localContent = useState<List<String>?>(null);
+    useEffect(() {
+      final path = localPath;
+      if (path == null) return null;
+      Future(() async {
+        final archive = LocalChapterArchive.open(path);
+        if (archive != null) localContent.value = await archive.lines();
+      });
+      return null;
+    }, [localPath]);
+
     // The flat, chained list of blocks: this chapter plus every loaded
     // adjacent chapter, threaded with junction and boundary tiles. The provider
     // owns the window; the canvas renders it as-is.
     final anchorBlocks = useMemoized(
-      () => parseNovelContent(value?.content ?? const <String>[]),
-      [value?.content],
+      () => parseNovelContent(
+        value?.content ?? localContent.value ?? const <String>[],
+      ),
+      [value?.content, localContent.value],
     );
     final segmentVersion = container.watch(
       novelReaderProvider.select((s) => s.segments),
@@ -155,7 +173,7 @@ class MiruNovelReader extends HookConsumerWidget {
         ),
       );
       return null;
-    }, [groupIndex, episodeIndex]);
+    }, [groupIndex, episodeIndex, anchorBlocks]);
 
     // Screen preferences are a side effect of the settings, so they are an
     // effect rather than a build side effect: the applied values are remembered

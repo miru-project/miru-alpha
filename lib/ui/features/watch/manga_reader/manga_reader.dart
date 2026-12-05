@@ -17,7 +17,15 @@ import 'package:miru_alpha/ui/features/watch/manga_reader/widget/reader_position
 import 'package:miru_alpha/ui/features/watch/manga_reader/widget/reader_status_pill.dart';
 import 'package:miru_alpha/ui/features/watch/manga_reader/widget/reader_top_bar.dart';
 import 'package:miru_alpha/utils/core/log.dart';
+import 'package:miru_alpha/utils/download/local_page_loader.dart';
 import 'package:miru_alpha/utils/watch/history_session.dart';
+
+/// The page keys a local download feeds the reader with — one stable identity
+/// per page; the canvas resolves each through LocalPageImageProvider.
+List<String> _localPageKeys(String? path, int count) {
+  if (path == null) return const [];
+  return List<String>.generate(count, (i) => 'local:$path:$i');
+}
 
 /// Full-screen manga reader.
 ///
@@ -98,7 +106,20 @@ class MiruMangaReader extends HookConsumerWidget {
     final page = container.watch(mangaProvider.select((s) => s.page));
     final totalPage = container.watch(mangaProvider.select((s) => s.totalPage));
     final progress = container.watch(mangaProvider.select((s) => s.progress));
-    final totalPages = value?.urls.length ?? 0;
+    // A local download (the `.local` constructor) carries its chapter pages
+    // in the backend-packaged .cbz. The singleton loader streams each page
+    // out of the archive on demand; here only the page count is needed, and
+    // it feeds open() as soon as it is known.
+    final localPageCount = useState<int?>(null);
+    useEffect(() {
+      final path = localPath;
+      if (path == null) return null;
+      localPageCount.value = LocalPageLoader.instance.pageCount(path);
+      return null;
+    }, [localPath]);
+    // A network watch carries the page URLs; a local download carries only a
+    // count — the pages themselves are addressed by index (LocalPageImageProvider).
+    final totalPages = value?.urls.length ?? localPageCount.value ?? 0;
     final chapterLabel = episodes.isEmpty ? '' : episodes[episodeIndex].name;
 
     // Session injection on entry: the single reader state opens the selected
@@ -108,6 +129,11 @@ class MiruMangaReader extends HookConsumerWidget {
     // lifecycle throws, so the open lands in the first microtask after it.
     // Re-opening the episode that is already open is a no-op inside
     // [MangaReader.open].
+    //
+    // A local download (the `.local` constructor) carries its chapter pages
+    // as the extracted cbz file paths; they load once into [localPages] and
+    // feed the same `urls` slot the network watch would, so the anchor
+    // segment never refetches and the canvas renders from disk.
     //
     // A chapter history has a reported page for re-opens there instead of page
     // one: the session state adopts it, and the canvas jump waits one frame so
@@ -204,7 +230,12 @@ class MiruMangaReader extends HookConsumerWidget {
           !reader.needsResumeAdopt(resumePage)) {
         return null;
       }
+      // An open session with a PAGE-LESS anchor (a local .cbz chapter opened
+      // before its archive loaded) must still re-open: the guard below would
+      // otherwise swallow the effect re-run that fires when localPages lands,
+      // and the reader parks on 0/0 with a black canvas forever.
       if (reader.isOpenFor(groupIndex, episodeIndex) &&
+          !reader.isOpenWithEmptyAnchorFor(groupIndex, episodeIndex) &&
           !reader.needsResumeAdopt(resumePage)) {
         return null;
       }
@@ -215,7 +246,7 @@ class MiruMangaReader extends HookConsumerWidget {
           totalPage: totalPages,
           resumePage: resumePage,
           episodes: episodes,
-          urls: value?.urls,
+          urls: value?.urls ?? _localPageKeys(localPath, totalPages),
           chapterName: chapterLabel,
           meta: meta,
           detailUrl: detailUrl,
@@ -275,7 +306,7 @@ class MiruMangaReader extends HookConsumerWidget {
         // flash before the page they had left.
       });
       return null;
-    }, [groupIndex, episodeIndex, totalPages, historyCount]);
+    }, [groupIndex, episodeIndex, totalPages, historyCount, localPageCount.value]);
 
     // Screen preferences are a side effect of the settings, so they are an
     // effect rather than a build side effect: the applied values are remembered

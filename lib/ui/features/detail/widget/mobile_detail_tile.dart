@@ -458,22 +458,31 @@ class MobileDetailTile extends ConsumerWidget {
   ) async {
     final notifier = ref.read(downloadProvider.notifier);
     final group = detail.episodes?[selectedGpIndex];
+    final target = DownloadTarget(
+      meta: meta,
+      // The backend files the row under this name, so it names the show and
+      // the episode rather than repeating the raw episode label.
+      title: '${detail.title}-${group?.title ?? ''}-${item.name}',
+      detailUrl: detailUrl,
+      watchUrl: item.url,
+      // The row's own key, so the queued task reports its progress back to
+      // this row instead of disappearing into the downloads page.
+      rowKey: key,
+    );
     notifier.startPreparing(key);
     try {
-      final taskId = await showDownloadSheet(
-        context: context,
-        target: DownloadTarget(
-          meta: meta,
-          // The backend files the row under this name, so it names the show and
-          // the episode rather than repeating the raw episode label.
-          title: '${detail.title}-${group?.title ?? ''}-${item.name}',
-          detailUrl: detailUrl,
-          watchUrl: item.url,
-          // The row's own key, so the queued task reports its progress back to
-          // this row instead of disappearing into the downloads page.
-          rowKey: key,
-        ),
-      );
+      int? taskId;
+      if (target.isPageDownload) {
+        // Manga/novel chapters have no mirror or quality to pick — queue
+        // directly instead of opening the sheet.
+        final provider = downloadSheetControllerProvider(target);
+        taskId = await ref.read(provider.notifier).downloadPagesDirectly();
+      } else {
+        taskId = await showDownloadSheet(
+          context: context,
+          target: target,
+        );
+      }
       if (!context.mounted) return;
       if (taskId == null) return;
       showSimpleToast('media.download_started'.i18n);

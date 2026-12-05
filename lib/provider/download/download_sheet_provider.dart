@@ -75,6 +75,12 @@ class DownloadTarget {
   proto.DownloadCategory get category => meta.type.category;
   String get package => meta.packageName;
 
+  /// A manga/novel chapter has no mirror or quality to pick — tapping download
+  /// queues it directly, skipping the sheet entirely.
+  bool get isPageDownload =>
+      category == proto.DownloadCategory.manga ||
+      category == proto.DownloadCategory.novel;
+
   /// Value equality: the sheet's provider is a family keyed by this object, so
   /// re-opening the sheet for the same episode must resolve the SAME element
   /// (with the mirror and ladder it already fetched) instead of a new one — and
@@ -149,6 +155,7 @@ class DownloadSheetState {
     this.sources = const [],
     this.active,
     this.stream,
+    this.pages = const [],
     this.ladder,
     this.choice,
     this.loading = false,
@@ -166,6 +173,9 @@ class DownloadSheetState {
 
   /// What `mirror()` returned: stream type, url and playback headers.
   final pb_extension.ExtensionBangumiWatch? stream;
+
+  /// The manga/novel chapter's page URLs (a chapter = one download).
+  final List<String> pages;
 
   /// `variant_summary` from the probe. Null means "no ladder" — either a plain
   /// media playlist or a probe that did not run.
@@ -211,6 +221,7 @@ class DownloadSheetState {
   DownloadSheetState copyWith({
     DownloadSource? active,
     pb_extension.ExtensionBangumiWatch? stream,
+    List<String>? pages,
     List<ResolutionOption>? ladder,
     ResolutionOption? choice,
     bool? loading,
@@ -227,6 +238,7 @@ class DownloadSheetState {
     sources: sources,
     active: active ?? this.active,
     stream: resetResolution ? null : (stream ?? this.stream),
+    pages: pages ?? this.pages,
     ladder: resetResolution ? null : (ladder ?? this.ladder),
     choice: resetResolution ? null : (choice ?? this.choice),
     loading: loading ?? this.loading,
@@ -256,7 +268,11 @@ class DownloadSheetController extends _$DownloadSheetController {
 
   /// `watch()` → the mirror list. Called once from the sheet's first frame.
   Future<void> start() async {
-    if (state.sources.isNotEmpty || state.stream != null) return;
+    if (state.sources.isNotEmpty ||
+        state.stream != null ||
+        state.pages.isNotEmpty) {
+      return;
+    }
     state = state.copyWith(loading: true, resetError: true);
     try {
       final meta = state.target.meta;
@@ -269,6 +285,7 @@ class DownloadSheetController extends _$DownloadSheetController {
       // resolved per-type watch directly, which is already the stream.
       final sources = <DownloadSource>[];
       pb_extension.ExtensionBangumiWatch? stream;
+      var pages = <String>[];
       switch (result) {
         case pb_extension.ExtensionWatch():
           for (final group in result.groups) {
@@ -284,8 +301,16 @@ class DownloadSheetController extends _$DownloadSheetController {
           }
         case pb_extension.ExtensionAllWatch():
           stream = result.hasBangumi() ? result.bangumi : null;
+          pages = result.hasManga() ? result.manga.urls : const [];
+          if (pages.isEmpty && result.hasFikushon()) {
+            pages = [for (final c in result.fikushon.content) c];
+          }
         case pb_extension.ExtensionBangumiWatch():
           stream = result;
+        case pb_extension.ExtensionMangaWatch():
+          pages = result.urls;
+        case pb_extension.ExtensionFikushonWatch():
+          pages = [for (final c in result.content) c];
         default:
           break;
       }
@@ -300,16 +325,25 @@ class DownloadSheetController extends _$DownloadSheetController {
             : 0,
         sources: sources,
         stream: stream,
+        pages: pages,
         choice: null,
         loading: true,
       );
       if (stream != null) {
         await _probe(stream);
+      } else if (pages.isNotEmpty) {
+        // A page chapter IS the download — nothing to resolve or probe.
+        state = state.copyWith(loading: false);
       } else if (sources.length == 1) {
         // One source still has to be resolved — that is what turns a watch
         // entry into a playable url — so the sheet resolves it rather than
         // showing a one-row list.
         await resolve(sources.first.mirrorUrl);
+      } else if (sources.isEmpty) {
+        state = state.copyWith(
+          loading: false,
+          error: StateError('watch() returned no downloadables'),
+        );
       }
     } catch (e, st) {
       logger.severe('watch failed for ${target.watchUrl}: $e\n$st');
@@ -340,15 +374,39 @@ class DownloadSheetController extends _$DownloadSheetController {
           resolved.hasBangumi() ? resolved.bangumi : null,
         _ => null,
       };
-      if (stream == null || stream.url.isEmpty) {
+      final pages = switch (resolved) {
+        pb_extension.ExtensionAllWatch() => resolved.hasManga()
+            ? resolved.manga.urls
+            : (resolved.hasFikushon()
+                  ? [for (final c in resolved.fikushon.content) c]
+                  : const <String>[]),
+        pb_extension.ExtensionMangaWatch() => resolved.urls,
+        pb_extension.ExtensionFikushonWatch() => [
+          for (final c in resolved.content) c,
+        ],
+        _ => const <String>[],
+      };
+      // A page chapter has no stream to probe — the pages ARE the download.
+      if (stream == null && pages.isEmpty) {
         state = state.copyWith(
           loading: false,
           error: StateError('mirror() returned no playable url'),
         );
         return;
       }
-      state = state.copyWith(stream: stream);
-      await _probe(stream);
+      if (stream != null && stream.url.isEmpty) {
+        state = state.copyWith(
+          loading: false,
+          error: StateError('mirror() returned no playable url'),
+        );
+        return;
+      }
+      state = state.copyWith(stream: stream, pages: pages);
+      if (stream != null) {
+        await _probe(stream);
+      } else {
+        state = state.copyWith(loading: false);
+      }
     } catch (e, st) {
       // Surfaced, not swallowed: an unresolvable mirror otherwise shows only a
       // generic sheet message and the real cause never reaches the log.
@@ -470,6 +528,107 @@ class DownloadSheetController extends _$DownloadSheetController {
     );
   }
 
+  /// Queues a manga/novel chapter DIRECTLY: there is no mirror or quality to
+  /// pick, so the tap resolves the page list and queues — the sheet never
+  /// opens.
+  ///
+  /// The V2 contract (see the JS runtime's watch()/mirror() docs): watch()
+  /// returns the MIRROR LIST and mirror() returns the final per-type watch.
+  /// Some extensions skip the list and return the per-type pages straight
+  /// from watch(), so both shapes are accepted: a mirror list resolves the
+  /// default mirror first (the same default-group/default-index rule the
+  /// video sheet applies), a per-type watch is used as-is.
+  Future<int> downloadPagesDirectly() async {
+    if (!target.isPageDownload) {
+      throw StateError('downloadPagesDirectly is page-download only');
+    }
+    final result = await MiruCoreEndpoint.watch(
+      target.watchUrl,
+      target.package,
+      target.meta,
+    );
+    // A mirror list from watch() — resolve the default mirror to the final
+    // per-type watch, exactly the step the video sheet performs on its
+    // resolution page.
+    if (result is pb_extension.ExtensionWatch) {
+      final mirror = _defaultMirror(result);
+      if (mirror == null) {
+        throw StateError('watch() returned no mirrors to resolve');
+      }
+      return _downloadResolvedPages(
+        await MiruCoreEndpoint.mirror(target.package, mirror.url),
+      );
+    }
+    return _downloadResolvedPages(result);
+  }
+
+  /// The default mirror of a V2 watch list: the declared default group and
+  /// index, falling back to the first group / first mirror. Mirrors the
+  /// video sheet's default-selection logic (download_sheet.dart flow).
+  pb_extension.ExtensionMirror? _defaultMirror(
+    pb_extension.ExtensionWatch watch,
+  ) {
+    for (final group in watch.groups) {
+      if (watch.hasDefaultGroup() && group.title == watch.defaultGroup) {
+        if (group.mirrors.isEmpty) continue;
+        final index = watch.hasDefaultIndex() ? watch.defaultIndex : 0;
+        return (index >= 0 && index < group.mirrors.length)
+            ? group.mirrors[index]
+            : group.mirrors.first;
+      }
+    }
+    for (final group in watch.groups) {
+      if (group.mirrors.isNotEmpty) return group.mirrors.first;
+    }
+    return null;
+  }
+
+  /// Extracts the page list from a resolved per-type watch and queues it.
+  Future<int> _downloadResolvedPages(dynamic resolved) async {
+    final pages = switch (resolved) {
+      pb_extension.ExtensionMangaWatch() => resolved.urls,
+      pb_extension.ExtensionFikushonWatch() => [
+        for (final c in resolved.content) c,
+      ],
+      pb_extension.ExtensionAllWatch() => resolved.hasManga()
+          ? resolved.manga.urls
+          : (resolved.hasFikushon()
+                ? [for (final c in resolved.fikushon.content) c]
+                : const <String>[]),
+      _ => const <String>[],
+    };
+    if (pages.isEmpty) {
+      throw StateError('mirror() returned no pages to download');
+    }
+    final headers = switch (resolved) {
+      pb_extension.ExtensionMangaWatch() => resolved.headers,
+      pb_extension.ExtensionAllWatch() when resolved.hasManga() => resolved
+          .manga
+          .headers,
+      _ => const <String, String>{},
+    };
+    final dir = await MiruDirectory.getTempDownloadDirectory();
+    final response = await MiruGrpcClient.downloadClient.download(
+      proto.DownloadRequest(
+        // The WHOLE url list, pipe-separated — the backend fetches each page
+        // and packages the set (CBZ for manga, TXT for novel) before marking
+        // the task Completed.
+        url: pages.join('|'),
+        downloadPath: p.join(dir, target.title),
+        mediaType: target.category == proto.DownloadCategory.manga
+            ? proto.DownloadMediaType.media_type_manga
+            : proto.DownloadMediaType.media_type_novel,
+        category: target.category,
+        package: target.package,
+        detailUrl: target.detailUrl,
+        title: target.title,
+        watchUrl: target.watchUrl,
+        key: target.rowKey,
+      )..headers.addAll(headers),
+    );
+    return response.taskId;
+  }
+
   /// The one write the backend needs: queue the download of the chosen url.
   Future<int> download() async {
     final url = state.downloadUrl;
@@ -484,11 +643,22 @@ class DownloadSheetController extends _$DownloadSheetController {
     // back to the process CWD, so the download started and landed somewhere the
     // app never looked. Same directory the old inline path used.
     final dir = await MiruDirectory.getTempDownloadDirectory();
+    final isManga = state.target.category ==
+        proto.DownloadCategory.manga;
+    final isNovel = state.target.category ==
+        proto.DownloadCategory.novel;
     final response = await MiruGrpcClient.downloadClient.download(
       proto.DownloadRequest(
-        url: url,
+        // A page chapter carries the WHOLE url list (pipe-separated — the
+        // DownloadRequest has one url string); the backend writes the pages
+        // and packages them (CBZ for manga, TXT for novel).
+        url: isManga || isNovel ? state.pages.join('|') : url,
         downloadPath: p.join(dir, state.target.title),
-        mediaType: _mediaType(state.stream?.type ?? ''),
+        mediaType: isManga
+            ? proto.DownloadMediaType.media_type_manga
+            : isNovel
+            ? proto.DownloadMediaType.media_type_novel
+            : _mediaType(state.stream?.type ?? ''),
         category: state.target.category,
         package: state.target.package,
         detailUrl: state.target.detailUrl,
