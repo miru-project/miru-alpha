@@ -47,7 +47,7 @@ class MobileDetailSilverlist extends HookConsumerWidget {
     final historyList = ref.watch(detailPr.select((s) => s.historyList));
     if (detail.episodes?.isEmpty ?? true) {
       return SliverToBoxAdapter(
-        child: Center(child: Text('media.no_episodes'.i18n)),
+        child: Center(child: Text('detail.no_chapters'.i18n)),
       );
     }
     final groups = detail.episodes!;
@@ -82,7 +82,7 @@ class MobileDetailSilverlist extends HookConsumerWidget {
                   // button crowd the label.
                   Expanded(
                     child: Text(
-                      'media.episodes'.i18n,
+                      'detail.chapters'.i18n,
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                       style: context.theme.typography.body.sm.copyWith(
@@ -168,7 +168,7 @@ class MobileDetailSilverlist extends HookConsumerWidget {
                 );
                 return MobileDetailTile(
                   item: item,
-                  idx: idx,
+                  idx: reverseIdx,
                   position: reverseIdx + 1,
                   selectedGpIndex: selectedGpIndex,
                   detail: detail,

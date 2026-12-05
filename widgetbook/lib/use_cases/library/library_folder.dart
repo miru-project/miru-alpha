@@ -5,7 +5,6 @@ library;
 
 import 'package:widgetbook/widgetbook.dart';
 
-import 'desktop_download_page.dart';
 import 'detail_loading_skeleton.dart';
 import 'detail_skeleton_parity.dart';
 import 'detail_tag_chips.dart';
@@ -29,7 +28,6 @@ WidgetbookFolder buildLibraryMirroredFolder() {
       buildDetailTagChipsComponent(),
       ...buildMobileDetailCardComponents(),
       ...buildMobileDetailSelectableComponents(),
-      buildDesktopDownloadPageComponent(),
       buildDesktopFinishedDownloadComponent(),
       buildDownloadHistoryPageComponent(),
       buildDownloadViewComponent(),

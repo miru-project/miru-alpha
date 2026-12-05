@@ -132,7 +132,7 @@ class DesktopDetailSkeletonContent extends StatelessWidget {
                               Row(
                                 children: [
                                   Text(
-                                    'media.episodes'.i18n,
+                                    'detail.chapters'.i18n,
                                     style: const TextStyle(
                                       fontWeight: FontWeight.bold,
                                       fontSize: 20,
@@ -709,7 +709,7 @@ class _EpisodeListSkeleton extends StatelessWidget {
             // skeleton→content swap doesn't reflow.
             Expanded(
               child: Text(
-                'media.episodes'.i18n,
+                'detail.chapters'.i18n,
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
                 style: context.theme.typography.body.sm.copyWith(

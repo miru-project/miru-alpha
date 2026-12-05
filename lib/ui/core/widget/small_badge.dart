@@ -99,3 +99,39 @@ class SmallBadge extends StatelessWidget {
     return FTappable(onPress: onPress, child: surfaced);
   }
 }
+
+/// A [SmallBadge] pinned to a square footprint, for the design's square
+/// chips: the queue rank (`#1`) and the episode ordinal (`01`).
+///
+/// forui FIRST: this is still the [FBadge] primitive -- only its padding is
+/// overridden. The default FBadge padding is 10px on each side, so inside a
+/// 28px square it leaves 8px for the label and the text renders as a 4px
+/// sliver. The padding has to go for the badge to fill its box.
+class SquareBadge extends StatelessWidget {
+  const SquareBadge({
+    super.key,
+    required this.label,
+    required this.size,
+    this.variant = FBadgeVariant.secondary,
+  });
+
+  final String label;
+  final double size;
+  final FBadgeVariant variant;
+
+  @override
+  Widget build(BuildContext context) {
+    return SizedBox(
+      width: size,
+      height: size,
+      child: FBadge(
+        variant: variant,
+        style: .delta(
+          padding: EdgeInsetsGeometryDelta.value(EdgeInsets.zero),
+          labelTextStyle: .delta(height: 1),
+        ),
+        child: Text(label, maxLines: 1, overflow: TextOverflow.ellipsis),
+      ),
+    );
+  }
+}

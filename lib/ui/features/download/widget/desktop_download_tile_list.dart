@@ -260,13 +260,56 @@ class DesktopTileList extends ConsumerWidget {
                       String videoUrl = "";
                       Map<String, String> videoHeaders = {};
                       String videoType = "";
+                      // Manga/novel chapters: the page url list IS the
+                      // download (the backend fetches and packages it).
+                      var pageUrls = <String>[];
 
                       if (watchResult is pb_extension.ExtensionBangumiWatch) {
                         videoUrl = watchResult.url;
                         videoHeaders = watchResult.headers;
                         videoType = watchResult.type;
+                      } else if (watchResult is pb_extension.ExtensionMangaWatch) {
+                        pageUrls = watchResult.urls;
+                      } else if (watchResult is pb_extension.ExtensionFikushonWatch) {
+                        pageUrls = [for (final c in watchResult.content) c];
+                      } else if (watchResult is pb_extension.ExtensionAllWatch) {
+                        if (watchResult.hasManga()) {
+                          pageUrls = watchResult.manga.urls;
+                        } else if (watchResult.hasFikushon()) {
+                          pageUrls = [
+                            for (final c in watchResult.fikushon.content) c,
+                          ];
+                        }
                       }
                       if (!context.mounted) return;
+                      if (pageUrls.isNotEmpty) {
+                        final isManga = meta.type.category ==
+                            proto.DownloadCategory.manga;
+                        final tempDir = await MiruDirectory
+                            .getTempDownloadDirectory();
+                        await MiruGrpcClient.downloadClient.download(
+                          proto.DownloadRequest(
+                            url: pageUrls.join('|'),
+                            downloadPath: p.join(
+                              tempDir,
+                              "${detail.title}-${group.title}-${url.name}",
+                            ),
+                            mediaType: isManga
+                                ? proto.DownloadMediaType.media_type_manga
+                                : proto.DownloadMediaType
+                                      .media_type_novel,
+                            category: meta.type.category,
+                            package: meta.packageName,
+                            detailUrl: detailUrl,
+                            title:
+                                "${detail.title}-${group.title}-${url.name}",
+                            key: key,
+                            watchUrl: url.url,
+                          ),
+                        );
+                        showSimpleToast('media.download_started'.i18n);
+                        return;
+                      }
                       if (videoUrl.isEmpty) {
                         showSimpleToast('media.failed_to_fetch_video_url'.i18n);
                         return;

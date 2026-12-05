@@ -215,8 +215,8 @@ class _PlayCta extends ConsumerWidget {
     final title = target == null
         ? 'common.play'.i18n
         : remaining > 0
-        ? 'media.resume_episode'.fill({'ep': '${target + 1}'})
-        : 'media.play_episode'.fill({'ep': '${target + 1}'});
+        ? 'detail.resume_chapter'.fill({'ep': '${target + 1}'})
+        : 'detail.play_chapter'.fill({'ep': '${target + 1}'});
     final name = target == null ? null : stripEpisodePrefix(episodeName ?? '');
 
     // Single full-width CTA — see the class doc: the batch-download icon

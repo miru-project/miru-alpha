@@ -359,6 +359,26 @@ class DownloadHistoryTile extends ConsumerWidget {
                       overflow: TextOverflow.ellipsis,
                       style: const TextStyle(fontWeight: FontWeight.bold),
                     ),
+                    // A finished manga/novel row carries its page count in
+                    // `progress` ([0]=done, [1]=total, see SyncDB) — show it
+                    // so the row says what was downloaded, not just a path.
+                    // Video rows have a byte progress pair; only the page
+                    // media types get the page line.
+                    if (download.progress.length >= 2 &&
+                        download.progress[1] > 0 &&
+                        (download.mediaType ==
+                                proto.DownloadMediaType.media_type_manga ||
+                            download.mediaType ==
+                                proto.DownloadMediaType.media_type_novel))
+                      Padding(
+                        padding: const EdgeInsets.only(top: 2),
+                        child: Text(
+                          '${download.progress[0]} / ${download.progress[1]} pages',
+                          style: context.theme.typography.body.sm.copyWith(
+                            color: context.theme.colors.mutedForeground,
+                          ),
+                        ),
+                      ),
                     if (download.savePath.isNotEmpty)
                       Padding(
                         padding: const EdgeInsets.only(top: 2),

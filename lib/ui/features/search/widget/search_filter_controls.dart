@@ -475,6 +475,14 @@ class SearchPickerPill<T> extends StatelessWidget {
 
 /// Rounded toggle pill used by every filter strip on the search screens.
 ///
+/// The widest a filter pill's label may grow.
+///
+/// The pill is a FORUI button whose content row is laid out with whatever
+/// width it is given, so the label has to be capped by the pill's own box
+/// rather than by a flex child. Every label the app shows is well inside
+/// this; a longer one ellipsises.
+const double _kSearchPillLabelMaxWidth = 220;
+
 /// An [FButton]: [selected] renders the primary variant, everything else
 /// renders the outline variant, so the pressed/unpressed pair reads as a
 /// toggle rather than two shades of the same chip.
@@ -524,11 +532,38 @@ class SearchPill extends StatelessWidget {
           fontWeight: selected ? FontWeight.w600 : FontWeight.w500,
           color: textStyle.color ?? context.theme.colors.foreground,
         );
-        return Flexible(
+        // NO FLEX IN HERE.
+        //
+        // FORUI hands the builder its slot inside the button's content Row,
+        // and that Row is laid out with whatever width the button is given.
+        // A pill in a HORIZONTAL SCROLL (the search filter strip, the
+        // Favorites tag rail, the downloads chip rail) is given an UNBOUNDED
+        // width — a flex child under an unbounded width is illegal, and
+        // Flutter throws "RenderFlex children have non-zero flex but
+        // incoming width constraints are unbounded" during performLayout.
+        //
+        // The old code used `Flexible(fit: tight)` to make the label
+        // ellipsise, which worked only when the button had a bounded width.
+        //
+        // The label is now bounded by the pill's OWN box instead of by a
+        // flex: the row shrink-wraps to its content, and the text is capped
+        // by `maxWidth` so a long label ellipsises inside the pill rather
+        // than stretching it. The cap is generous enough for every label
+        // the app shows, and the pill's touch target is unaffected.
+        return ConstrainedBox(
+          constraints: BoxConstraints(maxWidth: _kSearchPillLabelMaxWidth),
           child: Row(
             mainAxisSize: MainAxisSize.min,
             children: [
-              Text(label, style: labelStyle),
+              Flexible(
+                fit: FlexFit.loose,
+                child: Text(
+                  label,
+                  style: labelStyle,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                ),
+              ),
               if (count != null) ...[
                 const SizedBox(width: 5),
                 Text(
@@ -538,6 +573,8 @@ class SearchPill extends StatelessWidget {
                     color: (textStyle.color ?? context.theme.colors.foreground)
                         .withAlpha(153),
                   ),
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
                 ),
               ],
             ],

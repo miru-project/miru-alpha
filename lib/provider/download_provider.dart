@@ -9,10 +9,12 @@ import 'package:miru_alpha/utils/download/download_utils.dart';
 import 'package:miru_alpha/utils/core/log.dart';
 import 'package:miru_alpha/utils/core/i18n.dart';
 import 'package:miru_alpha/ui/core/core/toast.dart';
+import 'package:miru_alpha/utils/download/download_rate.dart';
 import 'package:miru_alpha/utils/store/miru_settings.dart';
 import 'package:miru_alpha/utils/core/miru_directory.dart';
 import 'package:miru_alpha/data/repositories/download_repository.dart';
 import 'package:miru_alpha/data/services/download_service.dart';
+import 'package:miru_alpha/ui/features/download/downloads_adapters.dart';
 import 'package:path/path.dart' as p;
 import 'package:riverpod_annotation/riverpod_annotation.dart';
 
@@ -41,6 +43,13 @@ class DownloadState {
   /// requests from repeated scroll notifications.
   final bool isLoadingMoreHistory;
 
+  /// The measured transfer rate of each running task, keyed by task id.
+  ///
+  /// The backend's progress row carries no speed and no ETA, so the rate is
+  /// measured here from the stream ticks. A task with no measured rate is
+  /// simply absent from the map.
+  final Map<int, DownloadRate> rates;
+
   DownloadState({
     this.history = const [],
     this.active = const [],
@@ -50,6 +59,7 @@ class DownloadState {
     this.storageStats,
     this.tempStorageBytes = 0,
     this.isLoadingMoreHistory = false,
+    this.rates = const {},
   });
 
   DownloadState copyWith({
@@ -61,6 +71,7 @@ class DownloadState {
     proto.StorageStats? storageStats,
     int? tempStorageBytes,
     bool? isLoadingMoreHistory,
+    Map<int, DownloadRate>? rates,
   }) {
     return DownloadState(
       history: history ?? this.history,
@@ -71,6 +82,7 @@ class DownloadState {
       storageStats: storageStats ?? this.storageStats,
       tempStorageBytes: tempStorageBytes ?? this.tempStorageBytes,
       isLoadingMoreHistory: isLoadingMoreHistory ?? this.isLoadingMoreHistory,
+      rates: rates ?? this.rates,
     );
   }
 
@@ -116,6 +128,12 @@ class DownloadNotifier extends _$DownloadNotifier {
   /// Tracks previous status of each task to detect status transitions.
   /// Used to detect torrent/magnet download failures.
   final Map<int, proto.DownloadStatus> _previousStatuses = {};
+
+  /// Measures the transfer rate of the running downloads.
+  ///
+  /// The backend's progress row carries no speed and no ETA, so the rate is
+  /// measured from the stream ticks the app already receives.
+  final DownloadRateTracker _rateTracker = DownloadRateTracker();
 
   @override
   AsyncValue<DownloadState> build() {
@@ -320,12 +338,34 @@ class DownloadNotifier extends _$DownloadNotifier {
 
       final sortedActive = _sortActiveByOrder(merged);
 
+      // Measure the transfer rate of every task from this tick. A task that
+      // is no longer running is forgotten, so a re-queued task never reports
+      // the old task's rate.
+      final rates = <int, DownloadRate>{};
+      for (final task in merged) {
+        final isHls = task.mediaType == proto.DownloadMediaType.hls;
+        // An HLS task's counter is SEGMENTS, not bytes, so its total is not
+        // a byte total either.
+        if (!isHls) _rateTracker.setTotal(task.taskId, task.total);
+        final rate = _rateTracker.record(
+          taskId: task.taskId,
+          progress: task.progress,
+          bytes: !isHls,
+          running:
+              task.status == proto.DownloadStatus.DOWNLOADING ||
+              task.status == proto.DownloadStatus.CONVERTING,
+        );
+        if (rate.isKnown) rates[task.taskId] = rate;
+      }
+
       // While the user is dragging, never replace the active list – doing so
       // rebuilds the ReorderableListView and cancels the in-flight gesture.
       // The sorted list is stored so the next non-drag update picks it up.
       if (!_dragInProgress) {
         state.whenData((currentState) {
-          state = AsyncData(currentState.copyWith(active: sortedActive));
+          state = AsyncData(
+            currentState.copyWith(active: sortedActive, rates: rates),
+          );
         });
       }
 
@@ -890,6 +930,144 @@ class DownloadNotifier extends _$DownloadNotifier {
     } catch (e) {
       if (!context.mounted) return;
       showSimpleToast('Failed to ${action.name} download: $e');
+    }
+  }
+
+  /// Batches removed through the new downloads screens, keyed by the
+  /// `package|series` id the adapter groups them under, so an undo can
+  /// re-queue with the exact request they were started with.
+  final Map<String, List<proto.DownloadProgress>> _removedBatches = {};
+
+  /// Finished rows removed from a series screen, keyed by row id.
+  final Map<String, proto.Download> _removedRows = {};
+
+  void stashRemovedBatch(String batchId, List<proto.DownloadProgress> tasks) =>
+      _removedBatches[batchId] = tasks;
+
+  void stashRemovedRow(proto.Download row) => _removedRows['${row.id}'] = row;
+
+  /// Re-queues a batch stashed before its cancel; no-op when nothing is
+  /// stashed under [batchId].
+  Future<void> restoreRemovedBatch(String batchId) async {
+    final tasks = _removedBatches.remove(batchId);
+    if (tasks == null || tasks.isEmpty) return;
+    final current = state.value;
+    // Package and series come from the tasks themselves, so a single-task
+    // stash (a removed queue sample) resolves its detail url the same way a
+    // whole-batch stash does.
+    final detailUrl = current == null
+        ? ''
+        : detailUrlForSeries(
+            current.history,
+            tasks.first.package,
+            splitTaskTitle(tasks.first.title).series,
+          );
+    for (final task in tasks) {
+      await _requeueTask(task, detailUrl);
+    }
+  }
+
+  /// Re-queues a finished row stashed before its delete; no-op when nothing
+  /// is stashed under the row's id.
+  Future<void> restoreRemovedRow(String rowId) async {
+    final row = _removedRows.remove(rowId);
+    if (row == null) return;
+    final url = row.url.isNotEmpty ? row.url.first : row.downloadUrl;
+    await requeueDownload(
+      url: url,
+      package: row.package,
+      detailUrl: row.detailUrl,
+      key: row.key,
+      title: row.title,
+      mediaType: row.mediaType,
+      category: row.category,
+    );
+  }
+
+  /// Retry a FAILED task by starting a FRESH task.
+  ///
+  /// `ResumeDownload` is the wrong tool here. The backend's `ResumeTask`
+  /// re-queues the task with the URL it already has, and a task that failed
+  /// because its link EXPIRED will fail again with the same dead link. A
+  /// fresh `Download` request is what re-resolves the source, so an expired
+  /// link can actually recover.
+  ///
+  /// The old task is cancelled first so the failed row does not sit in the
+  /// queue next to its own replacement.
+  Future<void> retryFailedTask(proto.DownloadProgress task) async {
+    if (task.status != proto.DownloadStatus.FAILED) return;
+    // The detail url is not on the progress row; it comes from the history
+    // row for the same series.
+    final detailUrl = detailUrlForSeries(
+      state.value?.history ?? const [],
+      task.package,
+      splitTaskTitle(task.title).series,
+    );
+    // Cancel the dead task so the queue does not show both it and its
+    // replacement. The cancel is done directly rather than through
+    // `sendAction`, which needs a BuildContext for its error toast.
+    try {
+      await MiruGrpcClient.downloadClient.cancelDownload(
+        proto.CancelDownloadRequest()..taskId = task.taskId,
+      );
+      _cleanupTempFiles(task);
+    } catch (e) {
+      logger.warning('Failed to cancel the failed task ${task.taskId}: $e');
+    }
+    await _requeueTask(task, detailUrl);
+  }
+
+  Future<void> _requeueTask(
+    proto.DownloadProgress task,
+    String detailUrl,
+  ) async {
+    await requeueDownload(
+      url: task.url,
+      package: task.package,
+      detailUrl: detailUrl,
+      key: task.key,
+      title: task.title,
+      mediaType: task.mediaType,
+      category: task.category,
+    );
+  }
+
+  /// Re-queues a download with the same request it was cancelled with, so an
+  /// "undo remove" on the new downloads screens really restores the work.
+  ///
+  /// Mirrors the download sheet's own request (same url, same temp download
+  /// path under the task title) — the backend creates a fresh task and the
+  /// scheduler picks it up, which is the only undo a cancellation can have.
+  Future<void> requeueDownload({
+    required String url,
+    required String package,
+    required String detailUrl,
+    required String key,
+    required String title,
+    required proto.DownloadMediaType mediaType,
+    required proto.DownloadCategory category,
+  }) async {
+    if (url.isEmpty) {
+      showSimpleToast('download.requeue_failed'.i18n);
+      return;
+    }
+    try {
+      final dir = await MiruDirectory.getTempDownloadDirectory();
+      await MiruGrpcClient.downloadClient.download(
+        proto.DownloadRequest()
+          ..url = url
+          ..downloadPath = p.join(dir, title)
+          ..mediaType = mediaType
+          ..category = category
+          ..package = package
+          ..detailUrl = detailUrl
+          ..title = title
+          ..key = key,
+      );
+      await refreshActiveStatus();
+    } catch (e) {
+      logger.severe('Failed to re-queue download $title: $e');
+      showSimpleToast('download.requeue_failed'.i18n);
     }
   }
 

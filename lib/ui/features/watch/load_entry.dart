@@ -136,6 +136,9 @@ class _WatchLoadEntryState extends ConsumerState<WatchLoadEntry> {
                       localPath: downloadData.savePath,
                     );
                   case ExtensionType.manga:
+                    // The backend packages the chapter's pages into a .cbz;
+                    // read it into page paths and render them as the anchor
+                    // chapter (local first, the network is never touched).
                     return MiruMangaReader.local(
                       name: extra.name,
                       meta: meta,

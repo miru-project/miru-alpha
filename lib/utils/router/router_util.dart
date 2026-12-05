@@ -24,6 +24,12 @@ import 'package:miru_alpha/ui/features/history/views/history_view.dart';
 import 'package:miru_alpha/ui/features/search/mobile_search_input_page.dart';
 import 'package:miru_alpha/ui/features/search/search.dart';
 import 'package:miru_alpha/ui/features/download/download.dart';
+import 'package:miru_alpha/ui/features/download/widget/desktop_finish_download.dart';
+import 'package:miru_alpha/ui/features/download/views/mobile_downloads_hub.dart';
+import 'package:miru_alpha/ui/features/download/views/full_queue_view.dart';
+import 'package:miru_alpha/ui/features/download/views/mobile_full_queue.dart';
+import 'package:miru_alpha/ui/features/download/views/mobile_offline_library.dart';
+import 'package:miru_alpha/ui/features/download/views/mobile_offline_series.dart';
 import 'package:miru_alpha/ui/features/watch/watch.dart';
 import 'package:miru_alpha/ui/features/extension/extension.dart';
 import 'package:miru_alpha/ui/features/tracking/tracking.dart';
@@ -179,7 +185,7 @@ class RouterUtil {
                       child: DeviceUtil.deviceWidget(
                         context: context,
                         desktop: const DesktopDownloadView(),
-                        mobile: const MobileDownloadView(),
+                        mobile: const MobileDownloadsHub(),
                       ),
                     ),
                     routes: [
@@ -193,6 +199,61 @@ class RouterUtil {
                             mobile: MobileFinishedDownloadSection(),
                           ),
                         ),
+                      ),
+                      GoRoute(
+                        path: 'queue',
+                        pageBuilder: (context, state) => noTransitionPage(
+                          state: state,
+                          child: DeviceUtil.deviceWidget(
+                            context: context,
+                            desktop: const DesktopDownloadView(),
+                            mobile: MobileFullQueue(
+                              // The hub's attention banner deep-links to
+                              // `?tab=attention`, so the user lands on the
+                              // failed downloads the banner is talking
+                              // about instead of the queue's default "All"
+                              // tab and having to find them.
+                              initialTab:
+                                  state.uri.queryParameters['tab'] ==
+                                      'attention'
+                                  ? QueueTab.attention
+                                  : QueueTab.all,
+                            ),
+                          ),
+                        ),
+                      ),
+                      GoRoute(
+                        path: 'library',
+                        pageBuilder: (context, state) => noTransitionPage(
+                          state: state,
+                          child: DeviceUtil.deviceWidget(
+                            context: context,
+                            desktop: const DesktopFinishedDownloadSection(),
+                            mobile: const MobileOfflineLibrary(),
+                          ),
+                        ),
+                        routes: [
+                          GoRoute(
+                            path: 'series',
+                            pageBuilder: (context, state) => noTransitionPage(
+                              state: state,
+                              child: DeviceUtil.deviceWidget(
+                                context: context,
+                                desktop: const DesktopFinishedDownloadSection(),
+                                mobile: MobileOfflineSeries(
+                                  package:
+                                      state.uri.queryParameters['package'] ??
+                                      '',
+                                  detailUrl:
+                                      state.uri.queryParameters['detailUrl'] ??
+                                      '',
+                                  title:
+                                      state.uri.queryParameters['title'] ?? '',
+                                ),
+                              ),
+                            ),
+                          ),
+                        ],
                       ),
                     ],
                   ),

@@ -51,7 +51,7 @@ class DesktopDetailEpisodeCard extends HookConsumerWidget {
 
     return AnimatedBox(
       child: OutterCard(
-        title: 'media.episodes'.i18n,
+        title: 'detail.chapters'.i18n,
         trailing: Row(
           children: [
             DetailSection<List<ExtensionEpisodeGroup>>(

@@ -65,7 +65,7 @@ class DesktopLoadedPage extends HookConsumerWidget {
                       const SizedBox(height: 30),
                       if (ep.isEmpty)
                         DesktopDetailItemBox(
-                          title: 'media.no_episodes_found'.i18n,
+                          title: 'detail.no_chapters_found'.i18n,
                           padding: 20,
                           child: SizedBox(),
                         )

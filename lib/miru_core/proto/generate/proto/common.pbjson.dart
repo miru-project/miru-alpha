@@ -74,13 +74,16 @@ const DownloadMediaType$json = {
     {'1': 'mp4', '2': 2},
     {'1': 'torrent', '2': 3},
     {'1': 'magnet', '2': 4},
+    {'1': 'media_type_manga', '2': 5},
+    {'1': 'media_type_novel', '2': 6},
   ],
 };
 
 /// Descriptor for `DownloadMediaType`. Decode as a `google.protobuf.EnumDescriptorProto`.
 final $typed_data.Uint8List downloadMediaTypeDescriptor = $convert.base64Decode(
     'ChFEb3dubG9hZE1lZGlhVHlwZRIaChZtZWRpYV90eXBlX3Vuc3BlY2lmaWVkEAASBwoDaGxzEA'
-    'ESBwoDbXA0EAISCwoHdG9ycmVudBADEgoKBm1hZ25ldBAE');
+    'ESBwoDbXA0EAISCwoHdG9ycmVudBADEgoKBm1hZ25ldBAEEhQKEG1lZGlhX3R5cGVfbWFuZ2EQ'
+    'BRIUChBtZWRpYV90eXBlX25vdmVsEAY=');
 
 @$core.Deprecated('Use extensionMetaDescriptor instead')
 const ExtensionMeta$json = {

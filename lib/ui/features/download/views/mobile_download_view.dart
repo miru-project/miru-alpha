@@ -10,6 +10,7 @@ import 'package:miru_alpha/ui/core/index.dart';
 import 'package:miru_alpha/ui/core/empty_state.dart';
 import 'package:miru_alpha/ui/core/error_state.dart';
 import 'package:miru_alpha/ui/core/widget/miru_card.dart';
+import 'package:miru_alpha/ui/features/download/downloads_adapters.dart';
 import 'package:miru_alpha/utils/core/i18n.dart';
 import 'package:miru_alpha/utils/download/download_utils.dart';
 import 'package:miru_alpha/utils/download/size_format.dart';
@@ -613,7 +614,7 @@ class _MobileActiveDownloadItem extends ConsumerWidget {
                   ),
                   const SizedBox(height: 2),
                   Text(
-                    '${_fromProgress(task.progress, task.mediaType)} / ${_fromProgress(task.total, task.mediaType)} • ${DownloadUtils.statusToI18N(status).i18n}',
+                    '${formatDownloadProgress(task.progress, task.total, task.mediaType)} • ${DownloadUtils.statusToI18N(status).i18n}',
                     style: context.theme.typography.body.sm.copyWith(
                       fontSize: 12,
                       color: context.theme.colors.mutedForeground,
@@ -686,12 +687,3 @@ class _MobileActiveDownloadItem extends ConsumerWidget {
 /// version divided by 1024 while the sheet divides by 1000, so the same file
 /// read "384.0 MB" in one place and "412 MB" in the other.
 String _formatBytes(int bytes) => formatBytes(bytes);
-
-String _fromProgress(int progress, proto.DownloadMediaType mediaType) {
-  switch (mediaType) {
-    case proto.DownloadMediaType.hls:
-      return progress.toString();
-    default:
-      return _formatBytes(progress);
-  }
-}

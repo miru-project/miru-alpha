@@ -291,7 +291,7 @@ class MobileDetailTile extends ConsumerWidget {
               // episodes grey out; unplayed ones dim slightly so the
               // active row dominates (review round 5 medium 2).
               isBareEpisodeName(item.name)
-                  ? 'media.episode_number'.fill({'n': '$position'})
+                  ? 'detail.chapter_number'.fill({'n': '$position'})
                   : stripEpisodePrefix(item.name),
               maxLines: 1,
               overflow: TextOverflow.ellipsis,

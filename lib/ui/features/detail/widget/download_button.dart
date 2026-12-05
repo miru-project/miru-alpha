@@ -70,7 +70,7 @@ class _DownloadDialogState extends ConsumerState<_DownloadDialog>
       animation: widget.animation,
       title: Text('download.name'.i18n),
       body: episodes == null || episodes.isEmpty
-          ? Text('media.no_episodes'.i18n)
+          ? Text('detail.no_chapters'.i18n)
           : SizedBox(
               width: 500,
               height: 400,

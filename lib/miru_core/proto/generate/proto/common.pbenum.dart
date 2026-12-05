@@ -108,8 +108,8 @@ class DownloadCategory extends $pb.ProtobufEnum {
 
 /// Transport/media type of a download. The enum value names are lower-case and
 /// match the stored ent column strings (unspecified / hls / mp4 / torrent /
-/// magnet), so the wire string form can be passed through to the database
-/// without any mapping conversion.
+/// magnet / manga / novel), so the wire string form can be passed through to the
+/// database without any mapping conversion.
 class DownloadMediaType extends $pb.ProtobufEnum {
   /// Unspecified / unknown media type. Backend will infer it from the URL.
   static const DownloadMediaType media_type_unspecified =
@@ -131,16 +131,26 @@ class DownloadMediaType extends $pb.ProtobufEnum {
   static const DownloadMediaType magnet =
       DownloadMediaType._(4, _omitEnumNames ? '' : 'magnet');
 
+  /// Page-list download of manga images, packaged to .cbz by the backend.
+  static const DownloadMediaType media_type_manga =
+      DownloadMediaType._(5, _omitEnumNames ? '' : 'media_type_manga');
+
+  /// Page-list download of novel text, packaged to .txt by the backend.
+  static const DownloadMediaType media_type_novel =
+      DownloadMediaType._(6, _omitEnumNames ? '' : 'media_type_novel');
+
   static const $core.List<DownloadMediaType> values = <DownloadMediaType>[
     media_type_unspecified,
     hls,
     mp4,
     torrent,
     magnet,
+    media_type_manga,
+    media_type_novel,
   ];
 
   static final $core.List<DownloadMediaType?> _byValue =
-      $pb.ProtobufEnum.$_initByValueList(values, 4);
+      $pb.ProtobufEnum.$_initByValueList(values, 6);
   static DownloadMediaType? valueOf($core.int value) =>
       value < 0 || value >= _byValue.length ? null : _byValue[value];
 
