@@ -84,6 +84,19 @@ android {
             storeFile = file(keystorePath)
             storePassword = storePasswordRef
         }
+        // The built-in "debug" signing config resolves its keystore through
+        // ANDROID_USER_HOME / ANDROID_SDK_HOME / XDG_CONFIG_HOME. A GUI VSCode
+        // launch and a CLI build inherit DIFFERENT values, so they signed the
+        // same package with two different auto-generated debug keystores
+        // (~/.config/.android vs ~/.android) and every launcher switch failed
+        // with INSTALL_FAILED_UPDATE_INCOMPATIBLE. Pinning the absolute path
+        // makes both launch paths read the exact same file.
+        create("debugPinned") {
+            storeFile = File(System.getProperty("user.home"), ".android/debug.keystore")
+            keyAlias = "androiddebugkey"
+            keyPassword = "android"
+            storePassword = "android"
+        }
     }
 
     buildTypes {
@@ -94,7 +107,7 @@ android {
                 releaseSigning
             } else {
                 println("debug sign config applied")
-                signingConfigs.getByName("debug")
+                signingConfigs.getByName("debugPinned")
             }
         }
         debug {
@@ -103,7 +116,8 @@ android {
             // signature — the collision is what produced
             // INSTALL_FAILED_UPDATE_INCOMPATIBLE on every local run.
             applicationIdSuffix = ".debug"
-            signingConfig = signingConfigs.getByName("debug")
+            // Same absolute debug key for VSCode and CLI (see debugPinned).
+            signingConfig = signingConfigs.getByName("debugPinned")
         }
     }
     

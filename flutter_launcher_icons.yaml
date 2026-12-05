@@ -5,10 +5,13 @@ flutter_launcher_icons:
   android: "launcher_icon"
   # image_path_android: "assets/icon/icon.png"
   min_sdk_android: 28 # android min sdk min:16, default 21
-  adaptive_icon_background: "#000000"
-  # adaptive_icon_foreground: "assets/icon/foreground.png"
-  # adaptive_icon_foreground_inset: 16
-  # adaptive_icon_monochrome: "assets/icon/monochrome.png"
+  # Adaptive icon: the glyph alone on a transparent foreground (the launcher
+  # masks BOTH layers), the app's dark stage as the background plate, and a
+  # white silhouette for Android 13+ themed icons. The foreground keeps the
+  # glyph inside the 66/108 safe zone so no mask crop cuts a branch tip.
+  adaptive_icon_background: "#0B1915"
+  adaptive_icon_foreground: "assets/icon/foreground.png"
+  adaptive_icon_monochrome: "assets/icon/monochrome.png"
 
   ios: false
   # image_path_ios: "assets/icon/icon.png"
