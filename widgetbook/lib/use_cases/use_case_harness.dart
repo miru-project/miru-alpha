@@ -1,6 +1,11 @@
+import 'package:hooks_riverpod/hooks_riverpod.dart';
+import 'package:widgetbook/widgetbook.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:forui/forui.dart';
 import 'package:miru_alpha/utils/theme/miru_themes.dart';
+
+import 'breakpoint_scope.dart';
+import 'catalog_layout_scope.dart';
 
 /// Frame every catalog use-case renders inside.
 ///
@@ -45,36 +50,156 @@ class PhoneFrame extends StatelessWidget {
   const PhoneFrame({
     super.key,
     required this.child,
+    // The real Galaxy Note 20 logical size (412x916), the same device
+    // widgetbook's own ViewportAddon offers — not an invented 412x915.
     this.width = 412,
-    this.height = 915,
+    this.height = 916,
+    this.forceDark = false,
   });
 
   final Widget child;
   final double width;
   final double height;
 
+  /// Pins the dark zinc surface regardless of the catalog's ambient theme.
+  ///
+  /// The catalog's ThemeAddon starts on LIGHT, and the frame picks its touch
+  /// twin by the ambient brightness -- so a story that must show the app's
+  /// dark surface (the downloads screens and the favorite page both live on
+  /// it) would otherwise render a light phone screen in the catalog.
+  final bool forceDark;
+
+  /// The platform theme a frame paints for [context]'s ambient theme.
+  ///
+  /// Stories that report a theme to the app controller must use the SAME
+  /// resolution the frame uses, or the page renders with tokens the frame
+  /// never applies: resolving against the catalog window (1280px) picks the
+  /// DESKTOP twin for a 412px phone.
+  static MiruPlatformTheme platformTheme(
+    BuildContext context, {
+    bool forceDark = false,
+  }) => (forceDark || context.theme.colors.brightness == Brightness.dark)
+      ? MiruThemes.zinc.dark
+      : MiruThemes.zinc.light;
+
   @override
   Widget build(BuildContext context) {
-    final platform = context.theme.colors.brightness == Brightness.dark
-        ? MiruThemes.zinc.dark
-        : MiruThemes.zinc.light;
-    final touch = platform.touch;
+    // THE READ MUST BE A Consumer, NOT containerOf(this.context).
+    //
+    // Most stories wrap themselves in their OWN ProviderScope
+    // (UncontrolledProviderScope / a plain ProviderContainer) to stub data
+    // providers. containerOf resolves the NEAREST scope — the story's own
+    // container, which has no parent link to the catalog's root — so the
+    // layout provider is not visible from here: the read threw (or worse,
+    // listened to the wrong container that never changes), and Ctrl+Shift+D
+    // did nothing. A ConsumerWidget reads through its OWN element position
+    // at the catalog ROOT scope (above the story's inner scope), where the
+    // layout provider lives, and rebuilds the frame on every toggle.
+    return Consumer(
+      builder: (context, ref, _) {
+        final breakpoint = ref.watch(catalogLayoutProvider);
+        return _FrameBody(
+          key: ValueKey(breakpoint),
+          breakpoint: breakpoint,
+          width: width,
+          height: height,
+          forceDark: forceDark,
+          child: child,
+        );
+      },
+    );
+  }
+}
 
-    return Center(
-      child: SizedBox(
-        width: width,
-        height: height,
-        child: FTheme(
-          data: touch,
+/// The frame's body, split out so the breakpoint read is a Consumer rebuild
+/// rather than a containerOf from inside a story-owned provider scope.
+class _FrameBody extends StatelessWidget {
+  const _FrameBody({
+    super.key,
+    required this.breakpoint,
+    required this.width,
+    required this.height,
+    required this.forceDark,
+    required this.child,
+  });
+
+  final CatalogBreakpoint breakpoint;
+  final double width;
+  final double height;
+  final bool forceDark;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    final isDesktop = breakpoint == CatalogBreakpoint.desktop;
+    final canvas = isDesktop
+        ? desktopCanvasSize(context)
+        : Size(width, height);
+    final platform = PhoneFrame.platformTheme(context, forceDark: forceDark);
+    final theme = isDesktop ? platform.desktop : platform.touch;
+
+    // A phone story that mounts a screen reading Riverpod (the app's
+    // MiruScaffold reads applicationControllerProvider) needs a scope of its
+    // own -- the catalog's MaterialApp does not provide one. Without it the
+    // story dies with "Bad state: No ProviderScope found" and the preview
+    // paints Flutter's red error screen.
+    //
+    // But a story that already brings its OWN scope (the favorite story
+    // wraps the frame in an UncontrolledProviderScope so it can override
+    // the favorite page provider) must not get a second one: Riverpod
+    // asserts "ProviderScope was rebuilt with a different ProviderScope
+    // ancestor" and the story paints the red error screen instead.
+    // containerOf THROWS when there is no ancestor scope, so the check is a
+    // try/catch rather than a null comparison.
+    bool hasAncestorScope() {
+      try {
+        ProviderScope.containerOf(context, listen: false);
+        return true;
+      } on Object {
+        return false;
+      }
+    }
+
+    final hasScope = hasAncestorScope();
+
+    Widget scoped(Widget child) =>
+        hasScope ? child : ProviderScope(child: child);
+
+    // Desktop stories take the whole canvas; mobile stories stay centered
+    // at the phone size. The ColoredBox + MediaQuery keep the same shape the
+    // original frame had — only the numbers follow the breakpoint.
+    final frame = FTheme(
+      data: theme,
+      // The catalog runs on Linux, and forui resolves CONTROL SIZING
+      // against the platform variant -- not against FThemeData.touch,
+      // which only picks the inherited style. With the platform left at
+      // the host's, every control rendered at its DESKTOP size (a `sm`
+      // button at 32px instead of 40px, a `md` field at 36 instead of
+      // 44), so the whole page read as a shrunken desktop layout inside
+      // the phone frame. The variant follows the catalog breakpoint so
+      // the flip re-sizes controls as well as the canvas.
+      platform: platformVariantFor(breakpoint),
+      child: scoped(
+        Localizations(
+          // ReorderableListView (the downloads queue's drag handle) needs
+          // MaterialLocalizations, and the catalog's MaterialApp does not
+          // put them inside the phone frame's own Navigator. Without them
+          // the story asserts "No MaterialLocalizations found" and the
+          // preview paints Flutter's red error screen.
+          locale: const Locale('en'),
+          delegates: const [
+            DefaultMaterialLocalizations.delegate,
+            DefaultWidgetsLocalizations.delegate,
+          ],
           child: MediaQuery(
             data: MediaQuery.of(context).copyWith(
-              size: Size(width, height),
+              size: canvas,
               padding: EdgeInsets.zero,
               viewPadding: EdgeInsets.zero,
               viewInsets: EdgeInsets.zero,
             ),
             child: ColoredBox(
-              color: touch.colors.background,
+              color: theme.colors.background,
               child: ClipRect(
                 child: Navigator(
                   onGenerateRoute: (settings) => MaterialPageRoute<void>(
@@ -86,6 +211,25 @@ class PhoneFrame extends StatelessWidget {
             ),
           ),
         ),
+      ),
+    );
+    // The mode badge rides INSIDE the frame so the current breakpoint is
+    // visible while BROWSING — but it must never appear on a capture: the
+    // `preview:` route (main.dart) is the clean-canvas surface the harness
+    // and the pixel comparisons shoot, so the badge paints only outside it.
+    final isPreview = WidgetbookState.maybeOf(context)?.previewMode ?? false;
+    final withBadge = Stack(
+      children: [
+        Positioned.fill(child: frame),
+        if (!isPreview) const CatalogLayoutBadge(),
+      ],
+    );
+    if (isDesktop) return withBadge;
+    return Center(
+      child: SizedBox(
+        width: canvas.width,
+        height: canvas.height,
+        child: withBadge,
       ),
     );
   }

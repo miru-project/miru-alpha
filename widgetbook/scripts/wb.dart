@@ -23,11 +23,16 @@
 import 'dart:convert';
 import 'dart:io';
 
-const _instance = 'miru-widgetbook';
+// The marionette instance name for the catalog. Two names exist across
+// sessions ('miru-widgetbook' legacy, 'miru-wb' current); whichever answers
+// `doctor` wins, so the helper survives a re-registration.
+const _instanceCandidates = ['miru-wb', 'miru-widgetbook'];
+String _instance = _instanceCandidates.first;
 const _storyFile = '/tmp/miru_wb_story';
 const _treeFile = '/tmp/miru_wb_tree.json';
 
 Future<void> main(List<String> args) async {
+  await _resolveInstance();
   if (args.isEmpty) {
     _usage();
     exit(64);
@@ -50,6 +55,20 @@ Future<void> main(List<String> args) async {
       _usage();
       exit(64);
   }
+}
+
+/// Picks the first registered-and-reachable instance name.
+Future<void> _resolveInstance() async {
+  for (final name in _instanceCandidates) {
+    final probe = await Process.run('marionette', ['-i', name, 'doctor']);
+    if (probe.exitCode == 0 &&
+        !probe.stdout.contains('unreachable') &&
+        !probe.stdout.contains('refused')) {
+      _instance = name;
+      return;
+    }
+  }
+  // Leave the default; the caller's error message names it.
 }
 
 Future<void> _list() async {
@@ -107,8 +126,70 @@ Future<void> _screenshot(List<String> args) async {
     stderr.writeln(result.stderr);
     exit(result.exitCode);
   }
-  stdout.writeln(result.stdout);
+  // The window capture carries CATALOG CHROME (sidebar, knobs panel) around
+  // the story, and the story's own bounds depend on BOTH the chrome state
+  // (Ctrl+Shift+W) and the layout (Ctrl+Shift+D). Rather than bookkeeping
+  // all four combinations, detect the story frame itself: widgetbook draws a
+  // green border around the story canvas, so crop to that border's bbox.
+  // `--full` skips the crop when the chrome itself is the subject.
+  final crop = !args.contains('--full');
+  if (crop) {
+    final cropped = await Process.run('python3', [
+      '-c',
+      _cropScript(out),
+    ]);
+    if (cropped.exitCode != 0) {
+      stderr.writeln('crop failed: ${cropped.stderr}');
+      // Keep the uncropped capture rather than losing the shot.
+    } else {
+      stdout.write(cropped.stdout);
+    }
+  }
+  stdout.write(result.stdout);
 }
+
+/// Crops [out] to the story canvas by locating widgetbook's green frame
+/// border in the pixels — layout- and chrome-state independent.
+String _cropScript(String path) => '''
+from PIL import Image
+im = Image.open("$path").convert("RGB")
+w, h = im.size
+pts = []
+for y in range(0, h, 2):
+    for x in range(0, w, 2):
+        r, g, b = im.getpixel((x, y))
+        if g > 120 and g - r > 50 and g - b > 40:
+            pts.append((x, y))
+if not pts:
+    print("no story frame border found; keeping full window")
+else:
+    xs = [p[0] for p in pts]
+    # The story canvas spans the full window height; the green border only
+    # bounds it horizontally (widgetbook letterboxes vertically when the
+    # window is shorter than the canvas, and the badge band lives above).
+    pad = 1
+    x0, x1 = max(min(xs) - pad, 0), min(max(xs) + pad + 1, w)
+    shot = im.crop((x0, 0, x1, h))
+    # Trim uniform letterbox rows top/bottom (a row is letterbox when >98%%
+    # of its pixels are the same near-uniform colour AND contain no light
+    # story content).
+    import collections
+    sw, sh = shot.size
+    def row_content(y):
+        px = [shot.getpixel((x, y)) for x in range(0, sw, 4)]
+        light = sum(1 for p in px if sum(p) > 200)
+        return light
+    top = 0
+    while top < sh // 2 and row_content(top) < 3:
+        top += 1
+    bot = sh
+    while bot > sh // 2 and row_content(bot - 1) < 3:
+        bot -= 1
+    if bot - top > 40:
+        shot = shot.crop((0, top, sw, bot))
+    shot.save("$path")
+    print(f"cropped {w}x{h} -> {shot.size[0]}x{shot.size[1]}")
+''';
 
 void _usage() {
   stdout.writeln('''

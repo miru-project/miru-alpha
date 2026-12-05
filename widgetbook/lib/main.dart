@@ -1,4 +1,3 @@
-import 'package:flutter/foundation.dart' show TargetPlatform;
 import 'package:forui/forui.dart';
 // Debug-only: initialize the marionette binding so the marionette CLI / MCP
 // can drive AND screenshot the catalog. Must run before any other plugin
@@ -8,13 +7,16 @@ import 'package:forui/forui.dart';
 import 'package:marionette_flutter/marionette_flutter.dart';
 // ignore: depend_on_referenced_packages
 import 'package:marionette_logging/marionette_logging.dart';
+import 'package:hooks_riverpod/hooks_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:miru_alpha/utils/core/i18n.dart';
 import 'package:widgetbook/widgetbook.dart';
 
 import 'catalog_image_proxy.dart';
 import 'story_switcher.dart';
+import 'use_cases/catalog_layout_scope.dart';
 import 'use_cases/core/components.dart';
+import 'use_cases/downloads/downloads_folder.dart';
 import 'use_cases/core_tests/core_tests_folder.dart';
 import 'use_cases/home/home_folder.dart';
 import 'use_cases/library/library_folder.dart';
@@ -89,16 +91,57 @@ class DesignSystemCatalog extends StatelessWidget {
     // re-keys the widgetbook (re-reading initialRoute) whenever the agent
     // selects a new story — no relaunch, no sidebar tapping. See
     // story_switcher.dart.
-    return StorySwitcher(builder: (storyPath) => _catalog(storyPath));
+    //
+    // CatalogLayoutScope is the app's Ctrl+Shift+D twin: one provider holds
+    // the catalog-wide breakpoint, the key handler flips it, and every frame
+    // (phone and desktop) reads the same state — so a story switches between
+    // mobile and desktop like the real app does, on the same key.
+    return ProviderScope(
+      child: CatalogLayoutScope(
+        child: StorySwitcher(builder: (storyPath) => _catalog(storyPath)),
+      ),
+    );
   }
 
   Widget _catalog(String storyPath) {
+    // A `preview:` marker on the selection switches the catalog to widgetbook's
+    // frameless preview mode: the story renders alone, without the sidebar /
+    // knobs / addon chrome. That is the surface a pixel comparison against a
+    // design reference needs -- the chrome would otherwise cover the story and
+    // the capture would be 1280x720 of catalog furniture.
+    final isPreview = storyPath.startsWith('preview:');
+    final barePath = isPreview
+        ? storyPath.substring('preview:'.length)
+        : storyPath;
+
+    // A `chrome-off:` marker (Ctrl+Shift+W, catalog_layout_scope.dart) hides
+    // the widgetbook scaffold while KEEPING the story-selection state: the
+    // panels query param renders the workbench without the navigation and
+    // addons/knobs columns. Unlike preview it is toggled live — the switcher
+    // re-keys the catalog on the file change and the new instance boots
+    // chrome-less on the same story.
+    final isChromeOff = barePath.startsWith(chromeOffMarker);
+    final routePath = isChromeOff
+        ? barePath.substring(chromeOffMarker.length).trim()
+        : barePath;
+
     return Widgetbook.material(
-      initialRoute: storyPath.isNotEmpty
+      initialRoute: routePath.isNotEmpty
           // Built through Uri, not string-concatenated: node names carry the
           // catalog's `·` separator, `%` and `+`, which would otherwise
           // truncate the query.
-          ? Uri(path: '/', queryParameters: {'path': storyPath}).toString()
+          ? Uri(
+              path: '/',
+              queryParameters: {
+                'path': routePath,
+                if (isPreview) 'preview': 'true',
+                // An EMPTY `panels` value parses to an EMPTY set (see
+                // AppRouteConfig.panels: ''.split(',') -> ['']), which
+                // canShowPanel treats as "no panels" — the scaffold-less
+                // surface. Absent keeps all panels.
+                if (isChromeOff) 'panels': '',
+              },
+            ).toString()
           : '/',
       directories: [
         buildDesignSystemFolder(),
@@ -109,6 +152,7 @@ class DesignSystemCatalog extends StatelessWidget {
         buildWatchMirroredFolder(),
         buildReaderMirroredFolder(),
         buildMobileContentFolder(),
+        buildDownloadsFolder(),
         buildLibraryMirroredFolder(),
         buildPrototypingFolder(),
         buildAppPagesFolder(),
