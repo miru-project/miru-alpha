@@ -10,6 +10,7 @@ import 'package:miru_alpha/provider/watch/chapter_watch_cache.dart';
 import 'package:miru_alpha/model/index.dart';
 import 'package:miru_alpha/miru_core/proto/proto.dart' as proto;
 import 'package:miru_alpha/model/watch_result.dart';
+import 'package:miru_alpha/utils/core/log.dart';
 import 'package:miru_alpha/miru_core/proto/generate/proto/extension_model.pb.dart'
     as pb_extension;
 part 'extension_provider.g.dart';
@@ -121,11 +122,47 @@ Future<WatchResult> resolveWatch({
           ),
         );
     final savePath = downloaded.download.savePath;
-    final isExists = File(savePath).existsSync();
-    if (isExists) {
+    // ONLY a finished artifact short-circuits to local. The DB row exists
+    // from the moment the task starts (SyncDB on task creation) with
+    // savePath pointing at the temp page dir — trusting existence alone
+    // served a half-written download to the reader. An in-progress or
+    // paused download falls through to the network watch (the "remote"
+    // source); once the task completes, this resolver picks the local file
+    // up on the next resolve.
+    //
+    // The deliverable must be a FILE: page tasks whose packaging failed or
+    // whose artifact was cleaned up leave savePath pointing at an empty
+    // (but existing) directory — existsSync alone is true there, and the
+    // reader opened a 0/0 chapter instead of streaming. A directory (or a
+    // missing path) falls through to remote.
+    final saveFile = File(savePath);
+    final isFinished =
+        downloaded.download.status == proto.DownloadStatus.COMPLETED &&
+        await saveFile.exists() &&
+        !await Directory(savePath).exists();
+    if (isFinished) {
       return WatchResult(data: downloaded.download);
     }
-    throw Exception('Download file not found');
+    // The row claims COMPLETED but the artifact is gone (deleted on disk,
+    // cleared storage, a failed packaging). Unmark it — the row would
+    // otherwise keep rendering a downloaded check on the detail page for a
+    // chapter that can no longer be read offline. The backend refuses to
+    // downgrade a COMPLETED row, so the record is dropped outright; the
+    // detail page re-reads its download rows on init, so it unchecks on the
+    // next visit.
+    if (downloaded.download.status == proto.DownloadStatus.COMPLETED) {
+      logger.warning(
+        'Download artifact missing for $watchUrl, unmarking: $savePath',
+      );
+      try {
+        await MiruGrpcClient.downloadClient.deleteDownload(
+          proto.DeleteDownloadRequest()..id = downloaded.download.id,
+        );
+      } catch (e) {
+        logger.warning('Failed to unmark dead download row: $e');
+      }
+    }
+    throw Exception('Download not finished or file missing');
   } catch (e) {
     var watchResult = await MiruCoreEndpoint.watch(
       watchUrl,
