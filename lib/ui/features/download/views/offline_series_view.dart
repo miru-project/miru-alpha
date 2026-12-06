@@ -477,7 +477,7 @@ class _EpisodeSearchField extends HookWidget {
     final controller = useTextEditingController();
     return searchField(
       controller: controller,
-      hint: 'download.search_episodes'.i18n,
+      hint: 'download.search_chapters'.i18n,
       onChange: onChanged,
       onSubmit: (_) {},
     );
@@ -495,7 +495,7 @@ class _EpisodeEmptyNotice extends StatelessWidget {
         child: Column(
           children: [
             Text(
-              'download.episodes_empty_title'.i18n,
+              'download.chapters_empty_title'.i18n,
               style: context.theme.typography.body.xs2,
             ),
             const SizedBox(height: 4),

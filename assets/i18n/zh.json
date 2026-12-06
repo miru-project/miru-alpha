@@ -891,7 +891,7 @@
     "page_title": "下载",
     "media_novels": "小说",
     "episodes_count": "{count} 章",
-    "chapters_count": "{count} 话",
+    "chapters_count": "{count} 章",
     "volumes_count": "{count} 卷",
     "undo_cancelled_slot": "已取消 {title}",
     "cancel_slot": "取消 {title}",
@@ -906,11 +906,13 @@
     "empty_title": "还没有下载",
     "empty_body": "打开一个扩展，选择章节，然后点击下载，它就会出现在这里。",
     "empty_browse_extensions": "浏览扩展",
-    "library_summary": "{count} 部剧集 · 已保存 {size}",
+    "library_summary": "{count} 章 · 已保存 {size}",
     "episodes_count_one": "{count} 章",
     "chapters_count_one": "{count} 章",
     "volumes_count_one": "{count} 卷",
-    "series_count": "{count} 部剧集"
+    "series_count": "{count} 章",
+    "search_chapters": "跳转到章节 # 或标题...",
+    "chapters_empty_title": "没有匹配的章节"
   },
   "search": {
     "load_failed": "搜索加载失败",
@@ -1129,7 +1131,8 @@
     "resume_chapter": "继续观看 第 {ep} 章",
     "chapter_number": "第 {n} 章",
     "no_chapters": "无章节",
-    "no_chapters_found": "错误: 未找到章节"
+    "no_chapters_found": "错误: 未找到章节",
+    "remaining_pages": "剩余 {pages} 页"
   },
   "favorite": {
     "add_new_group": "添加新的收藏组",

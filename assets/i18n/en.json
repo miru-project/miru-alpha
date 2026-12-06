@@ -907,13 +907,15 @@
     "close_sheet": "Close",
     "back": "Back",
     "empty_title": "No Downloads Yet",
-    "empty_body": "Open an extension, pick a chapter, and tap Download. It will show up here.",
+    "empty_body": "Open an extension, choose a chapter, and tap Download. It will show up here.",
     "empty_browse_extensions": "Browse Extensions",
-    "library_summary": "{count} series · {size} saved",
+    "library_summary": "{count} chapters · {size} saved",
     "episodes_count_one": "{count} chapter",
     "chapters_count_one": "{count} chapter",
     "volumes_count_one": "{count} volume",
-    "series_count": "{count} series"
+    "series_count": "{count} chapters",
+    "search_chapters": "Jump to chapter # or title...",
+    "chapters_empty_title": "No chapters match"
   },
   "search": {
     "load_failed": "Failed to load search",
@@ -1125,7 +1127,8 @@
     "resume_chapter": "Resume Ch. {ep}",
     "chapter_number": "Chapter {n}",
     "no_chapters": "No chapters",
-    "no_chapters_found": "Error: No chapters found"
+    "no_chapters_found": "Error: No chapters found",
+    "remaining_pages": "{pages} pages remaining"
   },
   "sidebar": {
     "library": "Library",

@@ -209,14 +209,29 @@ class _PlayCta extends ConsumerWidget {
     final target = _targetIndex(ref);
     final episodeName = target == null ? null : _episodeAt(ref, target)?.name;
     final remaining = _remainingMinutes(ref, target);
+    final pagesLeft = _remainingPages(ref, target);
+    // The trailing badge reads the same for every media type: what is left
+    // of the item. A video counts minutes, a manga or novel counts pages.
+    final badge = remaining > 0
+        ? 'media.remaining_time'.fill({'minutes': '$remaining'})
+        : pagesLeft > 0
+        ? 'detail.remaining_pages'.fill({'pages': '$pagesLeft'})
+        : null;
+
+    // The CTA calls a video's playable item an episode and a manga's or
+    // novel's a chapter, so the button reads "Play Ep. 3" for a video and
+    // "Play Ch. 3" for a manga or novel.
+    final isVideo = meta.type == ExtensionType.bangumi;
+    final playKey = isVideo ? 'media.play_episode' : 'detail.play_chapter';
+    final resumeKey = isVideo ? 'media.resume_episode' : 'detail.resume_chapter';
 
     // Two-line CTA: the episode-number action on top, the episode's own
     // name muted underneath (no target renders the bare Play title only).
     final title = target == null
         ? 'common.play'.i18n
-        : remaining > 0
-        ? 'detail.resume_chapter'.fill({'ep': '${target + 1}'})
-        : 'detail.play_chapter'.fill({'ep': '${target + 1}'});
+        : badge != null
+        ? resumeKey.fill({'ep': '${target + 1}'})
+        : playKey.fill({'ep': '${target + 1}'});
     final name = target == null ? null : stripEpisodePrefix(episodeName ?? '');
 
     // Single full-width CTA — see the class doc: the batch-download icon
@@ -226,22 +241,22 @@ class _PlayCta extends ConsumerWidget {
       variant: .primary,
       onPress: enabled ? () => _playNext(context, ref) : null,
       prefix: Icon(FLucideIcons.play, size: 18),
-      suffix: remaining > 0
-          ? Container(
+      suffix: badge == null
+          ? null
+          : Container(
               padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
               decoration: BoxDecoration(
                 color: context.theme.colors.primaryForeground.withAlpha(38),
                 borderRadius: BorderRadius.circular(6),
               ),
               child: Text(
-                'media.remaining_time'.fill({'minutes': '$remaining'}),
+                badge,
                 style: context.theme.typography.body.xs2.copyWith(
                   fontWeight: FontWeight.w500,
                   color: context.theme.colors.primaryForeground,
                 ),
               ),
-            )
-          : null,
+            ),
       // FButton's content row is not flexible, so the two-line column must
       // be wrapped in a Flexible itself — the episode name makes the
       // content far wider than the button's slot.
@@ -285,6 +300,24 @@ class _PlayCta extends ConsumerWidget {
     FCircularProgressStyle progressStyle,
     Widget? child,
   ) => Expanded(child: child ?? const SizedBox.shrink());
+
+  /// The pages left in the target chapter, the manga and novel counterpart
+  /// of the minutes a video has left.
+  ///
+  /// Zero for a video (its position is time) and for a chapter with nothing
+  /// saved yet.
+  int _remainingPages(WidgetRef ref, int? target) {
+    if (target == null || meta.type == ExtensionType.bangumi) return 0;
+    final item = _episodeAt(ref, target);
+    if (item == null) return 0;
+    final historyList = ref.read(detailPr.select((s) => s.historyList));
+    final history = historyList.firstWhereOrNull(
+      (el) => el.url == item.url && el.package == meta.packageName,
+    );
+    if (history == null || history.totalProgress <= 0) return 0;
+    final progress = history.progress.clamp(0, history.totalProgress);
+    return history.totalProgress - progress;
+  }
 
   /// The episode at [index] of the active group.
   ExtensionEpisode? _episodeAt(WidgetRef ref, int index) {
