@@ -11,6 +11,8 @@ library;
 import 'package:miru_alpha/miru_core/proto/proto.dart' as proto;
 import 'package:miru_alpha/ui/features/download/downloads_models.dart';
 import 'package:miru_alpha/utils/core/i18n.dart';
+import 'package:miru_alpha/utils/network/download_wifi_gate.dart';
+import 'package:miru_alpha/utils/network/network_type.dart';
 import 'package:miru_alpha/utils/download/size_format.dart';
 import 'package:miru_alpha/utils/download/download_rate.dart';
 import 'package:miru_alpha/utils/download/progress_unit.dart';
@@ -44,8 +46,37 @@ String sourceName(String package, Map<String, String> names) =>
     names[package] ?? package;
 
 /// The guardrail line for a queue of [queued] units.
-String guardrailSummaryFor(int queued) =>
-    'download.guardrail_wifi'.i18n.fill({'count': '$queued'});
+///
+/// When the wifi-only gate is HOLDING the queue the text says so — a row
+/// reading "N queued" above a queue that is not moving is the confusion
+/// this strip exists to prevent.
+String guardrailSummaryFor(
+  int queued, {
+  bool waitingForNetwork = false,
+  DownloadNetworkPolicy? policy,
+}) {
+  if (waitingForNetwork) {
+    // Name the POLICY in the hold text: "wifi only" holding on a
+    // mobile-only device reads differently from "mobile only" holding on
+    // wifi. The generic "network policy" wording covers both without a
+    // combinatorial key set.
+    return 'download.guardrail_holding'.i18n.fill({
+      'policy': downloadNetworkPolicyName(policy),
+    });
+  }
+  return 'download.guardrail_wifi'.i18n.fill({'count': '$queued'});
+}
+
+/// The policy's display name for the hold text. Null falls back to the
+/// stored setting's name.
+String downloadNetworkPolicyName(DownloadNetworkPolicy? policy) {
+  final p = policy ?? downloadNetworkPolicy();
+  return switch (p) {
+    DownloadNetworkPolicy.wifiOnly => 'settings.policy_wifi_only'.i18n,
+    DownloadNetworkPolicy.mobileOnly => 'settings.policy_mobile_only'.i18n,
+    DownloadNetworkPolicy.both => 'settings.policy_both'.i18n,
+  };
+}
 
 /// The storage-budget line beside it: bytes occupied under the download path.
 String guardrailBudgetFor(int usedBytes) =>

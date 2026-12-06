@@ -321,6 +321,7 @@ class DownloadsHubModel {
     required this.libraryTotalCount,
     required this.guardrailSummary,
     required this.freeSpaceText,
+    this.waitingForNetwork = false,
     required this.attentionCount,
     required this.attentionSubtitle,
     this.attentionTitles = const [],
@@ -345,6 +346,11 @@ class DownloadsHubModel {
 
   /// e.g. `Wi-Fi only · 112 queued`.
   final String guardrailSummary;
+
+  /// True when the device's interfaces do not satisfy the stored network
+  /// policy; the guardrail's wifi half renders in the attention colour and
+  /// taps into the setting.
+  final bool waitingForNetwork;
   final String freeSpaceText;
 
   /// Failed units needing a retry or a source switch.

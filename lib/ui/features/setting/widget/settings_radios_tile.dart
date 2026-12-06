@@ -49,17 +49,27 @@ class SettingsRadiosTile extends HookWidget with FTileMixin {
     if (isMobileLayout) {
       return FSelectMenuTile(
         enabled: enabled,
+        // `initial` seeds the tile's OWN notifier: without it the internal
+        // selection starts empty, and — worse — the tile keeps its own
+        // controller across rebuilds, so a value persisted elsewhere never
+        // shows. The mirror below is updated in onChange for the label.
         selectControl: FMultiValueControl<String>.managedRadio(
+          initial: selected.value,
           onChange: (value) {
+            selected.value = value.first;
             onChanged(value.first);
           },
         ),
 
+        // The stored value is often a RAW enum/string ('wifiOnly', 'en') —
+        // look the LABEL up through the same map the menu builds, falling
+        // back to .i18n so an unknown stored value still renders something.
         detailsBuilder: (_, val, _) {
-          if (val.isEmpty) {
-            val.add(selected.value);
-          }
-          return Text(val.first.toString().i18n);
+          final entries = (entry == null)
+              ? {for (final e in radios) e: e.i18n}
+              : {for (final e in entry!) e.value: e.title.i18n};
+          final label = entries[selected.value] ?? selected.value.i18n;
+          return Text(label);
         },
         subtitle: subtitle == null ? null : Text(subtitle!.i18n),
         menu: (entry == null)

@@ -298,6 +298,17 @@
     "login": "登录"
   },
   "settings": {
+    "group_storage": "下载",
+    "download_directory_information": "下载文件的存储位置",
+    "network_policy_information": "下载可使用的网络",
+    "preferred_quality_information": "下载面板默认选中的画质",
+    "group_storage_information": "下载文件的存储位置",
+    "group_network": "下载网络",
+    "group_network_information": "下载可使用的网络",
+    "group_video": "视频下载",
+    "group_video_information": "视频下载的首选画质",
+    "group_queue": "队列",
+    "group_queue_information": "并发数与队列可见性",
     "labels": {
       "content": {
         "name": "内容",
@@ -513,7 +524,18 @@
       "name": "关于"
     },
     "network": {
-      "name": "设置网络"
+      "name": "设置网络",
+      "transport": "后端传输方式",
+      "transport_information": "优先使用 Unix 套接字，同时保留本地 TCP 回退。重启应用后生效。",
+      "transport_tcp": "TCP（本地回环）",
+      "transport_unix": "Unix 套接字（文件系统）",
+      "transport_abstract": "Unix 套接字（抽象命名空间）",
+      "uds_address": "Unix 套接字地址",
+      "uds_address_hint": "套接字路径或抽象名称，留空使用默认（miru.sock）",
+      "priority": "连接优先级",
+      "priority_information": "两个端点都可用时优先尝试哪个，另一个作为自动回退。",
+      "priority_uds": "Unix 套接字优先",
+      "priority_tcp": "TCP 优先"
     },
     "proxy": {
       "name": "设置代理",
@@ -529,6 +551,25 @@
     "select_download_directory": "请选择下载保存的目录。在 Android 上，这将使用存储访问框架。",
     "select_directory": "选择目录",
     "select_download_directory_tip": "选择下载目录",
+    "download_title": "下载",
+    "download_information": "存储、网络、画质与并发",
+    "download_storage": "存储",
+    "download_network": "网络",
+    "network_policy": "下载网络",
+    "preferred_quality": "首选画质",
+    "preferred_quality_unset": "总是询问 — 打开下载面板时选最高画质",
+    "preferred_quality_unset_hint": "不记忆画质",
+    "preferred_quality_hint": "默认选 {quality}，或不超过它的最接近档位",
+    "network_policy_wifiOnly_hint": "仅通过 Wi-Fi 下载 — 即使两者都已连接也不使用移动数据",
+    "network_policy_mobileOnly_hint": "仅通过移动数据下载",
+    "network_policy_both_hint": "使用任何可用的网络接口下载",
+    "policy_wifi_only": "仅 Wi-Fi",
+    "policy_mobile_only": "仅移动数据",
+    "policy_both": "Wi-Fi 与移动数据",
+    "download_queue": "队列",
+    "download_directory_unset": "未设置 — 将使用应用目录",
+    "hide_missing_downloads": "隐藏缺失的下载",
+    "hide_missing_downloads_hint": "文件已不在磁盘上的条目将被隐藏，展开后可见",
     "update": {
       "idle": "更新",
       "check_now": "检查更新",
@@ -771,6 +812,7 @@
     "error_loading_downloads": "加载下载失败",
     "convert_failed": "转换 {title} 为 MP4 失败",
     "max_concurrent": "最大同时下载数",
+    "max_concurrent_hint": "同时进行的下载数量",
     "all_downloads": "所有下载",
     "device_storage": "设备存储",
     "temp": "临时",
@@ -819,6 +861,7 @@
     "retry_hint": "重试或切换失败项目的来源",
     "full_queue": "完整队列",
     "guardrail_wifi": "仅 Wi-Fi · {count} 个排队中",
+    "guardrail_holding": "已暂停 — 下载网络设为 {policy} 且当前不可用，点按可更改。",
     "guardrail_free": "剩余 {size}",
     "search_queue": "搜索标题、章节或扩展...",
     "tab_all": "全部 ({count})",
@@ -912,7 +955,8 @@
     "volumes_count_one": "{count} 卷",
     "series_count": "{count} 章",
     "search_chapters": "跳转到章节 # 或标题...",
-    "chapters_empty_title": "没有匹配的章节"
+    "chapters_empty_title": "没有匹配的章节",
+    "held_by_policy": "已暂停 — 下载网络策略阻止了当前连接"
   },
   "search": {
     "load_failed": "搜索加载失败",

@@ -353,14 +353,30 @@ class RouterUtil {
           ),
           StatefulShellBranch(
             routes: [
-              for (final item in SideBarName.values)
-                GoRoute(
-                  path: "/settings/${item.name}",
-                  pageBuilder: (context, state) => noTransitionPage(
-                    state: state,
-                    child: SettingPage(selected: item),
-                  ),
+              // The branch's ROOT is the settings LANDING LIST
+              // (/settings/general) — every other section hangs off it as a
+              // CHILD route, so the navigation stack reads
+              // /settings/general > /settings/<section> and Android back
+              // from a section pops to the list instead of emptying the
+              // stack ("popped the last page off of the stack" assertion).
+              GoRoute(
+                path: '/settings/general',
+                pageBuilder: (context, state) => noTransitionPage(
+                  state: state,
+                  child: const SettingPage(selected: SideBarName.general),
                 ),
+                routes: [
+                  for (final item in SideBarName.values)
+                    if (item != SideBarName.general)
+                      GoRoute(
+                        path: item.name,
+                        pageBuilder: (context, state) => noTransitionPage(
+                          state: state,
+                          child: SettingPage(selected: item),
+                        ),
+                      ),
+                ],
+              ),
               GoRoute(
                 path: "/extensionSettings",
                 pageBuilder: (context, state) {

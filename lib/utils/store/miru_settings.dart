@@ -2,6 +2,7 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:material_ui/material_ui.dart';
+
 import 'package:miru_alpha/model/model.dart';
 import 'package:miru_alpha/utils/core/log.dart';
 import 'package:miru_alpha/utils/core/miru_directory.dart';
@@ -179,6 +180,7 @@ class MiruSettings {
     SettingKey.downloadQuality: "",
     SettingKey.downloadConcurrent: "3",
     SettingKey.hideMissingDownloads: "true",
+    SettingKey.downloadNetworkPolicy: 'wifiOnly',
     SettingKey.mangaFitMode: "fitWidth",
     SettingKey.mangaCanvasBackground: "black",
     // Brightness defaults to auto: the reader should not take the screen's
@@ -496,6 +498,12 @@ class SettingKey {
   // are hidden in the desktop download list unless the user expands "show
   // missing" files.
   static const hideMissingDownloads = 'hideMissingDownloads';
+
+  /// The download network policy, stored as the
+  /// [DownloadNetworkPolicy.name] (`wifiOnly` | `mobileOnly` | `both`).
+  /// The download pipeline reads it at every queue and retry point; the
+  /// downloads hub's guardrail strip is the tappable shortcut to the setting.
+  static const downloadNetworkPolicy = 'downloadNetworkPolicy';
   static const proxyActivate = 'ProxyActivate';
   static const proxyList = 'ProxyList';
   static const searchHistory = 'SearchHistory';

@@ -246,7 +246,7 @@ class ExtensionDesktopView extends HookConsumerWidget {
                               size: 15,
                             ),
                             title: Text('extension.repos'.i18n),
-                            onPress: () => context.go('/settings/extension'),
+                            onPress: () => context.go('/settings/general/extension'),
                           ),
                           FTile(
                             prefix: const Icon(FLucideIcons.link, size: 15),

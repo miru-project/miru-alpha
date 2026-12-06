@@ -432,7 +432,7 @@ void _openRepoSettings(BuildContext context) {
     );
     return;
   }
-  context.go('/settings/extension');
+  context.go('/settings/general/extension');
 }
 
 /// 44x44 header tap target (the mobile touch minimum) around a 20px glyph;

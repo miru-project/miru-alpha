@@ -7,7 +7,10 @@ import 'package:miru_alpha/model/extension_meta_data.dart';
 import 'package:miru_alpha/model/model.dart';
 import 'package:path/path.dart' as p;
 
+import 'package:miru_alpha/ui/core/core/toast.dart';
+import 'package:miru_alpha/utils/core/i18n.dart';
 import 'package:miru_alpha/utils/core/log.dart';
+import 'package:miru_alpha/utils/network/download_wifi_gate.dart';
 import 'package:miru_alpha/utils/core/miru_directory.dart';
 import 'package:miru_alpha/utils/store/miru_settings.dart';
 import 'package:riverpod_annotation/riverpod_annotation.dart';
@@ -375,11 +378,12 @@ class DownloadSheetController extends _$DownloadSheetController {
         _ => null,
       };
       final pages = switch (resolved) {
-        pb_extension.ExtensionAllWatch() => resolved.hasManga()
-            ? resolved.manga.urls
-            : (resolved.hasFikushon()
-                  ? [for (final c in resolved.fikushon.content) c]
-                  : const <String>[]),
+        pb_extension.ExtensionAllWatch() =>
+          resolved.hasManga()
+              ? resolved.manga.urls
+              : (resolved.hasFikushon()
+                    ? [for (final c in resolved.fikushon.content) c]
+                    : const <String>[]),
         pb_extension.ExtensionMangaWatch() => resolved.urls,
         pb_extension.ExtensionFikushonWatch() => [
           for (final c in resolved.content) c,
@@ -585,16 +589,24 @@ class DownloadSheetController extends _$DownloadSheetController {
 
   /// Extracts the page list from a resolved per-type watch and queues it.
   Future<int> _downloadResolvedPages(dynamic resolved) async {
+    // The network policy gates EVERY queue point, direct page downloads
+    // included: the sheet path is a fresh task start, the same thing
+    // requeueDownload refuses to do on a held policy.
+    if (await downloadNetworkBlocked()) {
+      showSimpleToast('download.held_by_policy'.i18n);
+      return -1;
+    }
     final pages = switch (resolved) {
       pb_extension.ExtensionMangaWatch() => resolved.urls,
       pb_extension.ExtensionFikushonWatch() => [
         for (final c in resolved.content) c,
       ],
-      pb_extension.ExtensionAllWatch() => resolved.hasManga()
-          ? resolved.manga.urls
-          : (resolved.hasFikushon()
-                ? [for (final c in resolved.fikushon.content) c]
-                : const <String>[]),
+      pb_extension.ExtensionAllWatch() =>
+        resolved.hasManga()
+            ? resolved.manga.urls
+            : (resolved.hasFikushon()
+                  ? [for (final c in resolved.fikushon.content) c]
+                  : const <String>[]),
       _ => const <String>[],
     };
     if (pages.isEmpty) {
@@ -602,9 +614,8 @@ class DownloadSheetController extends _$DownloadSheetController {
     }
     final headers = switch (resolved) {
       pb_extension.ExtensionMangaWatch() => resolved.headers,
-      pb_extension.ExtensionAllWatch() when resolved.hasManga() => resolved
-          .manga
-          .headers,
+      pb_extension.ExtensionAllWatch() when resolved.hasManga() =>
+        resolved.manga.headers,
       _ => const <String, String>{},
     };
     final dir = await MiruDirectory.getTempDownloadDirectory();
@@ -630,7 +641,14 @@ class DownloadSheetController extends _$DownloadSheetController {
   }
 
   /// The one write the backend needs: queue the download of the chosen url.
+  /// Returns -1 (nothing queued) when the network policy holds the start.
   Future<int> download() async {
+    // The network policy gates EVERY queue point: this is a fresh task
+    // start, the same thing requeueDownload refuses to do on a held policy.
+    if (await downloadNetworkBlocked()) {
+      showSimpleToast('download.held_by_policy'.i18n);
+      return -1;
+    }
     final url = state.downloadUrl;
     if (url == null) throw StateError('nothing resolved to download');
     // The CTA is disabled while loading, but a stale frame or a double tap can
@@ -643,10 +661,8 @@ class DownloadSheetController extends _$DownloadSheetController {
     // back to the process CWD, so the download started and landed somewhere the
     // app never looked. Same directory the old inline path used.
     final dir = await MiruDirectory.getTempDownloadDirectory();
-    final isManga = state.target.category ==
-        proto.DownloadCategory.manga;
-    final isNovel = state.target.category ==
-        proto.DownloadCategory.novel;
+    final isManga = state.target.category == proto.DownloadCategory.manga;
+    final isNovel = state.target.category == proto.DownloadCategory.novel;
     final response = await MiruGrpcClient.downloadClient.download(
       proto.DownloadRequest(
         // A page chapter carries the WHOLE url list (pipe-separated — the

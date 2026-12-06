@@ -39,56 +39,61 @@ class SettingsInputTile extends StatelessWidget with FTileMixin {
           FLucideIcons.chevronsLeftRightEllipsis,
           color: context.theme.colors.mutedForeground,
         ),
-        onPress: () {
-          showMiruDialog(
-            context: context,
-            title: Text(title.i18n),
-            actions: [
-              FButton(
-                size: .sm,
-                child: Text('common.confirm'.i18n),
-                onPress: () => Navigator.of(context).pop(),
-              ),
-              if (defaultValue == null)
-                FButton(
-                  size: .sm,
-                  variant: .outline,
-                  child: Text('common.cancel'.i18n),
-                  onPress: () => Navigator.of(context).pop(),
-                )
-              else
-                FButton(
-                  size: .sm,
-                  variant: .destructive,
-                  child: Text('common.reset'.i18n),
-                  onPress: () {
-                    onChanged(defaultValue!);
-                    Navigator.of(context).pop();
-                  },
-                ),
-            ],
-            body: Form(
-              child: Column(
-                crossAxisAlignment: .start,
-                mainAxisSize: .min,
-                children: [
-                  if (description != null)
-                    Padding(
-                      padding: .only(bottom: 10),
-                      child: Text(description!.i18n),
-                    ),
-                  FTextField(
-                    hint: hintText?.i18n,
-                    control: FTextFieldControl.managed(
-                      initial: TextEditingValue(text: initialValue),
-                      onChange: (value) => onChanged(value.text),
-                    ),
+        // A tile with its own tap action (the download directory's system
+        // picker) owns the row — the type-a-path dialog is the fallback for
+        // tiles without one.
+        onPress:
+            onTap ??
+            () {
+              showMiruDialog(
+                context: context,
+                title: Text(title.i18n),
+                actions: [
+                  FButton(
+                    size: .sm,
+                    child: Text('common.confirm'.i18n),
+                    onPress: () => Navigator.of(context).pop(),
                   ),
+                  if (defaultValue == null)
+                    FButton(
+                      size: .sm,
+                      variant: .outline,
+                      child: Text('common.cancel'.i18n),
+                      onPress: () => Navigator.of(context).pop(),
+                    )
+                  else
+                    FButton(
+                      size: .sm,
+                      variant: .destructive,
+                      child: Text('common.reset'.i18n),
+                      onPress: () {
+                        onChanged(defaultValue!);
+                        Navigator.of(context).pop();
+                      },
+                    ),
                 ],
-              ),
-            ),
-          );
-        },
+                body: Form(
+                  child: Column(
+                    crossAxisAlignment: .start,
+                    mainAxisSize: .min,
+                    children: [
+                      if (description != null)
+                        Padding(
+                          padding: .only(bottom: 10),
+                          child: Text(description!.i18n),
+                        ),
+                      FTextField(
+                        hint: hintText?.i18n,
+                        control: FTextFieldControl.managed(
+                          initial: TextEditingValue(text: initialValue),
+                          onChange: (value) => onChanged(value.text),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              );
+            },
       );
     }
     return SettingBaseTile(

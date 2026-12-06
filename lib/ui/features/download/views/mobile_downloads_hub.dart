@@ -123,7 +123,11 @@ class MobileDownloadsHub extends ConsumerWidget {
           // there. The rows themselves still carry their own episode
           // counts ("3 episodes · 1.2 GB").
           libraryTotalCount: library.length,
-          guardrailSummary: guardrailSummaryFor(queuedUnits),
+          guardrailSummary: guardrailSummaryFor(
+            queuedUnits,
+            waitingForNetwork: state.waitingForNetwork,
+          ),
+          waitingForNetwork: state.waitingForNetwork,
           freeSpaceText: storage == null
               ? '—'
               : guardrailBudgetFor(storage.totalBytes.toInt()),
@@ -237,8 +241,18 @@ class MobileDownloadsHub extends ConsumerWidget {
           onRemoveBatch: (batch) =>
               _removeBatch(context, state, notifier, batch),
           onRestoreBatch: (batch) => notifier.restoreRemovedBatch(batch.id),
+          // Navigate to the SETTINGS BRANCH (bottom nav flips to Settings)
+          // with the download section open on top of the landing list —
+          // /settings/general > /settings/download. The section is a CHILD
+          // route, so its back chevron pops to the list instead of
+          // emptying the stack ("popped the last page off of the stack").
+          // go() — NOT push(): a push leaves the navigation shell on the
+          // downloads branch (the bottom nav keeps highlighting Downloads)
+          // while the settings page renders on top of it. go() SWITCHES to
+          // the settings branch: the nav bar's selected icon moves to
+          // Settings.
           onOpenPreferences: () =>
-              context.push('/settings/${SideBarName.download.name}'),
+              context.go('/settings/general/${SideBarName.download.name}'),
           // The empty state's one action: the extensions tab is where a
           // download is actually started, so it is the only honest way
           // forward from a downloads area that has nothing in it.

@@ -234,6 +234,8 @@ class DownloadsHubView extends HookConsumerWidget {
               child: DownloadHubStatusCard(
                 summary: model.guardrailSummary,
                 freeSpace: model.freeSpaceText,
+                waitingForNetwork: model.waitingForNetwork,
+                onOpenPreferences: onOpenPreferences ?? () {},
                 attentionTitle:
                     model.attentionCount > 0 &&
                         filter.value == DownloadMediaFilter.all

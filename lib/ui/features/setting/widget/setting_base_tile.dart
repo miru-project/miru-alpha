@@ -36,13 +36,22 @@ class SettingBaseTile extends StatelessWidget with FTileMixin {
 
   @override
   Widget build(BuildContext context) {
-    var name = '$title.name'.i18n;
-    var information = '$title.information'.i18n;
+    // Call sites pass either a base key ('settings.x') or a fully-suffixed
+    // one ('settings.x.name'). Derive from the BASE either way: appending
+    // '.name'/'.information' to a suffixed key ('settings.x.name.name')
+    // misses, and the subtitle lookup 'settings.x.name.information' misses
+    // with it — which is why every slider/toggle row showed an empty
+    // description.
+    final base = title.endsWith('.name') || title.endsWith('.information')
+        ? title.substring(0, title.lastIndexOf('.'))
+        : title;
+    var name = '$base.name'.i18n;
+    var information = '$base.information'.i18n;
 
     // Check if the keys actually returned translated values
-    final hasProperI18n = name != '$title.name';
+    final hasProperI18n = name != '$base.name';
     final titleText = hasProperI18n ? name : title.i18n;
-    final subtitleText = hasProperI18n && information != '$title.information'
+    final subtitleText = hasProperI18n && information != '$base.information'
         ? information
         : subtitle?.i18n;
 

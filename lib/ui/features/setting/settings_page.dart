@@ -13,6 +13,7 @@ import 'package:miru_alpha/utils/router/router_util.dart';
 import 'setting_extension.dart';
 import 'setting_log.dart';
 import 'setting_player.dart';
+import 'setting_download.dart';
 
 import 'package:miru_alpha/utils/core/i18n.dart';
 import 'package:miru_alpha/ui/core/index.dart';
@@ -46,6 +47,7 @@ const settingsSections = <(SideBarName, String, IconData)>[
   (SideBarName.extension, 'settings.extension.name', FLucideIcons.blocks),
   (SideBarName.player, 'settings.player.name', FLucideIcons.tv),
   (SideBarName.network, 'settings.miru_core.name', FLucideIcons.serverCog),
+  (SideBarName.download, 'download.page_title', FLucideIcons.download),
   (SideBarName.advanced, 'settings.logging.name', FLucideIcons.scrollText),
   (SideBarName.developer, 'common.developer', FLucideIcons.code),
 ];
@@ -89,8 +91,10 @@ class SettingsSectionBody extends ConsumerWidget {
       case SideBarName.tracking:
         return const Center();
       case SideBarName.download:
-        // return SettingDownload();
-        return const Center();
+        return SettingScaffold(
+          title: 'download.page_title'.i18n,
+          child: const SettingDownload(),
+        );
       case SideBarName.developer:
         return SettingScaffold(
           title: 'common.developer'.i18n,
@@ -120,11 +124,96 @@ class SettingPage extends ConsumerStatefulWidget {
   createState() => _SettingItemsState();
 }
 
-class _SettingItemsState extends ConsumerState<SettingPage> {
-  void _pushtoPage(BuildContext context, Widget page) =>
-      Navigator.of(context).push(RouterUtil.createRoute(page));
+/// The MOBILE section page: a pushed child route
+/// (`/settings/general/<name>`) must render THE SECTION, not the landing
+/// list again — it previously re-rendered the landing list, so "Miru Core",
+/// "Extension" (repo manager) and every other section looked "missing" on
+/// a phone. The section body needs `isMobileLayout: true` so its
+/// [SettingGroup]s render as Forui tile groups instead of desktop cards.
+class _MobileSectionPage extends StatelessWidget {
+  const _MobileSectionPage({required this.name});
+
+  final SideBarName name;
+
   @override
   Widget build(BuildContext context) {
+    switch (name) {
+      case SideBarName.general:
+        return SettingScaffold(
+          title: 'common.general'.i18n,
+          child: SettingGeneral(isMobileLayout: true),
+        );
+      case SideBarName.extension:
+        return SettingScaffold(
+          title: 'settings.extension.name'.i18n,
+          child: SettingExtension(isMobile: true),
+        );
+      case SideBarName.player:
+        return SettingScaffold(
+          title: 'settings.player.name'.i18n,
+          child: SettingPlayer(),
+        );
+      case SideBarName.network:
+        return SettingScaffold(
+          title: 'settings.miru_core.name'.i18n,
+          child: SettingNetwork(isMobileLayout: true),
+        );
+      case SideBarName.download:
+        return SettingScaffold(
+          title: 'download.page_title'.i18n,
+          child: const SettingDownload(isMobileLayout: true),
+        );
+      case SideBarName.advanced:
+        return SettingScaffold(
+          title: 'settings.logging.name'.i18n,
+          child: SettingLog(),
+        );
+      case SideBarName.developer:
+        return SettingScaffold(
+          title: 'common.developer'.i18n,
+          child: Column(
+            children: [
+              OutterCard(
+                title: 'common.developer'.i18n,
+                child: SettingPressTile(
+                  isMobileLayout: false,
+                  title: 'common.developer'.i18n,
+                  subtitle: 'Open DevTools for JS extensions',
+                  prefix: Icon(FLucideIcons.terminal),
+                  onPress: () {},
+                ),
+              ),
+            ],
+          ),
+        );
+      default:
+        return SettingScaffold(
+          title: 'common.settings'.i18n,
+          child: const SizedBox.shrink(),
+        );
+    }
+  }
+}
+
+class _SettingItemsState extends ConsumerState<SettingPage> {
+  // Sections are REAL child routes of /settings/general — pushing them by
+  // route (not by anonymous widget page) is what keeps a pushable,
+  // poppable stack: an anonymous route has no match, so go_router consumed
+  // the LANDING match on pop and emptied the stack
+  // ("popped the last page off of the stack").
+  void _pushtoSection(BuildContext context, SideBarName name) =>
+      context.push('/settings/general/${name.name}');
+  @override
+  Widget build(BuildContext context) {
+    // A DEEP-LINKED section (every tap on the landing list, plus the
+    // downloads hub's sliders button) renders THE SECTION on mobile:
+    // previously every non-general selection fell through to the landing
+    // list again, so "Miru Core" (transport/priority) and "Extension"
+    // (repo manager) looked missing on a phone. The desktop shell keeps
+    // its sidebar layout below.
+    if (widget.selected != SideBarName.general) {
+      return _MobileSectionPage(name: widget.selected);
+    }
     return MiruScaffold.mobile(
       sliverHeaders: [
         SimpleSliverHeaderDelegate(
@@ -152,11 +241,12 @@ class _SettingItemsState extends ConsumerState<SettingPage> {
                     suffix: Icon(FLucideIcons.chevronRight),
                     subtitle: Text('settings.general.information'.i18n),
                     onPress: () {
-                      _pushtoPage(
-                        context,
-                        SettingScaffold(
-                          title: 'common.general'.i18n,
-                          child: SettingGeneral(isMobileLayout: true),
+                      Navigator.of(context).push(
+                        RouterUtil.createRoute(
+                          SettingScaffold(
+                            title: 'common.general'.i18n,
+                            child: SettingGeneral(isMobileLayout: true),
+                          ),
                         ),
                       );
                     },
@@ -174,15 +264,10 @@ class _SettingItemsState extends ConsumerState<SettingPage> {
                     subtitle: Text('settings.extension.information'.i18n),
                     // details: const Text('Forus Labs (5G)'),
                     suffix: Icon(FLucideIcons.chevronRight),
-                    onPress: () {
-                      _pushtoPage(
-                        context,
-                        SettingScaffold(
-                          title: 'settings.extension.name'.i18n,
-                          child: SettingExtension(isMobile: true),
-                        ),
-                      );
-                    },
+                    onPress: () => _pushtoSection(
+                      context,
+                      SideBarName.extension,
+                    ),
                   ),
                   FTile(
                     prefix: Icon(FLucideIcons.serverCog),
@@ -190,15 +275,23 @@ class _SettingItemsState extends ConsumerState<SettingPage> {
                     subtitle: Text('settings.miru_core.information'.i18n),
                     // details: const Text('Forus Labs (5G)'),
                     suffix: Icon(FLucideIcons.chevronRight),
-                    onPress: () {
-                      _pushtoPage(
-                        context,
-                        SettingScaffold(
-                          title: 'settings.miru_core.name'.i18n,
-                          child: SettingNetwork(isMobileLayout: true),
-                        ),
-                      );
-                    },
+                    onPress: () => _pushtoSection(
+                      context,
+                      SideBarName.network,
+                    ),
+                  ),
+                  // The download settings (storage, network policy, quality,
+                  // concurrency) — the section the downloads hub's sliders
+                  // button deep-links to.
+                  FTile(
+                    prefix: Icon(FLucideIcons.download),
+                    title: Text('download.page_title'.i18n),
+                    subtitle: Text('settings.download_information'.i18n),
+                    suffix: Icon(FLucideIcons.chevronRight),
+                    onPress: () => _pushtoSection(
+                      context,
+                      SideBarName.download,
+                    ),
                   ),
                 ],
               ),
@@ -212,15 +305,10 @@ class _SettingItemsState extends ConsumerState<SettingPage> {
                     title: Text('common.player'.i18n),
                     subtitle: Text('settings.watch.information'.i18n),
                     suffix: Icon(FLucideIcons.chevronRight),
-                    onPress: () {
-                      _pushtoPage(
-                        context,
-                        SettingScaffold(
-                          title: 'settings.player.name'.i18n,
-                          child: SettingPlayer(isMobileLayout: true),
-                        ),
-                      );
-                    },
+                    onPress: () => _pushtoSection(
+                      context,
+                      SideBarName.player,
+                    ),
                   ),
                   FTile(
                     prefix: Icon(FLucideIcons.bookOpen),
@@ -241,15 +329,10 @@ class _SettingItemsState extends ConsumerState<SettingPage> {
                     title: Text('settings.logging.name'.i18n),
                     subtitle: Text('settings.logging.information'.i18n),
                     suffix: Icon(FLucideIcons.chevronRight),
-                    onPress: () {
-                      _pushtoPage(
-                        context,
-                        SettingScaffold(
-                          title: 'settings.logging.name'.i18n,
-                          child: SettingLog(isMobileLayout: true),
-                        ),
-                      );
-                    },
+                    onPress: () => _pushtoSection(
+                      context,
+                      SideBarName.advanced,
+                    ),
                   ),
                   FTile(
                     prefix: Icon(FLucideIcons.code),
@@ -322,7 +405,10 @@ class _DesktopSettingsBody extends StatelessWidget {
                     selected: selected == name,
                     icon: Icon(icon),
                     label: Text(labelKey.i18n),
-                    onPress: () => context.go('/settings/${name.name}'),
+                    // Desktop deep-links to the CHILD route: the sidebar item
+                    // is a section switch inside one page, and the child route
+                    // is what the deep-link URL names.
+                    onPress: () => context.go('/settings/general/${name.name}'),
                   ),
               ],
             ),

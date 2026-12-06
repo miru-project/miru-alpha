@@ -478,13 +478,12 @@ class MobileDetailTile extends ConsumerWidget {
         final provider = downloadSheetControllerProvider(target);
         taskId = await ref.read(provider.notifier).downloadPagesDirectly();
       } else {
-        taskId = await showDownloadSheet(
-          context: context,
-          target: target,
-        );
+        taskId = await showDownloadSheet(context: context, target: target);
       }
       if (!context.mounted) return;
-      if (taskId == null) return;
+      // null = user dismissed the sheet; -1 = the network policy held the
+      // start and its toast already explained why.
+      if (taskId == null || taskId < 0) return;
       showSimpleToast('media.download_started'.i18n);
     } catch (e) {
       logger.severe('Failed to start download: $e');

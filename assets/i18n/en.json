@@ -301,6 +301,17 @@
     "load_failed": "Failed to load tracking"
   },
   "settings": {
+    "group_storage": "Download",
+    "download_directory_information": "Where downloaded files are written",
+    "network_policy_information": "Which connections downloads may use",
+    "preferred_quality_information": "The rung the download sheet preselects",
+    "group_storage_information": "Where downloaded files are written",
+    "group_network": "Download network",
+    "group_network_information": "Which connections downloads may use",
+    "group_video": "Video downloads",
+    "group_video_information": "Preferred quality for video downloads",
+    "group_queue": "Queue",
+    "group_queue_information": "Concurrency and visibility of queued downloads",
     "labels": {
       "content": {
         "name": "Content",
@@ -516,7 +527,18 @@
       "name": "About"
     },
     "network": {
-      "name": "Setting Network"
+      "name": "Setting Network",
+      "transport": "Backend transport",
+      "transport_information": "Unix socket first, localhost TCP kept as fallback. Applies after an app restart.",
+      "transport_tcp": "TCP (localhost)",
+      "transport_unix": "Unix socket (filesystem)",
+      "transport_abstract": "Unix socket (abstract)",
+      "uds_address": "Unix socket address",
+      "uds_address_hint": "Socket path, or abstract name. Empty = default (miru.sock)",
+      "priority": "Connection priority",
+      "priority_information": "Which endpoint is dialed first while both are up; the other stays as automatic fallback.",
+      "priority_uds": "Unix socket first",
+      "priority_tcp": "TCP first"
     },
     "proxy": {
       "name": "Setting Proxy",
@@ -532,6 +554,25 @@
     "select_download_directory": "Please select a target directory for your downloads. On Android, this will use the Storage Access Framework.",
     "select_directory": "Select Directory",
     "select_download_directory_tip": "Select Download Directory",
+    "download_title": "Downloads",
+    "download_information": "Storage, network, quality and concurrency",
+    "download_storage": "Storage",
+    "download_network": "Network",
+    "network_policy": "Download network",
+    "preferred_quality": "Preferred quality",
+    "preferred_quality_unset": "Always ask — the sheet opens at the top rung",
+    "preferred_quality_unset_hint": "No quality is remembered",
+    "preferred_quality_hint": "Preselect {quality}, or the nearest rung at or below it",
+    "network_policy_wifiOnly_hint": "Download only over Wi-Fi — mobile data is never used, even when both are on",
+    "network_policy_mobileOnly_hint": "Download only over mobile data",
+    "network_policy_both_hint": "Download over whichever interface is available",
+    "policy_wifi_only": "Wi-Fi only",
+    "policy_mobile_only": "Mobile data only",
+    "policy_both": "Wi-Fi & mobile data",
+    "download_queue": "Queue",
+    "download_directory_unset": "Not set — downloads fall back to the app directory",
+    "hide_missing_downloads": "Hide missing downloads",
+    "hide_missing_downloads_hint": "Entries whose file is no longer on disk are hidden until you expand them",
     "update": {
       "idle": "Updates",
       "check_now": "Check for updates",
@@ -774,6 +815,7 @@
     "error_loading_downloads": "Error loading downloads",
     "convert_failed": "Failed to convert {title} to MP4",
     "max_concurrent": "Max concurrent downloads",
+    "max_concurrent_hint": "How many downloads run at once",
     "all_downloads": "All Downloads",
     "device_storage": "Device Storage",
     "temp": "Temp",
@@ -822,6 +864,7 @@
     "retry_hint": "Retry or switch sources for failed items",
     "full_queue": "Full Queue",
     "guardrail_wifi": "Wi-Fi only · {count} queued",
+    "guardrail_holding": "Holding — download network is set to {policy} and it is not available right now. Tap to change.",
     "guardrail_free": "{size} free",
     "search_queue": "Search title, chapter, or extension...",
     "tab_all": "All ({count})",
@@ -915,7 +958,8 @@
     "volumes_count_one": "{count} volume",
     "series_count": "{count} chapters",
     "search_chapters": "Jump to chapter # or title...",
-    "chapters_empty_title": "No chapters match"
+    "chapters_empty_title": "No chapters match",
+    "held_by_policy": "Held — the download network policy is blocking this connection"
   },
   "search": {
     "load_failed": "Failed to load search",

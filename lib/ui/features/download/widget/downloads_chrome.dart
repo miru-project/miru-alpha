@@ -171,15 +171,26 @@ class DownloadsSectionHeader extends StatelessWidget {
 
 /// The Wi-Fi / free-space guardrail strip: the constraint and the budget on
 /// one line so an overnight batch never surprises the user at breakfast.
+///
+/// The LEFT HALF — the "icon + wifi-only" text — is an FTappable that opens
+/// the download settings page: the constraint it names is a SETTING, so the
+/// strip is the setting's shortcut, not a dead readout. When the gate is
+/// actively HOLDING the queue (wifi-only on, device on mobile data) the icon
+/// and text render in the warning colour so the hold is visible without
+/// opening anything.
 class DownloadGuardrailStrip extends StatelessWidget {
   const DownloadGuardrailStrip({
     super.key,
     required this.summary,
     required this.freeSpace,
+    required this.waitingForNetwork,
+    required this.onOpenPreferences,
   });
 
   final String summary;
   final String freeSpace;
+  final bool waitingForNetwork;
+  final VoidCallback onOpenPreferences;
 
   @override
   Widget build(BuildContext context) {
@@ -189,20 +200,36 @@ class DownloadGuardrailStrip extends StatelessWidget {
     // 24px line) inside a 40px strip, so the padding is 8px rather than the
     // 10px a 20px line would need. body.xs2 made the strip 36px and it read
     // as a sliver against the search field below.
+    //
+    // Holding state gets the warning colour: a queue that is not moving
+    // while the text says "N queued" is exactly the confusion this colour
+    // exists to explain.
+    final holding = waitingForNetwork;
+    // FColors has no amber ramp (established in the paused-slot
+    // readout below); the error ramp is the app's standing
+    // attention colour.
+    final holdColor = holding ? colors.error : colors.mutedForeground;
     return MiruCard(
       child: Padding(
         padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
         child: Row(
           children: [
-            Icon(FLucideIcons.wifi, size: 16, color: colors.mutedForeground),
-            const SizedBox(width: 8),
             Expanded(
-              child: Text(
-                summary,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: typography.body.sm.copyWith(
-                  color: colors.mutedForeground,
+              child: FTappable(
+                onPress: onOpenPreferences,
+                child: Row(
+                  children: [
+                    Icon(FLucideIcons.wifi, size: 16, color: holdColor),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: Text(
+                        summary,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: typography.body.sm.copyWith(color: holdColor),
+                      ),
+                    ),
+                  ],
                 ),
               ),
             ),
@@ -230,6 +257,8 @@ class DownloadHubStatusCard extends StatelessWidget {
     super.key,
     required this.summary,
     required this.freeSpace,
+    required this.waitingForNetwork,
+    required this.onOpenPreferences,
     this.attentionTitle,
     this.attentionSubtitle,
     this.attentionSeries = const [],
@@ -240,6 +269,12 @@ class DownloadHubStatusCard extends StatelessWidget {
 
   final String summary;
   final String freeSpace;
+
+  /// True when the device's interfaces do not satisfy the stored network
+  /// policy; the guardrail's wifi half renders in the attention colour and
+  /// taps into the setting.
+  final bool waitingForNetwork;
+  final VoidCallback onOpenPreferences;
 
   /// Null when nothing needs attention; the alert row is then omitted.
   final String? attentionTitle;
@@ -280,21 +315,38 @@ class DownloadHubStatusCard extends StatelessWidget {
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
+            // The wifi-only half is TAPPABLE and routes into the download
+            // settings — the constraint it names is a SETTING, so the strip
+            // is that setting's shortcut, not a dead readout. When the gate
+            // is holding the queue the row renders in the attention colour.
             Row(
               children: [
-                Icon(
-                  FLucideIcons.wifi,
-                  size: 16,
-                  color: colors.mutedForeground,
-                ),
-                const SizedBox(width: 8),
                 Expanded(
-                  child: Text(
-                    summary,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: typography.body.sm.copyWith(
-                      color: colors.mutedForeground,
+                  child: FTappable(
+                    onPress: onOpenPreferences,
+                    child: Row(
+                      children: [
+                        Icon(
+                          FLucideIcons.wifi,
+                          size: 16,
+                          color: waitingForNetwork
+                              ? colors.error
+                              : colors.mutedForeground,
+                        ),
+                        const SizedBox(width: 8),
+                        Expanded(
+                          child: Text(
+                            summary,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: typography.body.sm.copyWith(
+                              color: waitingForNetwork
+                                  ? colors.error
+                                  : colors.mutedForeground,
+                            ),
+                          ),
+                        ),
+                      ],
                     ),
                   ),
                 ),

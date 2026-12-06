@@ -11,6 +11,8 @@ import 'package:miru_alpha/utils/core/i18n.dart';
 import 'package:miru_alpha/ui/core/core/toast.dart';
 import 'package:miru_alpha/utils/download/download_rate.dart';
 import 'package:miru_alpha/utils/store/miru_settings.dart';
+import 'package:miru_alpha/utils/network/download_wifi_gate.dart';
+import 'package:miru_alpha/utils/network/network_type.dart';
 import 'package:miru_alpha/utils/core/miru_directory.dart';
 import 'package:miru_alpha/data/repositories/download_repository.dart';
 import 'package:miru_alpha/data/services/download_service.dart';
@@ -43,6 +45,15 @@ class DownloadState {
   /// requests from repeated scroll notifications.
   final bool isLoadingMoreHistory;
 
+  /// The live network class the gate last observed. The guardrail strip
+  /// flips its readout (and the queue holds) when this changes.
+  final NetworkType networkType;
+
+  /// True when the device's interfaces do not satisfy the stored network
+  /// policy: the queue HOLDS — no new task starts and failed tasks do not
+  /// auto-retry. The guardrail strip names the policy in its hold text.
+  final bool waitingForNetwork;
+
   /// The measured transfer rate of each running task, keyed by task id.
   ///
   /// The backend's progress row carries no speed and no ETA, so the rate is
@@ -60,6 +71,8 @@ class DownloadState {
     this.tempStorageBytes = 0,
     this.isLoadingMoreHistory = false,
     this.rates = const {},
+    this.networkType = NetworkType.unknown,
+    this.waitingForNetwork = false,
   });
 
   DownloadState copyWith({
@@ -72,6 +85,8 @@ class DownloadState {
     int? tempStorageBytes,
     bool? isLoadingMoreHistory,
     Map<int, DownloadRate>? rates,
+    NetworkType? networkType,
+    bool? waitingForNetwork,
   }) {
     return DownloadState(
       history: history ?? this.history,
@@ -83,6 +98,8 @@ class DownloadState {
       tempStorageBytes: tempStorageBytes ?? this.tempStorageBytes,
       isLoadingMoreHistory: isLoadingMoreHistory ?? this.isLoadingMoreHistory,
       rates: rates ?? this.rates,
+      networkType: networkType ?? this.networkType,
+      waitingForNetwork: waitingForNetwork ?? this.waitingForNetwork,
     );
   }
 
@@ -113,6 +130,7 @@ bool _isProcessingStatus(proto.DownloadStatus status) {
 @Riverpod(keepAlive: true)
 class DownloadNotifier extends _$DownloadNotifier {
   StreamSubscription? _subscription;
+  StreamSubscription<NetworkType>? _networkSubscription;
   final Set<String> _processedTasks = {};
 
   /// User-defined task order from drag reordering. Preserved across stream
@@ -139,8 +157,10 @@ class DownloadNotifier extends _$DownloadNotifier {
   AsyncValue<DownloadState> build() {
     _init();
 
+    _startNetworkWatch();
     ref.onDispose(() {
       _subscription?.cancel();
+      _networkSubscription?.cancel();
       _pollTimer?.cancel();
     });
 
@@ -323,6 +343,49 @@ class DownloadNotifier extends _$DownloadNotifier {
     _pollTimer = Timer.periodic(const Duration(seconds: 3), (_) {
       refreshActiveStatus();
     });
+  }
+
+  // ---- Wi-Fi-only gate -------------------------------------------------
+
+  /// Re-evaluates the network-policy hold and updates the state's fields.
+  ///
+  /// The gate is APP-SIDE on purpose: the backend has no connectivity sense,
+  /// so "which interfaces may download" can only be enforced where the
+  /// queueing decisions are made — here, before a task starts or a failed
+  /// one retries.
+  Future<void> _evaluateNetworkGate() async {
+    final policy = downloadNetworkPolicy();
+    final type = await NetworkWatcher.current();
+    final waiting = !NetworkWatcher.allowedBy(type, policy);
+    final current = state.value;
+    if (current == null) return;
+    if (current.networkType == type && current.waitingForNetwork == waiting) {
+      return;
+    }
+    state = AsyncData(
+      current.copyWith(networkType: type, waitingForNetwork: waiting),
+    );
+    if (waiting) {
+      logger.info('Downloads held: policy is ${policy.name} and the device '
+          'is on ${type.name}');
+    }
+  }
+
+  /// True when a NEW download must not start right now: the device's current
+  /// interfaces do not satisfy the stored policy. `both` never blocks; a
+  /// device holding BOTH wifi and mobile satisfies every policy — only a
+  /// mobile-only device under a wifiOnly policy holds.
+  Future<bool> _blockedByWifiPolicy() =>
+      downloadNetworkBlocked();
+
+  void _startNetworkWatch() {
+    // Initial evaluation once the first state lands; the gate writes into
+    // the existing AsyncData rather than fighting the loading state.
+    Future.microtask(_evaluateNetworkGate);
+    _networkSubscription?.cancel();
+    _networkSubscription = NetworkWatcher.stream.listen(
+      (_) => _evaluateNetworkGate(),
+    );
   }
 
   void _startStream() {
@@ -1047,6 +1110,14 @@ class DownloadNotifier extends _$DownloadNotifier {
     required proto.DownloadMediaType mediaType,
     required proto.DownloadCategory category,
   }) async {
+    // WIFI-ONLY GATE: the task stays where it is (cancelled/failed rows
+    // remain visible for a manual retry) instead of silently burning mobile
+    // data. The hub's guardrail strip says why nothing is moving.
+    if (await _blockedByWifiPolicy()) {
+      logger.info('Requeue of "$title" held: wifi-only is on and the device '
+          'is on mobile data');
+      return;
+    }
     if (url.isEmpty) {
       showSimpleToast('download.requeue_failed'.i18n);
       return;

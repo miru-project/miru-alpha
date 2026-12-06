@@ -195,12 +195,14 @@ class DownloadSheet extends HookConsumerWidget {
               if (state.step != DownloadSheetStep.mirror)
                 FButton(
                   // No url yet (still resolving, or the extension returned
-                  // nothing) means there is nothing to queue.
+                  // nothing) means there is nothing to queue. A held network
+                  // policy returns -1 (nothing queued): keep the sheet open so
+                  // the toast explains why.
                   onPress: !canConfirm
                       ? null
                       : () async {
                           final taskId = await controller.download();
-                          if (context.mounted) {
+                          if (taskId >= 0 && context.mounted) {
                             Navigator.of(context).pop(taskId);
                           }
                         },
