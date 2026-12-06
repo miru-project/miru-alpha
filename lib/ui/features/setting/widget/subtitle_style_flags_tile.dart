@@ -18,6 +18,7 @@ class SubtitleStyleFlagsTile extends StatefulWidget with FTileMixin {
     super.key,
     required this.onChanged,
     this.enabled = true,
+    this.isMobileLayout = false,
   });
 
   /// Persists one style property and re-pushes it into the live player. The
@@ -25,6 +26,10 @@ class SubtitleStyleFlagsTile extends StatefulWidget with FTileMixin {
   /// the other three are booleans.
   final void Function(String key, String value) onChanged;
   final bool enabled;
+
+  /// Mobile renders the row as a Forui tile with the buttons in its details
+  /// slot; desktop keeps the label+control card row.
+  final bool isMobileLayout;
 
   @override
   State<SubtitleStyleFlagsTile> createState() => _SubtitleStyleFlagsTileState();
@@ -78,56 +83,66 @@ class _SubtitleStyleFlagsTileState extends State<SubtitleStyleFlagsTile> {
 
   @override
   Widget build(BuildContext context) {
+    final buttons = Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        _FlagButton(
+          icon: FLucideIcons.bold,
+          on: _bold,
+          enabled: widget.enabled,
+          semanticsLabel: 'settings.player.subtitle_weight.bold'.i18n,
+          onToggle: (_) =>
+              _toggle(_bold, SettingKey.subtitleFontWeight, 'bold', 'normal'),
+        ),
+        const SizedBox(width: 6),
+        _FlagButton(
+          icon: FLucideIcons.italic,
+          on: _italic,
+          enabled: widget.enabled,
+          semanticsLabel: 'settings.player.subtitle_italic.name'.i18n,
+          onToggle: (_) =>
+              _toggle(_italic, SettingKey.subtitleItalic, 'true', 'false'),
+        ),
+        const SizedBox(width: 6),
+        _FlagButton(
+          icon: FLucideIcons.underline,
+          on: _underline,
+          enabled: widget.enabled,
+          semanticsLabel: 'settings.player.subtitle_underline.name'.i18n,
+          onToggle: (_) => _toggle(
+            _underline,
+            SettingKey.subtitleUnderline,
+            'true',
+            'false',
+          ),
+        ),
+        const SizedBox(width: 6),
+        _FlagButton(
+          icon: FLucideIcons.strikethrough,
+          on: _strikeout,
+          enabled: widget.enabled,
+          semanticsLabel: 'settings.player.subtitle_strikeout.name'.i18n,
+          onToggle: (_) => _toggle(
+            _strikeout,
+            SettingKey.subtitleStrikeout,
+            'true',
+            'false',
+          ),
+        ),
+      ],
+    );
+
+    // Mobile: a Forui tile with the buttons in its details slot. Desktop:
+    // the label+control card row via SettingBaseTile.
+    if (widget.isMobileLayout) {
+      return FTile(
+        title: Text('settings.player.subtitle_style_flags.name'.i18n),
+        details: buttons,
+      );
+    }
     return SettingBaseTile(
       title: 'settings.player.subtitle_style_flags',
-      child: Row(
-        mainAxisAlignment: MainAxisAlignment.end,
-        children: [
-          _FlagButton(
-            icon: FLucideIcons.bold,
-            on: _bold,
-            enabled: widget.enabled,
-            semanticsLabel: 'settings.player.subtitle_weight.bold'.i18n,
-            onToggle: (_) =>
-                _toggle(_bold, SettingKey.subtitleFontWeight, 'bold', 'normal'),
-          ),
-          const SizedBox(width: 6),
-          _FlagButton(
-            icon: FLucideIcons.italic,
-            on: _italic,
-            enabled: widget.enabled,
-            semanticsLabel: 'settings.player.subtitle_italic.name'.i18n,
-            onToggle: (_) =>
-                _toggle(_italic, SettingKey.subtitleItalic, 'true', 'false'),
-          ),
-          const SizedBox(width: 6),
-          _FlagButton(
-            icon: FLucideIcons.underline,
-            on: _underline,
-            enabled: widget.enabled,
-            semanticsLabel: 'settings.player.subtitle_underline.name'.i18n,
-            onToggle: (_) => _toggle(
-              _underline,
-              SettingKey.subtitleUnderline,
-              'true',
-              'false',
-            ),
-          ),
-          const SizedBox(width: 6),
-          _FlagButton(
-            icon: FLucideIcons.strikethrough,
-            on: _strikeout,
-            enabled: widget.enabled,
-            semanticsLabel: 'settings.player.subtitle_strikeout.name'.i18n,
-            onToggle: (_) => _toggle(
-              _strikeout,
-              SettingKey.subtitleStrikeout,
-              'true',
-              'false',
-            ),
-          ),
-        ],
-      ),
+      child: buttons,
     );
   }
 }

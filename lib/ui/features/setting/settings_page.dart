@@ -151,7 +151,7 @@ class _MobileSectionPage extends StatelessWidget {
       case SideBarName.player:
         return SettingScaffold(
           title: 'settings.player.name'.i18n,
-          child: SettingPlayer(),
+          child: SettingPlayer(isMobileLayout: true),
         );
       case SideBarName.network:
         return SettingScaffold(
@@ -275,10 +275,20 @@ class _SettingItemsState extends ConsumerState<SettingPage> {
                     subtitle: Text('settings.miru_core.information'.i18n),
                     // details: const Text('Forus Labs (5G)'),
                     suffix: Icon(FLucideIcons.chevronRight),
-                    onPress: () => _pushtoSection(
-                      context,
-                      SideBarName.network,
-                    ),
+                    // Same push pattern as General: a plain
+                    // RouterUtil.createRoute page, not the go_router child
+                    // route — the two sections must navigate and transition
+                    // identically on mobile.
+                    onPress: () {
+                      Navigator.of(context).push(
+                        RouterUtil.createRoute(
+                          SettingScaffold(
+                            title: 'settings.miru_core.name'.i18n,
+                            child: SettingNetwork(isMobileLayout: true),
+                          ),
+                        ),
+                      );
+                    },
                   ),
                   // The download settings (storage, network policy, quality,
                   // concurrency) — the section the downloads hub's sliders

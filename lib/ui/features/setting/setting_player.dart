@@ -199,6 +199,7 @@ List<FTileMixin> buildSubtitleTypographyTiles(
       ),
     ),
     SubtitleStyleFlagsTile(
+      isMobileLayout: isMobileLayout,
       enabled: enabled,
       onChanged: (key, value) =>
           writeSubtitleSetting(ref, key, value, vidPr: vidPr),
