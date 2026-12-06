@@ -87,6 +87,10 @@ class SettingsSliderTile extends HookWidget with FTileMixin {
   Widget build(BuildContext context) {
     final val = useState(value);
 
+    final badge = FBadge(
+      variant: .secondary,
+      child: Text(_readout(val.value), maxLines: 1, overflow: .ellipsis),
+    );
     final tile = SettingBaseTile(
       title: title,
       subtitle: subtitle,
@@ -95,13 +99,9 @@ class SettingsSliderTile extends HookWidget with FTileMixin {
           ? () =>
                 _useWheel ? _openWheel(context, val) : _openSlider(context, val)
           : null,
-      child: Align(
-        alignment: .centerRight,
-        child: FBadge(
-          variant: .secondary,
-          child: Text(_readout(val.value), maxLines: 1, overflow: .ellipsis),
-        ),
-      ),
+      child: isMobileLayout
+          ? badge
+          : Align(alignment: .centerRight, child: badge),
     );
 
     if (!enabled) return tile;
@@ -121,13 +121,8 @@ class SettingsSliderTile extends HookWidget with FTileMixin {
           mainAxisSize: MainAxisSize.min,
           children: [
             FSlider(
-              // Lifted, not managed: a managed control reads `initial` once,
-              // so a dialog rebuilt with a new value would keep the old thumb.
-              control: FSliderControl.liftedContinuous(
-                value: FSliderValue(
-                  max: (val.value - min).clamp(0, max - min),
-                  min: min,
-                ),
+              control: FSliderControl.managedContinuous(
+                initial: FSliderValue(max: val.value.clamp(0, 1)),
                 stepPercentage: stepPercentage > 0 ? stepPercentage : null,
                 onChange: (FSliderValue newValue) {
                   val.value = newValue.max;
@@ -137,10 +132,13 @@ class SettingsSliderTile extends HookWidget with FTileMixin {
               tooltipBuilder: (_, double fraction) => Text(_readout(fraction)),
             ),
             const SizedBox(height: 12),
-            Text(
-              _readout(val.value),
-              style: context.theme.typography.body.sm.copyWith(
-                color: context.theme.colors.mutedForeground,
+            ValueListenableBuilder<double>(
+              valueListenable: val,
+              builder: (context, value, child) => Text(
+                _readout(value),
+                style: context.theme.typography.body.sm.copyWith(
+                  color: context.theme.colors.mutedForeground,
+                ),
               ),
             ),
           ],
