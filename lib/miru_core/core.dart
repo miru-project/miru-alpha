@@ -36,6 +36,61 @@ class Core {
   static String get host => _configField('address', '127.0.0.1');
   static String get baseUrl => 'http://$host:$port';
 
+  /// The listener transport the config selects: "tcp", "unix" or "abstract".
+  /// UDS-capable platforms (Linux, Android) default to FILESYSTEM ("unix"):
+  /// the socket lives in the app-private dir, so it inherits that dir's DAC
+  /// permissions (0600/0660, app uid only) AND its SELinux app_data_file
+  /// label — other apps cannot even traverse the path. The abstract
+  /// namespace has no DAC wall and leaks its name via /proc/net/unix, which
+  /// makes filesystem the safer default. The backend also binds the TCP
+  /// pair, so every consumer can still fall back to localhost. Other
+  /// platforms are TCP-only no matter what the config says.
+  static String get transport {
+    if (!(Platform.isLinux || Platform.isAndroid)) return 'tcp';
+    return _configField('transport', 'unix');
+  }
+
+  /// The Unix-socket endpoint base. HARDCODED — deliberately not
+  /// configurable: the frontend and the Go backend must derive the SAME
+  /// endpoint, and a config-writable address invites exactly the
+  /// frontend/backend disagreement that shows up as "connection refused".
+  /// Filesystem sockets bind `<base>.grpc`/`.http`; the abstract namespace
+  /// uses [udsBase] as the name.
+  static const String udsBase = 'miru.sock';
+
+  /// Kept for call-site compatibility; always [udsBase].
+  static String get udsAddress => udsBase;
+
+  /// Which endpoint the client tries FIRST while both are up: "uds"
+  /// (default) or "tcp" — mirrored from the core config's
+  /// `transportPriority`. A failed first attempt falls back to the other
+  /// transport at connect time; this only sets the order.
+  static String get transportPriority =>
+      _configField('transportPriority', 'uds');
+
+  /// The gRPC port from the config; null when absent/invalid so the caller
+  /// applies the historical port+1 convention.
+  static String? get grpcPort {
+    final v = _configField('gRPCPort', '');
+    if (v.isEmpty) return null;
+    return v;
+  }
+
+  /// Rewrites the transport keys in the config file. [loadConfig] must have
+  /// run first; the write happens synchronously so the change is on disk
+  /// before the core isolate reads it (a transport switch needs a core
+  /// restart — the isolate boots once per process).
+  static void setTransport(String transport, [String? priority]) {
+    if (configData == null) return;
+    configData!['transport'] = transport;
+    if (priority != null) configData!['transportPriority'] = priority;
+    try {
+      File(configLoc).writeAsStringSync(jsonEncode(configData));
+    } catch (e) {
+      logger.warning('Failed to persist transport config: $e');
+    }
+  }
+
   static String _configField(String key, String fallback) {
     if (configData case final Map<String, dynamic> data) {
       final value = data[key];
@@ -104,6 +159,17 @@ class Core {
       "address": "127.0.0.1",
       "port": "3000",
       "gRPCPort": "3001",
+      // UDS transports (Linux/Android): "unix" binds filesystem sockets at
+      // <appSupportDir>/<udsAddress>.grpc/.http (the app-private dir walls
+      // them off with DAC + SELinux — the safer default); "abstract" names
+      // "@<udsAddress>-grpc"/"-http" sockets; "tcp" keeps the classic
+      // localhost pair. The chosen transport's listeners bind IN ADDITION
+      // to the TCP pair, which always stays as fallback. The written
+      // default honors the platform: unix on Linux/Android, tcp elsewhere.
+      "transport": Platform.isLinux || Platform.isAndroid ? "unix" : "tcp",
+      // Which endpoint the CLIENT tries first while both are up.
+      "udsAddress": "",
+      "transportPriority": "uds",
     };
 
     defaultConfig.forEach((key, value) {
@@ -113,6 +179,25 @@ class Core {
         shouldWrite = true;
       }
     });
+    // A config written before the transport keys existed carries the OLD
+    // static default ("transport": "tcp", written by defaultConfig itself,
+    // so the missing-key fill above never touches it) — it would pin the
+    // install to TCP forever. Repair it: on a UDS-capable platform a
+    // literal "tcp" that predates the UDS work is upgraded to the platform
+    // default. The udsAddress key is NOT consulted — earlier builds wrote
+    // "udsAddress": "" alongside, so its presence proves nothing. An
+    // explicit user choice ("unix"/other) is left alone.
+    final writtenTransport = config['transport'];
+    if (writtenTransport == 'tcp' &&
+        (Platform.isLinux || Platform.isAndroid) &&
+        config['transportPriority'] == null) {
+      logger.info(
+        'Config carries legacy "transport": "tcp" from an older build — '
+        'upgrading to the platform default "abstract"',
+      );
+      config['transport'] = 'abstract';
+      shouldWrite = true;
+    }
     // Also ensure the fields are non-empty, e.g. an old config could carry an
     // empty string that would otherwise break port resolution on the backend.
     for (final key in ["address", "port", "gRPCPort"]) {

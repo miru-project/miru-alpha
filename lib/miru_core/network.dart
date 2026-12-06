@@ -48,9 +48,32 @@ class CoreNetwork {
     while (true) {
       try {
         await MiruGrpcClient.coreClient.helloMiru(proto.HelloMiruRequest());
-        logger.info('Miru core loaded (gRPC)');
+        // The definitive connected line: which transport actually answered,
+        // after any UDS-first -> TCP fallback. Fires once per connection
+        // attempt cycle, so a transport switch is visible in miru.log.
+        logger.info(
+          'miruCore gRPC connected via ${MiruGrpcClient.connectedVia}',
+        );
         return;
       } catch (e) {
+        // DIAGNOSTIC: raw-dial the UDS candidates on the first failures AND
+        // once more ~1s in (round 10, well after the isolate reports
+        // loaded), so logcat shows the exact errno both during boot and
+        // after the server should have bound. ECONNREFUSED at round 10
+        // means the server never bound the abstract name; EACCES/13 means
+        // SELinux; CONNECTED means the server is fine and the problem was
+        // only the boot race.
+        if (failedCount < 3 || failedCount == 10) {
+          unawaited(MiruGrpcClient.probeRawUds());
+        }
+        // A failed probe means "no backend yet" on the very first rounds —
+        // the core isolate only starts spawning HERE (loadMiruCore below),
+        // so treating round one as "UDS is broken" would lock the client to
+        // TCP even when the abstract socket is fine. The client therefore
+        // ALTERNATES between its candidates while the server is down and
+        // re-resolves the configured priority once connected; see
+        // [MiruGrpcClient.rebuildOnTcpFallback] for the round budget.
+        MiruGrpcClient.rebuildOnTcpFallback();
         // The first failure spawns the isolate (failedCount == 0 and
         // 0 % 600 == 0). Later re-attempts (one per minute) cover an isolate
         // that never started: a debugger's pause-on-start can strand the

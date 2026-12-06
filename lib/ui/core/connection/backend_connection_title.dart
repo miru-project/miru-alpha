@@ -2,6 +2,7 @@ import 'package:flutter/widgets.dart';
 import 'package:forui/forui.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
 import 'package:miru_alpha/miru_core/core.dart';
+import 'package:miru_alpha/miru_core/grpc_client.dart';
 import 'package:miru_alpha/provider/backend_connection_provider.dart';
 import 'package:miru_alpha/utils/core/i18n.dart';
 
@@ -11,8 +12,9 @@ import 'package:miru_alpha/utils/core/i18n.dart';
 const _swapDuration = Duration(milliseconds: 800);
 
 /// Title block driven by the backend connection gate: while the core is
-/// connecting, the connecting status (`Connecting` + `server:port`) renders;
-/// once online the status slides up and out as [title] slides up into place.
+/// connecting, the connecting status (`Connecting` + current endpoint)
+/// renders; once online the status slides up and out as [title] slides up
+/// into place.
 ///
 /// Mobile mounts it in the home top bar (over `Home`), the desktop sidebar
 /// header over the `Miru Alpha` brand row.
@@ -21,6 +23,17 @@ class BackendConnectionTitle extends ConsumerWidget {
 
   /// The real title, shown once the backend is online.
   final Widget title;
+
+  /// The endpoint the backend connection actually uses, for the connecting
+  /// status line: the UDS socket name when the transport is one, else the
+  /// classic host:port.
+  static String _endpointLabel() {
+    final via = MiruGrpcClient.connectedVia;
+    if (via.startsWith('uds')) {
+      return '${Core.udsBase} ($via)';
+    }
+    return '${Core.host}:${Core.port} ($via)';
+  }
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -52,7 +65,7 @@ class BackendConnectionTitle extends ConsumerWidget {
                   ),
                 ),
                 Text(
-                  '${Core.host}:${Core.port}',
+                  _endpointLabel(),
                   style: typography.body.xs2.copyWith(
                     color: colors.mutedForeground,
                     height: 1.1,
