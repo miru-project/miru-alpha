@@ -1,5 +1,6 @@
 import 'package:widgetbook/widgetbook.dart';
 
+import 'settings_general_mobile.dart';
 import 'settings_update_alert.dart';
 import 'subtitle_style_controls.dart';
 
@@ -13,6 +14,10 @@ WidgetbookFolder buildSettingsFolder() {
       WidgetbookComponent(
         name: 'SettingsUpdateAlert',
         useCases: settingsUpdateAlertUseCases(),
+      ),
+      WidgetbookComponent(
+        name: 'SettingsGeneral · mobile',
+        useCases: settingsGeneralMobileUseCases(),
       ),
       ...buildSubtitleSettingsComponents(),
     ],

@@ -140,6 +140,24 @@ class ThemeUtils {
     );
   }
 
+  /// The swatch colour that represents a base colour in a palette picker.
+  ///
+  /// It is the scale's mid-tone (`mutedForeground`), not the background: every
+  /// light base paints a white background, so a background swatch would make
+  /// all seven bases look identical.
+  static Color baseColorSwatch(String base, {required bool light}) {
+    final scale = (baseColorsData[base] ?? baseColorsData['zinc'])!;
+    return Color((light ? scale.light : scale.dark).mutedForeground);
+  }
+
+  /// The swatch of an accent colour name. `'none'` inherits the base colour,
+  /// so it has no colour of its own — the picker renders it as the empty dot.
+  static Color primaryColorSwatch(String primary, {required bool light}) {
+    final pair = primaryColorsData[primary];
+    if (pair == null) return const Color(0x00000000);
+    return Color(light ? pair.light.primary : pair.dark.primary);
+  }
+
   /// Resolves the [MiruPlatformTheme] (desktop + touch variants) for the given
   /// 2-dimensional [base] and [primary] selection. [tintStrength] controls how
   /// strongly the base hue tints the light `background`/`card` surfaces.

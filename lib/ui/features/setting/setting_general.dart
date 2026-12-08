@@ -15,9 +15,20 @@ import 'package:miru_alpha/provider/app_update_provider.dart';
 class SettingGeneral extends HookConsumerWidget {
   const SettingGeneral({super.key, this.isMobileLayout = false});
   final bool isMobileLayout;
+
+  /// Whether the app currently paints with the light palette, so the
+  /// palette rows' swatches match the live theme.
+  static bool _isLight(BuildContext context) =>
+      context.theme.colors.brightness == Brightness.light;
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final c = ref.read(applicationControllerProvider.notifier);
+    // The wheel mirrors its own selection, but the stored value is the
+    // source of truth on the page: a pick made on another surface (a reload,
+    // the accent picker) must repaint this row.
+    final baseColor = ref.watch(
+      applicationControllerProvider.select((s) => s.baseColor),
+    );
     return ListView(
       // Bottom inset so the dialog/page floor never slices the last tile's
       // subtitle or its selector border mid-line (the list edge otherwise
@@ -109,20 +120,31 @@ class SettingGeneral extends HookConsumerWidget {
                 ),
               ],
             ),
-            SettingsRadiosTile.detailed(
+            // The base colour list is a palette, not a set of words: the
+            // mobile pinwheel keeps every swatch reachable in one swipe; the
+            // desktop surface keeps the inline dropdown.
+            SettingsRadiosTile.pinwheel(
               isMobileLayout: isMobileLayout,
               title: 'settings.labels.base_color.name',
               subtitle: 'settings.labels.base_color.information',
-              value: MiruSettings.getSettingSync<String>(SettingKey.baseColor),
+              value: baseColor,
               onChanged: (val) => c.changeBaseColor(val),
               entry: baseColorNames
                   .map(
-                    (e) =>
-                        RadioTileEntry(value: e, title: 'settings.labels.$e'),
+                    (e) => RadioTileEntry(
+                      value: e,
+                      title: 'settings.labels.$e',
+                      swatch: ThemeUtils.baseColorSwatch(
+                        e,
+                        light: _isLight(context),
+                      ),
+                    ),
                   )
                   .toList(),
             ),
-            SettingsRadiosTile.detailed(
+            // 18 discrete accents: the mobile pinwheel keeps the whole list
+            // one swipe away; the desktop surface keeps the inline dropdown.
+            SettingsRadiosTile.pinwheel(
               isMobileLayout: isMobileLayout,
               title: 'settings.labels.primary_color.name',
               subtitle: 'settings.labels.primary_color.information',
@@ -132,8 +154,14 @@ class SettingGeneral extends HookConsumerWidget {
               onChanged: (val) => c.changePrimaryColor(val),
               entry: primaryColorNames
                   .map(
-                    (e) =>
-                        RadioTileEntry(value: e, title: 'settings.labels.$e'),
+                    (e) => RadioTileEntry(
+                      value: e,
+                      title: 'settings.labels.$e',
+                      swatch: ThemeUtils.primaryColorSwatch(
+                        e,
+                        light: _isLight(context),
+                      ),
+                    ),
                   )
                   .toList(),
             ),

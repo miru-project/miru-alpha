@@ -84,14 +84,15 @@ class SettingNetwork extends HookConsumerWidget {
                 ),
                 menu: [
                   for (final entry in _transportChoices.entries)
-                    FSelectTile(title: Text(entry.value.i18n), value: entry.key),
+                    FSelectTile(
+                      title: Text(entry.value.i18n),
+                      value: entry.key,
+                    ),
                 ],
                 title: Text('settings.network.transport'.i18n),
                 subtitle: Text('settings.network.transport_information'.i18n),
                 detailsBuilder: (_, values, _) => Text(
-                  values
-                      .map((v) => _transportChoices[v]?.i18n ?? v)
-                      .join(', '),
+                  values.map((v) => _transportChoices[v]?.i18n ?? v).join(', '),
                 ),
               )
             else
@@ -155,7 +156,10 @@ class SettingNetwork extends HookConsumerWidget {
                 ),
                 menu: [
                   for (final entry in _priorityChoices.entries)
-                    FSelectTile(title: Text(entry.value.i18n), value: entry.key),
+                    FSelectTile(
+                      title: Text(entry.value.i18n),
+                      value: entry.key,
+                    ),
                 ],
                 title: Text('settings.network.priority'.i18n),
                 subtitle: Text('settings.network.priority_information'.i18n),
