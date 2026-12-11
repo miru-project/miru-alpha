@@ -5,10 +5,47 @@ import 'package:miru_alpha/utils/store/database_service.dart';
 import 'package:riverpod_annotation/riverpod_annotation.dart';
 part 'history_page_provider.g.dart';
 
+/// The series a history row belongs to: one extension + one detail page.
+///
+/// Rows with no [History.detailUrl] (legacy rows written before the field
+/// existed) fall back to their own episode URL, so each stays its own series
+/// instead of collapsing every legacy row of a package into one.
+typedef HistorySeriesKey = ({String package, String detailUrl});
+
+HistorySeriesKey historySeriesKey(History row) => (
+  package: row.package,
+  detailUrl: row.detailUrl.isNotEmpty ? row.detailUrl : row.url,
+);
+
+/// Collapses per-episode history rows to the newest row of each series.
+///
+/// The store keeps one row per episode watched, which is what the readers
+/// need (per-episode resume + read badges), but a history list rendering
+/// every row shows the same series once per episode. List surfaces (the
+/// History page, the home continue rails) render this instead: one entry
+/// per series, carrying the latest episode's progress, newest first. The
+/// input is not mutated and need not be pre-sorted.
+List<History> consolidateLatestBySeries(List<History> rows) {
+  final sorted = [...rows]..sort((a, b) => b.date.compareTo(a.date));
+  final seen = <HistorySeriesKey>{};
+  return [
+    for (final row in sorted)
+      if (seen.add(historySeriesKey(row))) row,
+  ];
+}
+
 class HistoryPageState {
   final List<History> history;
   final List<History> filteredHistory;
   HistoryPageState({required this.history, required this.filteredHistory});
+
+  /// [filteredHistory] collapsed to one entry per series (see
+  /// [consolidateLatestBySeries]) — what the History page and the home
+  /// continue rails render, so a series appears once, at its latest
+  /// episode. Derived on read rather than stored, so it can never drift
+  /// from [filteredHistory] when the notifier rewrites the other fields.
+  List<History> get latestBySeries =>
+      consolidateLatestBySeries(filteredHistory);
 
   HistoryPageState copyWith({
     List<History>? history,
@@ -79,6 +116,29 @@ class HistoryPageNotifier extends _$HistoryPageNotifier {
           .toList(),
     );
     DatabaseService.deleteHistoryByPackageAndUrl(history.package, history.url);
+  }
+
+  /// Removes a whole series (every episode row sharing [History]'s series
+  /// key), mirroring what the consolidated list entry represents: deleting
+  /// only the shown row would resurrect the series at its previous episode.
+  ///
+  /// The backend deletes by `(package, url)`, so each row goes through its
+  /// own call; state drops the rows first so the entry vanishes immediately.
+  void deleteHistorySeries(History history) {
+    final key = historySeriesKey(history);
+    final removed = state.history
+        .where((e) => historySeriesKey(e) == key)
+        .toList();
+    if (removed.isEmpty) return;
+    state = state.copyWith(
+      history: state.history.where((e) => historySeriesKey(e) != key).toList(),
+      filteredHistory: state.filteredHistory
+          .where((e) => historySeriesKey(e) != key)
+          .toList(),
+    );
+    for (final row in removed) {
+      DatabaseService.deleteHistoryByPackageAndUrl(row.package, row.url);
+    }
   }
 
   void filterWithDuration(Duration duration) {

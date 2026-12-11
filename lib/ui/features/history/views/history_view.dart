@@ -92,8 +92,10 @@ class _HistoryViewState extends ConsumerState<HistoryView> {
       ref: ref,
       title: 'common.history'.i18n,
       body: 'common.history_delete_confirm'.i18n,
+      // The tile represents the whole series (one consolidated entry), so
+      // removing it drops every episode row of that series.
       onConfirm: () =>
-          ref.read(historyPageProvider.notifier).deleteHistory(history),
+          ref.read(historyPageProvider.notifier).deleteHistorySeries(history),
     );
   }
 
@@ -141,8 +143,10 @@ class _HistoryViewState extends ConsumerState<HistoryView> {
 
   @override
   Widget build(BuildContext context) {
+    // One entry per series (its latest episode) — the store holds a row per
+    // episode, and rendering all of them repeats the same series per chapter.
     final histories = ref.watch(
-      historyPageProvider.select((s) => s.filteredHistory),
+      historyPageProvider.select((s) => s.latestBySeries),
     );
 
     return DeviceUtil.deviceWidget(

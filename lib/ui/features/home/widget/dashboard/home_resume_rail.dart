@@ -31,8 +31,10 @@ class HomeResumeRail extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final type = ref.watch(homeDashboardProvider.select((s) => s.type));
+    // One card per series at its latest episode — the store holds a row per
+    // episode, so the raw list repeats a series up to the rail's cap.
     final history = ref.watch(
-      historyPageProvider.select((s) => s.filteredHistory),
+      historyPageProvider.select((s) => s.latestBySeries),
     );
     final hidden = watchHiddenExtensions(ref);
     final items =
@@ -145,7 +147,7 @@ class _ResumeCard extends ConsumerWidget {
         actionIcon: FLucideIcons.trash2,
         destructive: true,
         onRemove: () =>
-            ref.read(historyPageProvider.notifier).deleteHistory(item),
+            ref.read(historyPageProvider.notifier).deleteHistorySeries(item),
       ),
       child: SizedBox(
         width: _cardWidth,

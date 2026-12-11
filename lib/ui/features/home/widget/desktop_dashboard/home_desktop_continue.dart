@@ -44,20 +44,18 @@ class HomeDesktopContinue extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final type = ref.watch(homeDashboardProvider.select((s) => s.type));
+    // One card per series at its latest episode (shared consolidation by
+    // package + detail URL; this rail previously deduped by title, which
+    // also collapsed two different series that share a title).
     final history = ref.watch(
-      historyPageProvider.select((s) => s.filteredHistory),
+      historyPageProvider.select((s) => s.latestBySeries),
     );
     final hidden = watchHiddenExtensions(ref);
-    // One card per show: history keeps an entry per episode, so the same
-    // series can appear twice side by side. Dedupe by title keeping the
-    // NEWEST entry (the list is date-desc), then cap.
-    final seenTitles = <String>{};
     final deduped =
         (type == ExtensionType.all
                 ? history
                 : history.where((h) => h.extensionType == type).toList())
             .where((h) => !hidden.contains(h.package))
-            .where((h) => seenTitles.add(h.title))
             .toList();
     // The count chip reports EVERYTHING in progress (the section is a
     // single-row strip now); the grid itself renders only the first row.
@@ -258,7 +256,7 @@ class _ContinueCard extends HookConsumerWidget {
         actionIcon: FLucideIcons.trash2,
         destructive: true,
         onRemove: () =>
-            ref.read(historyPageProvider.notifier).deleteHistory(item),
+            ref.read(historyPageProvider.notifier).deleteHistorySeries(item),
       ),
       child: SizedBox(
         width: width,
