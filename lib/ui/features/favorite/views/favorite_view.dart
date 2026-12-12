@@ -642,7 +642,7 @@ class _HeaderTypeTabs extends ConsumerWidget {
                       (tab.$1 == null
                           ? selectedTypes.isEmpty
                           : selectedTypes.contains(tab.$1))
-                      ? colors.background
+                      ? colors.primaryForeground
                       : colors.mutedForeground,
                 ),
               ),
