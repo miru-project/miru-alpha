@@ -4,13 +4,14 @@ import 'package:grpc/grpc.dart';
 import 'package:miru_alpha/miru_core/core.dart';
 import 'package:miru_alpha/miru_core/proto/proto.dart';
 import 'package:miru_alpha/utils/core/log.dart';
-import 'package:path/path.dart' as p;
 
 /// One connectable endpoint candidate for the gRPC channel.
 class GrpcEndpoint {
   const GrpcEndpoint(this.target, this.via);
+
   /// The channel host: a UDS InternetAddress or the TCP host string.
   final Object target;
+
   /// 'uds' or 'tcp' — what [target] rides on.
   final String via;
 
@@ -55,19 +56,6 @@ class MiruGrpcClient {
     return _channel!;
   }
 
-  /// The filesystem-socket path for [base], mirroring the Go backend's
-  /// resolution: an absolute base is used as-is; a relative one lands in
-  /// the app-support dir (where config.json lives — the same directory the
-  /// Go side derives from the extension path's parent). Without this the
-  /// relative check ran against the process CWD (on Android '/') and never
-  /// found the socket, silently degrading to TCP.
-  static String _unixSocketPath(String base, {required String suffix}) {
-    final name = base.endsWith(suffix) ? base : '$base$suffix';
-    if (name.startsWith('/')) return name;
-    final configDir = Directory(p.dirname(Core.configLoc));
-    return p.join(configDir.path, name);
-  }
-
   /// DIAGNOSTIC (temporary): dials the UDS candidates directly with
   /// dart:io and logs the raw errno. grpc swallows the precise error, so a
   /// refused abstract socket is indistinguishable from "not booted yet"
@@ -76,10 +64,7 @@ class MiruGrpcClient {
   static Future<void> probeRawUds() async {
     if (!(Platform.isLinux || Platform.isAndroid)) return;
     final base = Core.udsBase;
-    for (final name in [
-      '@$base-grpc',
-      _unixSocketPath(base, suffix: '.grpc'),
-    ]) {
+    for (final name in ['@$base-grpc', Core.udsSocketPath('.grpc')]) {
       try {
         final s = await Socket.connect(
           InternetAddress(name, type: InternetAddressType.unix),
@@ -147,7 +132,7 @@ class MiruGrpcClient {
             ),
           );
         case 'unix':
-          final path = _unixSocketPath(base, suffix: '.grpc');
+          final path = Core.udsSocketPath('.grpc');
           if (File(path).existsSync()) {
             uds.add(
               GrpcEndpoint(

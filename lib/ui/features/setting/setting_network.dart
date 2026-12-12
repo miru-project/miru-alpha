@@ -39,6 +39,21 @@ class SettingNetwork extends HookConsumerWidget {
     // to the config and the labels say so.
     final transport = useState(Core.transport);
     final priority = useState(Core.transportPriority);
+    // The gRPC channel's LIVE method — what the client is actually
+    // communicating over right now. The connection gate falls back to the
+    // other transport when the configured one isn't answering yet, so the
+    // "-fallback" suffix is an internal retry detail, not a separate user-
+    // facing state: the row shows the effective transport and nothing
+    // else.
+    String grpcMethod() {
+      final via = MiruGrpcClient.connectedVia;
+      return switch (via.split('-').first) {
+        'uds' => 'settings.network.connected_uds'.i18n,
+        'tcp' => 'settings.network.connected_tcp'.i18n,
+        _ => '—',
+      };
+    }
+
     return ListView(
       // Same surface as General/Player/Log: under the settings scaffold's
       // header, so MiruListView's tab-page side/status-bar/bottom-nav
@@ -50,19 +65,28 @@ class SettingNetwork extends HookConsumerWidget {
           isMobileLayout: isMobileLayout,
           title: 'settings.network.name',
           children: [
+            // Each service's reachable endpoint, resolved from the frontend config
+            // alone — no backend query. The TCP pair is always live and a
+            // UDS transport binds the socket pair BESIDE it. HTTP always
+            // shows its URL; gRPC shows the LIVE method the channel is
+            // communicating over, not the transport configured below.
             SettingBaseTile(
               isMobileLayout: isMobileLayout,
-              title: 'common.address'.i18n,
+              title: 'settings.network.http_address'.i18n,
               child: Text(
-                Core.host,
+                Core.httpAddress,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
                 style: TextStyle(fontWeight: .bold, letterSpacing: .5),
               ),
             ),
             SettingBaseTile(
               isMobileLayout: isMobileLayout,
-              title: 'common.port'.i18n,
+              title: 'settings.network.grpc_address'.i18n,
               child: Text(
-                Core.port,
+                grpcMethod(),
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
                 style: TextStyle(letterSpacing: .5, fontWeight: .bold),
               ),
             ),
@@ -99,47 +123,26 @@ class SettingNetwork extends HookConsumerWidget {
               SettingBaseTile(
                 title: 'settings.network.transport'.i18n,
                 subtitle: 'settings.network.transport_information'.i18n,
-                child: Row(
-                  children: [
-                    Text(
-                      MiruGrpcClient.connectedVia.isEmpty
-                          ? '—'
-                          : MiruGrpcClient.connectedVia,
-                      style: TextStyle(
-                        fontWeight: .bold,
-                        color: context.theme.colors.mutedForeground,
-                      ),
-                    ),
-                    const Spacer(),
-                    // Expanded: FSelect's InputDecorator asserts on an
-                    // unbounded width, and a Row hands non-flex children
-                    // exactly that. The slot is already width-bounded by
-                    // SettingBaseTile, but the Row relays unbounded to its
-                    // non-flex children.
-                    Expanded(
-                      child: FSelect<String>(
-                        control: FSelectControl.managed(
-                          initial: transport.value,
-                          onChange: (value) {
-                            if (value == null || value == transport.value) {
-                              return;
-                            }
-                            transport.value = value;
-                            Core.setTransport(value);
-                          },
-                        ),
-                        items: {
-                          for (final entry in _transportChoices.entries)
-                            entry.value.i18n: entry.key,
-                        },
-                      ),
-                    ),
-                  ],
+                child: FSelect<String>(
+                  control: FSelectControl.managed(
+                    initial: transport.value,
+                    onChange: (value) {
+                      if (value == null || value == transport.value) {
+                        return;
+                      }
+                      transport.value = value;
+                      Core.setTransport(value);
+                    },
+                  ),
+                  items: {
+                    for (final entry in _transportChoices.entries)
+                      entry.value.i18n: entry.key,
+                  },
                 ),
               ),
-            // The UDS endpoint is HARDCODED (Core.udsBase) — not
-            // configurable: a user-writable address invited frontend/backend
-            // endpoint disagreement ("connection refused"). Nothing to show.
+            // The UDS base is not configurable (frontend and backend must
+            // derive the SAME endpoint), so the live method above is
+            // read-only — this row is the control that rebinds it.
 
             // Same mobile/desktop split as the transport row above: FSelect
             // in a details slot crashes on mobile.

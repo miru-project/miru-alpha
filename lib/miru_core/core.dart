@@ -76,6 +76,33 @@ class Core {
     return v;
   }
 
+  /// The gRPC port with the historical fallback applied: the configured
+  /// gRPCPort when valid, else HTTP port + 1 — the convention the Go side
+  /// still applies defensively. UDS transports carry no port.
+  static String get grpcPortResolved {
+    final configured = int.tryParse(grpcPort ?? '');
+    if (configured != null && configured > 0) return configured.toString();
+    return ((int.tryParse(port) ?? 3000) + 1).toString();
+  }
+
+  /// The TCP endpoints the core binds, resolved from the frontend config
+  /// alone — no backend query. The pair is always live: a UDS transport
+  /// adds the socket pair BESIDE it, never substitutes.
+  static String get httpAddress => baseUrl;
+  static String get grpcAddress => '$host:$grpcPortResolved';
+
+  /// The filesystem-socket endpoint for [suffix]: an absolute [udsBase]
+  /// is used as-is; a relative one lands in the app-support dir (where
+  /// config.json lives — the same directory the Go backend derives from
+  /// the extension path's parent). Without this the relative check runs
+  /// against the process CWD (on Android '/') and never finds the
+  /// socket, silently degrading to TCP.
+  static String udsSocketPath(String suffix) {
+    final name = udsBase.endsWith(suffix) ? udsBase : '$udsBase$suffix';
+    if (name.startsWith('/')) return name;
+    return p.join(p.dirname(configLoc), name);
+  }
+
   /// Rewrites the transport keys in the config file. [loadConfig] must have
   /// run first; the write happens synchronously so the change is on disk
   /// before the core isolate reads it (a transport switch needs a core
