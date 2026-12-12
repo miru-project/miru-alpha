@@ -76,6 +76,14 @@ jobs:
         with:
           go-version: ${{env.GO_VERSION}}
 
+      - name: Ensure unzip is available for Flutter
+        shell: bash
+        run: |
+          if ! command -v unzip >/dev/null 2>&1; then
+            choco install unzip --yes --no-progress
+          fi
+          unzip -v
+
       - uses: subosito/flutter-action@v2
         with:
           flutter-version: ${{ env.FLUTTER_VERSION }}
@@ -83,6 +91,17 @@ jobs:
 
       - name: Build artifacts
         run: flutter build windows -v --release --dart-define=TMDB_API_KEY=${{ secrets.TMDB_API_KEY }} --dart-define=TMDB_ACCESS_TOKEN=${{ secrets.TMDB_ACCESS_TOKEN }}
+
+      # vcrun2022 runtime DLLs (VS2015-2022) from the runner's System32, copied
+      # next to the app so it runs on machines without the redistributable.
+      - name: Bundle MSVC runtime DLLs
+        shell: pwsh
+        run: |
+          $release = 'build\windows\x64\runner\Release'
+          $system = "$env:WINDIR\System32"
+          foreach ($dll in @('msvcp140.dll', 'vcruntime140.dll', 'vcruntime140_1.dll')) {
+            Copy-Item -LiteralPath (Join-Path $system $dll) -Destination $release -Force
+          }
 
       - name: Rename Release Directory Name to Miru-alpha # 为了解压缩后更好看一点
         run: |
