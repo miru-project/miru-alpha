@@ -17,6 +17,8 @@ export 'animted_icon/morph/morph.dart';
 export 'core/image_widget.dart';
 export 'widget/small_badge.dart';
 export 'widget/miru_segmented_control.dart';
+export 'widget/miru_tile.dart';
+export 'widget/miru_tile_group.dart';
 export 'core/inner_card.dart';
 export 'core/miru_expandable_tabs.dart';
 export 'core/miru_tabs.dart';

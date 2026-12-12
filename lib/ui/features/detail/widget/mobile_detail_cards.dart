@@ -15,6 +15,8 @@ import 'package:miru_alpha/provider/tracking/anilist_track_page_provider.dart';
 import 'package:miru_alpha/provider/tracking/anilist_provider.dart';
 import 'package:miru_alpha/ui/core/core/toast.dart';
 import 'package:miru_alpha/ui/core/widget/miru_card.dart';
+import 'package:miru_alpha/ui/core/widget/miru_tile.dart';
+import 'package:miru_alpha/ui/core/widget/miru_tile_group.dart';
 import 'package:miru_alpha/utils/core/i18n.dart';
 import 'package:miru_alpha/utils/core/log.dart';
 import 'package:miru_alpha/utils/http/request.dart';
@@ -35,9 +37,9 @@ enum _OpenPanel { none, trackers, cast }
 /// tracking services, the right one the voice cast. Tapping either expands
 /// its panel underneath the row; the panels are mutually exclusive.
 ///
-/// The tracker panel is provider-driven: every tracker the backend knows
-/// about gets a row, and AniList is always present so an unlinked detail
-/// still has somewhere to link from.
+/// The tracker panel renders AniList only — linked when the backend holds
+/// an AniList tracker record, the unlinked fallback otherwise, so an
+/// unlinked detail still has somewhere to link from.
 class MobileTrackersCastSection extends HookConsumerWidget {
   const MobileTrackersCastSection({
     super.key,
@@ -61,7 +63,7 @@ class MobileTrackersCastSection extends HookConsumerWidget {
     final tmdb = ref.watch(detailPr.select((value) => value.tmdbDetail));
     final casts = tmdb?.casts ?? const <TMDBCast>[];
 
-    final services = _trackerServices(trackers);
+    final service = _anilistService(trackers);
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -71,7 +73,7 @@ class MobileTrackersCastSection extends HookConsumerWidget {
           children: [
             Expanded(
               child: _TrackerCard(
-                services: services,
+                service: service,
                 onPress: () => open.value = open.value == _OpenPanel.trackers
                     ? _OpenPanel.none
                     : _OpenPanel.trackers,
@@ -98,7 +100,7 @@ class MobileTrackersCastSection extends HookConsumerWidget {
             meta: meta,
             detailUrl: detailUrl,
             detailPr: detailPr,
-            services: services,
+            service: service,
           ),
         ],
         if (open.value == _OpenPanel.cast) ...[
@@ -135,49 +137,23 @@ class _TrackerService {
   bool get isAnilist => provider == 'anilist';
 }
 
-/// Builds the service list: every provider the backend has a tracker for,
-/// plus AniList when it isn't linked yet (so the panel can offer a link).
-List<_TrackerService> _trackerServices(List<proto.Tracker> trackers) {
-  final services = <_TrackerService>[];
-  final seen = <String>{};
-
+/// The service the panel renders: the backend's AniList tracker record, or
+/// the unlinked AniList fallback when it holds none (so the panel can offer
+/// a link).
+_TrackerService _anilistService(List<proto.Tracker> trackers) {
   for (final tracker in trackers) {
-    final provider = tracker.provider.toLowerCase();
-    if (provider.isEmpty || !seen.add(provider)) continue;
-    services.add(
-      _TrackerService(
-        provider: provider,
-        label: _providerLabel(provider),
-        trackerId: tracker.trackerId,
-        status: tracker.status,
-        progress: tracker.progress,
-        totalProgress: tracker.hasTotalProgress() ? tracker.totalProgress : 0,
-        score: tracker.hasScore() ? tracker.score.toDouble() : null,
-      ),
+    if (tracker.provider.toLowerCase() != 'anilist') continue;
+    return _TrackerService(
+      provider: 'anilist',
+      label: 'AniList',
+      trackerId: tracker.trackerId,
+      status: tracker.status,
+      progress: tracker.progress,
+      totalProgress: tracker.hasTotalProgress() ? tracker.totalProgress : 0,
+      score: tracker.hasScore() ? tracker.score.toDouble() : null,
     );
   }
-
-  if (!seen.contains('anilist')) {
-    services.add(const _TrackerService(provider: 'anilist', label: 'AniList'));
-  }
-
-  return services;
-}
-
-/// Display name of a tracking provider.
-String _providerLabel(String provider) => switch (provider) {
-  'anilist' => 'AniList',
-  'mal' || 'myanimelist' => 'MyAnimeList',
-  'kitsu' => 'Kitsu',
-  'bangumi' => 'Bangumi',
-  'tmdb' => 'TMDB',
-  _ => provider,
-};
-
-/// Short letter chip for a provider without a logo asset.
-String _providerInitials(String provider) {
-  if (provider.length <= 3) return provider.toUpperCase();
-  return provider.substring(0, 3).toUpperCase();
+  return const _TrackerService(provider: 'anilist', label: 'AniList');
 }
 
 /// Collapsed tracker capsule — the reference's single-line button: accent
@@ -186,20 +162,19 @@ String _providerInitials(String provider) {
 /// line, so the row stays at the reference's 44px.
 class _TrackerCard extends StatelessWidget {
   const _TrackerCard({
-    required this.services,
+    required this.service,
     required this.onPress,
     required this.expanded,
   });
 
-  final List<_TrackerService> services;
+  final _TrackerService service;
   final VoidCallback onPress;
   final bool expanded;
 
   @override
   Widget build(BuildContext context) {
     final colors = context.theme.colors;
-    final linked = services.where((s) => s.isLinked).length;
-    final total = services.length;
+    final linked = service.isLinked;
 
     return MiruCard(
       child: FTile(
@@ -235,7 +210,7 @@ class _TrackerCard extends StatelessWidget {
               ),
             ),
             const SizedBox(width: 6),
-            if (linked > 0)
+            if (linked)
               FBadge(
                 variant: .secondary,
                 style: .delta(
@@ -253,7 +228,7 @@ class _TrackerCard extends StatelessWidget {
                     const EdgeInsets.symmetric(horizontal: 6, vertical: 1),
                   ),
                 ),
-                child: Text('$linked/$total'),
+                child: Text('1/1'),
               )
             else
               FBadge(
@@ -288,11 +263,9 @@ class _TrackerCard extends StatelessWidget {
   }
 }
 
-/// One provider mark: the AniList logo, or a lettered chip.
+/// The AniList mark: the logo in a small bordered chip.
 class _ProviderMark extends StatelessWidget {
-  const _ProviderMark({required this.service});
-
-  final _TrackerService service;
+  const _ProviderMark();
 
   @override
   Widget build(BuildContext context) {
@@ -307,15 +280,7 @@ class _ProviderMark extends StatelessWidget {
         borderRadius: BorderRadius.circular(6),
         border: Border.all(color: colors.border),
       ),
-      child: service.isAnilist
-          ? anilistLogo(size: 13, color: colors.foreground)
-          : Text(
-              _providerInitials(service.provider),
-              style: context.theme.typography.body.xs2.copyWith(
-                fontSize: 8,
-                fontWeight: FontWeight.w700,
-              ),
-            ),
+      child: anilistLogo(size: 13, color: colors.foreground),
     );
   }
 }
@@ -399,7 +364,7 @@ class _CastCard extends StatelessWidget {
   }
 }
 
-/// Expanded tracker panel: the service list with their live state, the
+/// Expanded tracker panel: the AniList service with its live state, the
 /// quick status pills, the score control, and the auto-sync footer.
 class _TrackerPanel extends HookConsumerWidget {
   const _TrackerPanel({
@@ -407,21 +372,19 @@ class _TrackerPanel extends HookConsumerWidget {
     required this.meta,
     required this.detailUrl,
     required this.detailPr,
-    required this.services,
+    required this.service,
   });
 
   final Detail detail;
   final ExtensionMeta meta;
   final String detailUrl;
   final DetialProvider detailPr;
-  final List<_TrackerService> services;
+  final _TrackerService service;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final colors = context.theme.colors;
-    final anilist = services.where((s) => s.isAnilist).firstOrNull;
-    final linked = services.where((s) => s.isLinked).length;
-    final trackId = int.tryParse(anilist?.trackerId ?? '');
+    final trackId = int.tryParse(service.trackerId ?? '');
     final st = trackId != null
         ? ref.watch(anilistTrackPageProvider(trackId))
         : null;
@@ -446,8 +409,10 @@ class _TrackerPanel extends HookConsumerWidget {
     }
 
     return MiruCard(
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
+      child: MiruTileGroup(
+        // The hairlines the panel always drew between header / service /
+        // footer now come from the group's own dividers.
+        divider: MiruTileDivider.full,
         children: [
           // panel header — reference row: sync icon, title, "N Active"
           // pill, and a small labeled Sync All button.
@@ -467,7 +432,7 @@ class _TrackerPanel extends HookConsumerWidget {
                     ),
                   ),
                 ),
-                if (linked > 0) ...[
+                if (service.isLinked) ...[
                   FBadge(
                     variant: .secondary,
                     style: .delta(
@@ -479,9 +444,7 @@ class _TrackerPanel extends HookConsumerWidget {
                         const EdgeInsets.symmetric(horizontal: 6, vertical: 1),
                       ),
                     ),
-                    child: Text(
-                      'tracking.active_count'.fill({'count': '$linked'}),
-                    ),
+                    child: Text('tracking.active_count'.fill({'count': '1'})),
                   ),
                   const SizedBox(width: 8),
                 ],
@@ -515,31 +478,17 @@ class _TrackerPanel extends HookConsumerWidget {
               ],
             ),
           ),
-          _divider(context),
-          // Service rows — capped and scrollable so a long tracker list
-          // cannot push the episode list below the fold; the header and
-          // the auto-sync footer stay pinned outside the scroll area.
-          ConstrainedBox(
-            constraints: const BoxConstraints(maxHeight: 240),
-            child: SingleChildScrollView(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  for (final service in services)
-                    _ServiceRow(
-                      service: service,
-                      st: service.isAnilist ? st : null,
-                      isAnime: isAnime,
-                      detail: detail,
-                      meta: meta,
-                      detailUrl: detailUrl,
-                      detailPr: detailPr,
-                    ),
-                ],
-              ),
-            ),
+          // The AniList row rides in the panel's group — one list surface,
+          // header / row / footer all inside the same bordered frame.
+          _ServiceRow(
+            service: service,
+            st: st,
+            isAnime: isAnime,
+            detail: detail,
+            meta: meta,
+            detailUrl: detailUrl,
+            detailPr: detailPr,
           ),
-          _divider(context),
           const _AutoSyncFooter(),
         ],
       ),
@@ -547,8 +496,12 @@ class _TrackerPanel extends HookConsumerWidget {
   }
 }
 
-/// One tracking service inside the panel: identity, live state, quick
-/// status pills, and the score control.
+/// The AniList row: identity, live state, quick status pills, and the
+/// score control.
+///
+/// The row's skeleton — leading mark, flexing title/subtitle column,
+/// trailing control, the pills band below — is the core [MiruTile] builder;
+/// this widget only composes the tracking-specific slot content.
 class _ServiceRow extends ConsumerWidget {
   const _ServiceRow({
     required this.service,
@@ -584,159 +537,132 @@ class _ServiceRow extends ConsumerWidget {
     final anilistAccount = ref.watch(anilistAccountProvider);
     final isAnilistLoggedIn = anilistAccount.value != null;
 
-    return Padding(
-      padding: const EdgeInsets.fromLTRB(12, 8, 12, 8),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
+    return MiruTile(
+      leading: const _ProviderMark(),
+      title: Row(
         children: [
-          Row(
-            children: [
-              _ProviderMark(service: service),
-              const SizedBox(width: 8),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Row(
-                      children: [
-                        Flexible(
-                          child: Text(
-                            service.label,
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: context.theme.typography.body.xs.copyWith(
-                              fontWeight: FontWeight.w600,
-                            ),
-                          ),
-                        ),
-                        const SizedBox(width: 6),
-                        if (service.isLinked)
-                          FBadge(
-                            variant: .secondary,
-                            style: .delta(
-                              padding: EdgeInsetsGeometryDelta.value(
-                                const EdgeInsets.symmetric(
-                                  horizontal: 5,
-                                  vertical: 1,
-                                ),
-                              ),
-                            ),
-                            child: Text(
-                              'tracking.connected'.i18n,
-                              style: context.theme.typography.body.xs2.copyWith(
-                                fontSize: 9,
-                                color: const Color(0xFF34D399),
-                                fontWeight: FontWeight.w600,
-                              ),
-                            ),
-                          )
-                        else
-                          FBadge(
-                            variant: .outline,
-                            style: .delta(
-                              padding: EdgeInsetsGeometryDelta.value(
-                                const EdgeInsets.symmetric(
-                                  horizontal: 5,
-                                  vertical: 1,
-                                ),
-                              ),
-                            ),
-                            child: Text(
-                              'tracking.not_linked'.i18n,
-                              style: context.theme.typography.body.xs2.copyWith(
-                                fontSize: 9,
-                                fontWeight: FontWeight.w600,
-                              ),
-                            ),
-                          ),
-                      ],
-                    ),
-                    const SizedBox(height: 3),
-                    Text(
-                      'Progress: $progress${total > 0 ? '/$total' : ''}'
-                      '  •  '
-                      'Score: ${score != null && score > 0 ? '${_scoreText(score)}/10' : '—'}',
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: context.theme.typography.body.xs2.copyWith(
-                        color: colors.mutedForeground,
-                      ),
-                    ),
-                  ],
+          Flexible(
+            child: Text(
+              service.label,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: context.theme.typography.body.xs.copyWith(
+                fontWeight: FontWeight.w600,
+              ),
+            ),
+          ),
+          const SizedBox(width: 6),
+          if (service.isLinked)
+            FBadge(
+              variant: .secondary,
+              style: .delta(
+                padding: EdgeInsetsGeometryDelta.value(
+                  const EdgeInsets.symmetric(horizontal: 5, vertical: 1),
                 ),
               ),
-              if (service.isLinked)
-                // Small icon-only button: FButton.icon reads
-                // iconContentStyle — a contentStyle delta would never
-                // apply and the button would stay at the 44px touch size.
-                FButton.icon(
-                  variant: .ghost,
-                  size: .xs,
-                  style: .delta(
-                    iconContentStyle: .delta(
-                      constraints: const BoxConstraints(
-                        minWidth: 28,
-                        minHeight: 28,
-                      ),
-                      padding: EdgeInsetsGeometryDelta.value(
-                        const EdgeInsets.all(6),
-                      ),
-                    ),
-                  ),
-                  onPress: () => _openProvider(context),
-                  child: Icon(
-                    FLucideIcons.externalLink,
-                    size: 15,
-                    color: colors.mutedForeground,
-                  ),
-                )
-              else if (service.isAnilist && !isAnilistLoggedIn)
-                FButton(
-                  variant: .outline,
-                  mainAxisSize: .min,
-                  style: .delta(
-                    contentStyle: .delta(
-                      constraints: const BoxConstraints(minHeight: 28),
-                      padding: EdgeInsetsGeometryDelta.value(
-                        const EdgeInsets.symmetric(horizontal: 8),
-                      ),
-                    ),
-                  ),
-                  onPress: () => _loginAnilist(ref, context),
-                  prefix: Icon(FLucideIcons.logIn, size: 12),
-                  child: Text(
-                    'tracking.login'.i18n,
-                    style: context.theme.typography.body.xs2.copyWith(
-                      fontWeight: FontWeight.w600,
-                    ),
-                  ),
-                )
-              else
-                FButton(
-                  variant: .outline,
-                  mainAxisSize: .min,
-                  style: .delta(
-                    contentStyle: .delta(
-                      constraints: const BoxConstraints(minHeight: 28),
-                      padding: EdgeInsetsGeometryDelta.value(
-                        const EdgeInsets.symmetric(horizontal: 8),
-                      ),
-                    ),
-                  ),
-                  onPress: () => _link(context),
-                  prefix: Icon(FLucideIcons.link2, size: 12),
-                  child: Text(
-                    'tracking.link'.i18n,
-                    style: context.theme.typography.body.xs2.copyWith(
-                      fontWeight: FontWeight.w600,
-                    ),
-                  ),
+              child: Text(
+                'tracking.connected'.i18n,
+                style: context.theme.typography.body.xs2.copyWith(
+                  fontSize: 9,
+                  color: const Color(0xFF34D399),
+                  fontWeight: FontWeight.w600,
                 ),
-            ],
+              ),
+            )
+          else
+            FBadge(
+              variant: .outline,
+              style: .delta(
+                padding: EdgeInsetsGeometryDelta.value(
+                  const EdgeInsets.symmetric(horizontal: 5, vertical: 1),
+                ),
+              ),
+              child: Text(
+                'tracking.not_linked'.i18n,
+                style: context.theme.typography.body.xs2.copyWith(
+                  fontSize: 9,
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
+            ),
+        ],
+      ),
+      subtitle: Text(
+        'Progress: $progress${total > 0 ? '/$total' : ''}'
+        '  •  '
+        'Score: ${score != null && score > 0 ? '${_scoreText(score)}/10' : '—'}',
+        maxLines: 1,
+        overflow: TextOverflow.ellipsis,
+        style: context.theme.typography.body.xs2.copyWith(
+          color: colors.mutedForeground,
+        ),
+      ),
+      trailing: switch ((
+        service.isLinked,
+        service.isAnilist && !isAnilistLoggedIn,
+      )) {
+        // Small icon-only button: FButton.icon reads iconContentStyle — a
+        // contentStyle delta would never apply and the button would stay
+        // at the 44px touch size.
+        (true, _) => FButton.icon(
+          variant: .ghost,
+          size: .xs,
+          style: .delta(
+            iconContentStyle: .delta(
+              constraints: const BoxConstraints(minWidth: 28, minHeight: 28),
+              padding: EdgeInsetsGeometryDelta.value(const EdgeInsets.all(6)),
+            ),
           ),
-          if (service.isLinked && notifier != null) ...[
-            const SizedBox(height: 6),
-            Row(
+          onPress: () => _openProvider(context),
+          child: Icon(
+            FLucideIcons.externalLink,
+            size: 15,
+            color: colors.mutedForeground,
+          ),
+        ),
+        (false, true) => FButton(
+          variant: .outline,
+          mainAxisSize: .min,
+          style: .delta(
+            contentStyle: .delta(
+              constraints: const BoxConstraints(minHeight: 28),
+              padding: EdgeInsetsGeometryDelta.value(
+                const EdgeInsets.symmetric(horizontal: 8),
+              ),
+            ),
+          ),
+          onPress: () => _loginAnilist(ref, context),
+          prefix: Icon(FLucideIcons.logIn, size: 12),
+          child: Text(
+            'tracking.login'.i18n,
+            style: context.theme.typography.body.xs2.copyWith(
+              fontWeight: FontWeight.w600,
+            ),
+          ),
+        ),
+        (false, false) => FButton(
+          variant: .outline,
+          mainAxisSize: .min,
+          style: .delta(
+            contentStyle: .delta(
+              constraints: const BoxConstraints(minHeight: 28),
+              padding: EdgeInsetsGeometryDelta.value(
+                const EdgeInsets.symmetric(horizontal: 8),
+              ),
+            ),
+          ),
+          onPress: () => _link(context),
+          prefix: Icon(FLucideIcons.link2, size: 12),
+          child: Text(
+            'tracking.link'.i18n,
+            style: context.theme.typography.body.xs2.copyWith(
+              fontWeight: FontWeight.w600,
+            ),
+          ),
+        ),
+      },
+      below: service.isLinked && notifier != null
+          ? Row(
               children: [
                 for (final status in const [
                   AnilistMediaListStatus.current,
@@ -760,10 +686,8 @@ class _ServiceRow extends ConsumerWidget {
                   onPress: () => _editScore(context, ref, notifier),
                 ),
               ],
-            ),
-          ],
-        ],
-      ),
+            )
+          : null,
     );
   }
 
