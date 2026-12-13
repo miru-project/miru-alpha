@@ -1,6 +1,19 @@
 import 'package:miru_alpha/miru_core/proto/proto.dart' as proto;
 import 'package:miru_alpha/utils/core/i18n.dart';
 
+/// Sort orders the offline library cycles through.
+enum LibrarySort {
+  newest,
+  az,
+  size;
+
+  String get label => switch (this) {
+    LibrarySort.newest => 'download.sort_newest'.i18n,
+    LibrarySort.az => 'download.sort_az'.i18n,
+    LibrarySort.size => 'download.sort_size'.i18n,
+  };
+}
+
 /// Media-type facet shared by the downloads hub chips and the offline
 /// library chips.
 enum DownloadMediaFilter {
@@ -34,6 +47,12 @@ class DownloadQueueSample {
     this.errorText,
     this.url = '',
     this.sizeLabel = '',
+    this.ordinal,
+    this.title = '',
+    this.progress = 0,
+    this.transferLabel = '',
+    this.transferDetail = '',
+    this.rateLabel = '',
   });
 
   final String id;
@@ -66,10 +85,91 @@ class DownloadQueueSample {
   /// re-queued with the same request.
   final String url;
 
-  bool get failed => state != DownloadQueueSampleState.queued;
+  /// The unit's position in its batch, 1-based.
+  ///
+  /// The expanded list walks the batch's range rather than the backend's
+  /// task order, so a row needs to know WHERE it sits: the jump input and
+  /// the range chips select positions, and a row that cannot place itself
+  /// cannot answer either of them.
+  ///
+  /// Null when the row's position is unknown (a hand-built fixture), in
+  /// which case the expanded list falls back to the sample's own order.
+  final int? ordinal;
+
+  /// The unit's own episode title (`A Gathering of New Powers`), separate
+  /// from the unit label so the expanded row can print `Ep 1004 · title`
+  /// without parsing the label back apart.
+  final String title;
+
+  /// Progress of a RUNNING unit, 0..1.
+  ///
+  /// Only the sample the adapter marks [DownloadQueueSampleState.downloading]
+  /// carries one; every other state ignores it.
+  final double progress;
+
+  /// The running unit's left-side meta: `248 / 384 MB · 44s left`.
+  final String transferLabel;
+
+  /// The design's FOURTH line on a live row: the transfer's own detail
+  /// (`112/172 segs · 2x`) — how many segments are in and how many times
+  /// faster than real time. [transferLabel] is the byte line above it
+  /// (`248 / 384 MB · 44s left`); the two are separate readings and the
+  /// design prints both.
+  final String transferDetail;
+
+  /// The running unit's measured speed, e.g. `5.6 MB/s`. Empty when the
+  /// rate cannot be measured yet.
+  final String rateLabel;
+
+  /// The unit's transfer went wrong (expired link, rate limit) — the states
+  /// that need the row's Switch-source / Remove recovery line. A CONVERTING
+  /// unit is deliberately NOT failed: its source resolved and the backend is
+  /// transcoding it, so its row stays at the queued row's height with no
+  /// action line.
+  bool get failed =>
+      state == DownloadQueueSampleState.expired ||
+      state == DownloadQueueSampleState.rateLimited;
+
+  /// A copy with the display fields the expanded rows override; the identity
+  /// and callback fields are shared, so adapters stamp one base sample.
+  DownloadQueueSample copyWith({
+    String? unit,
+    int? ordinal,
+    String? title,
+    DownloadQueueSampleState? state,
+    double? progress,
+    String? transferLabel,
+    String? transferDetail,
+    String? rateLabel,
+  }) => DownloadQueueSample(
+    id: id,
+    unit: unit ?? this.unit,
+    extLabel: extLabel,
+    formatLabel: formatLabel,
+    state: state ?? this.state,
+    sizeBytes: sizeBytes,
+    errorText: errorText,
+    url: url,
+    sizeLabel: sizeLabel,
+    ordinal: ordinal ?? this.ordinal,
+    title: title ?? this.title,
+    progress: progress ?? this.progress,
+    transferLabel: transferLabel ?? this.transferLabel,
+    transferDetail: transferDetail ?? this.transferDetail,
+    rateLabel: rateLabel ?? this.rateLabel,
+  );
 }
 
-enum DownloadQueueSampleState { queued, expired, rateLimited }
+/// CONVERting is its own state, not a downloading one: FFmpeg emits no
+/// progress ticks, so a downloading row would sit at `100% · 0 MB/s` for
+/// the whole conversion and read as a hung transfer.
+enum DownloadQueueSampleState {
+  queued,
+  downloading,
+  converting,
+  expired,
+  rateLimited,
+}
 
 /// A series' worth of queued work: the batch is the reorder/remove unit.
 class DownloadQueueBatch {
@@ -86,6 +186,10 @@ class DownloadQueueBatch {
     required this.samples,
     this.category = proto.DownloadCategory.video,
     this.sizeLabel = '',
+    this.downloadingCount = 0,
+    this.slotNumber,
+    this.coverUrl = '',
+    this.queueBadgeCount,
   });
 
   final String id;
@@ -114,11 +218,39 @@ class DownloadQueueBatch {
   final String extLabel;
   final String formatLabel;
   final bool paused;
+
   final bool expanded;
 
   /// Units that need attention (expired / rate-limited).
   final int issues;
   final List<DownloadQueueSample> samples;
+
+  /// Units mid-transfer inside the batch.
+  ///
+  /// The backend holds a running task OUT of [batchesFromActive] (the slot
+  /// cards own it), so the collapsed batches report zero; a caller that
+  /// knows a unit is running stamps the count on its way in.
+  final int downloadingCount;
+
+  /// The concurrency slot this batch occupies, 1-based, or null when the
+  /// batch is waiting for a slot.
+  ///
+  /// Slotted batches sort ahead of every waiting batch; the queue renders
+  /// them with a running affordance (the pause control) instead of a rank.
+  final int? slotNumber;
+
+  /// The batch's position in the queue as the design prints it: the
+  /// `#1`/`#2` square badge in the card's leading slot. Null when the
+  /// batch holds a concurrency slot instead (a slotted card leads with
+  /// the slot arrow) or when the queue does not number it.
+  final int? queueBadgeCount;
+
+  /// Series cover for the queue row's leading artwork.
+  ///
+  /// Empty when no downloaded row or running task of the series ever
+  /// carried a cover — the row then falls back to the title-initial
+  /// placeholder, same as the hub's slot cards.
+  final String coverUrl;
 
   int get queuedCount => count - issues;
 
@@ -132,19 +264,30 @@ class DownloadQueueBatch {
     bool? expanded,
     int? issues,
     List<DownloadQueueSample>? samples,
+    int? downloadingCount,
+    int? slotNumber,
+    int? count,
+    int? sizeBytes,
+    String? sizeLabel,
+    String? extLabel,
+    String? formatLabel,
+    String? coverUrl,
   }) => DownloadQueueBatch(
     id: id,
     title: title,
-    count: count,
-    sizeBytes: sizeBytes,
-    extLabel: extLabel,
-    formatLabel: formatLabel,
+    count: count ?? this.count,
+    sizeBytes: sizeBytes ?? this.sizeBytes,
+    extLabel: extLabel ?? this.extLabel,
+    formatLabel: formatLabel ?? this.formatLabel,
     paused: paused ?? this.paused,
     expanded: expanded ?? this.expanded,
     issues: issues ?? this.issues,
     samples: samples ?? this.samples,
     category: category,
-    sizeLabel: sizeLabel,
+    sizeLabel: sizeLabel ?? this.sizeLabel,
+    downloadingCount: downloadingCount ?? this.downloadingCount,
+    slotNumber: slotNumber ?? this.slotNumber,
+    coverUrl: coverUrl ?? this.coverUrl,
   );
 }
 
@@ -175,9 +318,12 @@ class DownloadSlotItem {
   const DownloadSlotItem({
     required this.id,
     required this.title,
+    this.package = '',
+    this.batchId = '',
     required this.coverUrl,
     required this.unitLabel,
     required this.extLabel,
+    this.sourceOptions = const [],
     required this.formatLabel,
     required this.progress,
     required this.metaText,
@@ -186,10 +332,30 @@ class DownloadSlotItem {
     this.etaText = '',
     this.url = '',
     this.category = proto.DownloadCategory.video,
+    this.unitTitle = '',
+    this.transferLabel = '',
+    this.nextUnitLabel = '',
+    this.batchDone = 0,
+    this.batchTotal = 0,
+    this.batchRemainingText = '',
   });
 
   final String id;
   final String title;
+
+  /// The extension package the download runs under. The card SPEAKS for the
+  /// whole series, so its actions need the same `package|series` key the
+  /// queue batches use to reach every sibling task.
+  final String package;
+
+  /// The card's queue identity: the SAME `package|detailUrl` key
+  /// [detailEntryKeyOf] groups the live tasks under. The series-title
+  /// heuristic cannot rebuild it (the title is only a display label), so
+  /// the adapter stamps the real key on the card and the hosts' batch
+  /// actions resolve their tasks through it — a host that recomposed the
+  /// id as `package|title` matched NOTHING when tasks carry a detail url,
+  /// and "Resume all" fanned out to zero tasks.
+  final String batchId;
 
   /// Media facet the chips filter on.
   final proto.DownloadCategory category;
@@ -200,6 +366,11 @@ class DownloadSlotItem {
   /// e.g. `Ep 03 · 1 of 24`.
   final String unitLabel;
   final String extLabel;
+
+  /// The other extensions that can serve this download — the switch-source
+  /// sheet's options. Empty until the backend can resolve them (the core
+  /// carries no re-link yet), which the sheet states honestly.
+  final List<String> sourceOptions;
   final String formatLabel;
   final double progress;
 
@@ -220,6 +391,56 @@ class DownloadSlotItem {
   /// The source URL the backend queued; empty when unknown. Kept so a
   /// cancelled task can be re-queued with the same request.
   final String url;
+
+  /// The running unit's own episode title, e.g. `A Gathering of New
+  /// Powers`. Empty when the source carries none; the detail panel then
+  /// prints the unit label alone.
+  final String unitTitle;
+
+  /// The detail panel's segment figure, e.g. `112/172 segs · 2x`. Empty
+  /// falls back to [metaText], which always carries something printable.
+  final String transferLabel;
+
+  /// The next unit the slot will start, e.g. `Ep 1005 · 382 MB`. Empty
+  /// hides the detail panel's next-in-slot cell.
+  final String nextUnitLabel;
+
+  /// Units of this series already finished and still queued — the
+  /// `12/1012` badge beside the card title.
+  ///
+  /// Zero pairs read as unknown, and the badge is then omitted rather
+  /// than printing `0/0`.
+  final int batchDone;
+  final int batchTotal;
+
+  /// How much of the series is still to fetch, e.g. `342.8 GB left`.
+  /// Empty prints the em-dash the size formatter uses for unknowns.
+  final String batchRemainingText;
+
+  DownloadSlotItem copyWith({String? extLabel, List<String>? sourceOptions}) =>
+      DownloadSlotItem(
+        id: id,
+        title: title,
+        package: package,
+        coverUrl: coverUrl,
+        unitLabel: unitLabel,
+        extLabel: extLabel ?? this.extLabel,
+        sourceOptions: sourceOptions ?? this.sourceOptions,
+        formatLabel: formatLabel,
+        progress: progress,
+        metaText: metaText,
+        rateText: rateText,
+        etaText: etaText,
+        paused: paused,
+        url: url,
+        category: category,
+        unitTitle: unitTitle,
+        transferLabel: transferLabel,
+        nextUnitLabel: nextUnitLabel,
+        batchDone: batchDone,
+        batchTotal: batchTotal,
+        batchRemainingText: batchRemainingText,
+      );
 }
 
 /// One finished series in the offline library.
@@ -268,8 +489,8 @@ class OfflineSeriesSummary {
 
   /// The series' own NAME, shown as the card's title line. The sticky header
   /// squeezes it into a 2-line slot next to two buttons; the card is where
-  /// the reader actually looks, so the content identity leads here (NLM
-  /// review 2026-12-05, severe #2). Null falls back to [title].
+  /// the reader actually looks, so the content identity leads here. Null
+  /// falls back to [title].
   final String? seriesName;
   final String formatLabel;
   final int savedBytes;
@@ -321,12 +542,16 @@ class DownloadsHubModel {
     required this.libraryTotalCount,
     required this.guardrailSummary,
     required this.freeSpaceText,
+    this.guardrailNeededText,
+    this.guardrailTight = false,
     this.waitingForNetwork = false,
     required this.attentionCount,
     required this.attentionSubtitle,
     this.attentionTitles = const [],
     this.attentionCauses = const [],
+    this.attentionQueuedCount = 0,
     required this.maxSlots,
+    this.libraryTotalBytes = 0,
   });
 
   /// Downloads occupying concurrency slots, in priority order.
@@ -353,6 +578,14 @@ class DownloadsHubModel {
   final bool waitingForNetwork;
   final String freeSpaceText;
 
+  /// The design's second strip line: "~X needed" beside the free budget.
+  /// Null (fixtures, empty queue) drops the line.
+  final String? guardrailNeededText;
+
+  /// True when the queue's estimate exceeds the free budget: the budget
+  /// line turns amber then, not all the time.
+  final bool guardrailTight;
+
   /// Failed units needing a retry or a source switch.
   final int attentionCount;
   final String attentionSubtitle;
@@ -371,7 +604,19 @@ class DownloadsHubModel {
   /// already carries the real reason per task, and naming it is what turns
   /// "4 failed links" into something the user can act on.
   final List<String> attentionCauses;
+
+  /// Queued units hidden from Up Next because their batch has failures.
+  ///
+  /// Up Next deliberately keeps partial-failure batches out, so their
+  /// still-queued episodes have no row anywhere on the hub — the attention
+  /// banner's "· N still queued" is the only place they surface.
+  final int attentionQueuedCount;
   final int maxSlots;
+
+  /// Total bytes stored across EVERY offline series, not just the rows the
+  /// hub previews — the header's `28.4 GB` figure. Zero falls back to the
+  /// sum of the visible rows.
+  final int libraryTotalBytes;
 
   int get runningSlots => slots.where((s) => !s.paused).length;
 }

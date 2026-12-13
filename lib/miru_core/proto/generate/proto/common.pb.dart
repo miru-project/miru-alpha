@@ -244,6 +244,7 @@ class DownloadProgress extends $pb.GeneratedMessage {
     $core.String? url,
     $core.String? error,
     DownloadCategory? category,
+    $core.String? detailUrl,
   }) {
     final result = DownloadProgress._();
     if (progress != null) result.progress = progress;
@@ -261,6 +262,7 @@ class DownloadProgress extends $pb.GeneratedMessage {
     if (url != null) result.url = url;
     if (error != null) result.error = error;
     if (category != null) result.category = category;
+    if (detailUrl != null) result.detailUrl = detailUrl;
     return result;
   }
 
@@ -294,6 +296,7 @@ class DownloadProgress extends $pb.GeneratedMessage {
     ..aOS(13, _omitFieldNames ? '' : 'error')
     ..aE<DownloadCategory>(14, _omitFieldNames ? '' : 'category',
         enumValues: DownloadCategory.values)
+    ..aOS(15, _omitFieldNames ? '' : 'detailUrl')
     ..hasRequiredFields = false;
 
   @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
@@ -441,6 +444,17 @@ class DownloadProgress extends $pb.GeneratedMessage {
   $core.bool hasCategory() => $_has(13);
   @$pb.TagNumber(14)
   void clearCategory() => $_clearField(14);
+
+  /// The detail entry this task was queued under; the download queue's
+  /// series identity (`package|detail_url` groups one detail's entries).
+  @$pb.TagNumber(15)
+  $core.String get detailUrl => $_getSZ(14);
+  @$pb.TagNumber(15)
+  set detailUrl($core.String value) => $_setString(14, value);
+  @$pb.TagNumber(15)
+  $core.bool hasDetailUrl() => $_has(14);
+  @$pb.TagNumber(15)
+  void clearDetailUrl() => $_clearField(15);
 }
 
 class TorrentStats extends $pb.GeneratedMessage {

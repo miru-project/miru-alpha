@@ -862,7 +862,7 @@ packages:
     source: hosted
     version: "1.9.1"
   marionette_flutter:
-    dependency: "direct dev"
+    dependency: "direct main"
     description:
       name: marionette_flutter
       sha256: f74b192ddd7e486b026203caa35b5a5d0c515de023e73958ba2035531c0a62bf
@@ -870,7 +870,7 @@ packages:
     source: hosted
     version: "0.7.0"
   marionette_logging:
-    dependency: "direct dev"
+    dependency: "direct main"
     description:
       name: marionette_logging
       sha256: c590377f8badee6eb4c161293e99b8568610b3f151ed3fe1d4b8da58e564e282
@@ -1086,7 +1086,7 @@ packages:
     source: hosted
     version: "2.2.2"
   path_provider_platform_interface:
-    dependency: transitive
+    dependency: "direct dev"
     description:
       name: path_provider_platform_interface
       sha256: "484838772624c3a4b94f1e44a3e19897fee738f2d5c4ce448443b0417f7c9dda"
@@ -1754,7 +1754,7 @@ packages:
     source: hosted
     version: "1.0.1"
   web_socket_channel:
-    dependency: transitive
+    dependency: "direct dev"
     description:
       name: web_socket_channel
       sha256: d645757fb0f4773d602444000a8131ff5d48c9e47adfe9772652dd1a4f2d45c8

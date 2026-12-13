@@ -66,7 +66,10 @@ class OfflineEpisodeRow extends StatelessWidget {
     final expired = episode.state == OfflineEpisodeState.expired;
     return tapWrapper(
       Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+        // Vertical only: the episodes card is full-bleed (no own horizontal
+        // padding), so the row content sits at the 16px page gutter instead
+        // of stacking 12 more on top of it.
+        padding: const EdgeInsets.symmetric(vertical: 10),
         child: Row(
           children: [
             if (selectMode)
@@ -88,9 +91,9 @@ class OfflineEpisodeRow extends StatelessWidget {
                 children: [
                   // The TITLE outranks the specs line: this list's scan target
                   // is the episode name, and title/specs at the same 12px
-                  // size read as one uniform grey column (NLM design review
-                  // 2026-12-05, severe #1). body.sm + w600 gives the title
-                  // the dominant ink; specs stay xs2 muted below.
+                  // size read as one uniform grey column. body.sm + w600
+                  // gives the title the dominant ink; specs stay xs2 muted
+                  // below.
                   Text(
                     selectMode
                         ? '${episode.badgeLabel} · ${episode.title}'
@@ -165,7 +168,7 @@ class OfflineEpisodeRow extends StatelessWidget {
               FButton.icon(
                 variant: .ghost,
                 size: .sm,
-                style: kDownloadIconButtonStyle,
+                style: downloadIconButtonStyle(context.theme.style),
                 onPress: onDelete,
                 semanticsLabel: 'download.delete_episode'.i18n.fill({
                   'ep': episode.num,

@@ -1,4 +1,6 @@
 import 'package:flutter/services.dart';
+
+import 'package:miru_alpha/utils/theme/download_colors.dart';
 import 'package:forui/forui.dart';
 import 'package:miru_alpha/utils/theme/miru_colors.dart';
 import 'package:miru_alpha/utils/theme/miru_themes.dart';
@@ -137,6 +139,13 @@ class ThemeUtils {
       errorForeground: Color(baseColors_.errorForeground),
       card: Color(tintedCard),
       border: Color(baseColors_.border),
+      // The downloads accents (warning/converting/completed) ride the
+      // ThemeExtension — FColors has no amber/green rungs of its own.
+      extensions: [
+        DownloadStatusColors.forBrightness(
+          light ? Brightness.light : Brightness.dark,
+        ),
+      ],
     );
   }
 

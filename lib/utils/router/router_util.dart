@@ -23,13 +23,12 @@ import 'package:miru_alpha/ui/features/favorite/views/favorite_view.dart';
 import 'package:miru_alpha/ui/features/history/views/history_view.dart';
 import 'package:miru_alpha/ui/features/search/mobile_search_input_page.dart';
 import 'package:miru_alpha/ui/features/search/search.dart';
-import 'package:miru_alpha/ui/features/download/download.dart';
 import 'package:miru_alpha/ui/features/download/widget/desktop_finish_download.dart';
-import 'package:miru_alpha/ui/features/download/views/mobile_downloads_hub.dart';
+import 'package:miru_alpha/ui/features/download/views/downloads_hub_host.dart';
 import 'package:miru_alpha/ui/features/download/views/full_queue_view.dart';
-import 'package:miru_alpha/ui/features/download/views/mobile_full_queue.dart';
-import 'package:miru_alpha/ui/features/download/views/mobile_offline_library.dart';
-import 'package:miru_alpha/ui/features/download/views/mobile_offline_series.dart';
+import 'package:miru_alpha/ui/features/download/views/full_queue_host.dart';
+import 'package:miru_alpha/ui/features/download/views/offline_library_host.dart';
+import 'package:miru_alpha/ui/features/download/views/offline_series_host.dart';
 import 'package:miru_alpha/ui/features/watch/watch.dart';
 import 'package:miru_alpha/ui/features/extension/extension.dart';
 import 'package:miru_alpha/ui/features/tracking/tracking.dart';
@@ -182,11 +181,7 @@ class RouterUtil {
                     path: 'download',
                     pageBuilder: (context, state) => noTransitionPage(
                       state: state,
-                      child: DeviceUtil.deviceWidget(
-                        context: context,
-                        desktop: const DesktopDownloadView(),
-                        mobile: const MobileDownloadsHub(),
-                      ),
+                      child: const DownloadsHubHost(),
                     ),
                     routes: [
                       GoRoute(
@@ -204,21 +199,20 @@ class RouterUtil {
                         path: 'queue',
                         pageBuilder: (context, state) => noTransitionPage(
                           state: state,
-                          child: DeviceUtil.deviceWidget(
-                            context: context,
-                            desktop: const DesktopDownloadView(),
-                            mobile: MobileFullQueue(
-                              // The hub's attention banner deep-links to
-                              // `?tab=attention`, so the user lands on the
-                              // failed downloads the banner is talking
-                              // about instead of the queue's default "All"
-                              // tab and having to find them.
-                              initialTab:
-                                  state.uri.queryParameters['tab'] ==
-                                      'attention'
-                                  ? QueueTab.attention
-                                  : QueueTab.all,
-                            ),
+                          child: FullQueueHost(
+                            // The hub's attention banner deep-links to
+                            // `?tab=attention`, so the user lands on the
+                            // failed downloads the banner is talking
+                            // about instead of the queue's default "All"
+                            // tab and having to find them.
+                            initialTab:
+                                state.uri.queryParameters['tab'] == 'attention'
+                                ? QueueTab.attention
+                                : QueueTab.all,
+                            // The hub's slot-card backlog figure deep-links
+                            // here with `?scrollTo=<batchId>`; the queue
+                            // opens already positioned at that batch.
+                            initialScrollTo: state.uri.queryParameters['scrollTo'],
                           ),
                         ),
                       ),
@@ -229,7 +223,7 @@ class RouterUtil {
                           child: DeviceUtil.deviceWidget(
                             context: context,
                             desktop: const DesktopFinishedDownloadSection(),
-                            mobile: const MobileOfflineLibrary(),
+                            mobile: const OfflineLibraryHost(),
                           ),
                         ),
                         routes: [
@@ -240,7 +234,7 @@ class RouterUtil {
                               child: DeviceUtil.deviceWidget(
                                 context: context,
                                 desktop: const DesktopFinishedDownloadSection(),
-                                mobile: MobileOfflineSeries(
+                                mobile: OfflineSeriesHost(
                                   package:
                                       state.uri.queryParameters['package'] ??
                                       '',

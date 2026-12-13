@@ -4,17 +4,16 @@ import 'package:hooks_riverpod/hooks_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:miru_alpha/miru_core/proto/proto.dart' as proto;
 import 'package:miru_alpha/ui/core/index.dart';
-import 'package:miru_alpha/ui/core/widget/miru_card.dart';
 import 'package:miru_alpha/ui/features/download/downloads_models.dart';
-import 'package:miru_alpha/ui/features/download/widget/app_chip_rail.dart';
+import 'package:miru_alpha/ui/features/download/downloads_spacing.dart';
+import 'package:miru_alpha/ui/features/download/widget/downloads_hub_widgets.dart';
 import 'package:miru_alpha/ui/features/download/widget/download_media_chips.dart';
-import 'package:miru_alpha/ui/features/download/widget/download_slot_card.dart';
-import 'package:miru_alpha/ui/features/download/widget/download_queue_row.dart';
-import 'package:miru_alpha/ui/features/download/widget/download_library_row.dart';
+import 'package:miru_alpha/ui/features/download/widget/start_slot_sheet.dart';
 import 'package:miru_alpha/ui/features/download/widget/downloads_chrome.dart';
 import 'package:miru_alpha/ui/features/download/widget/downloads_empty_state.dart';
-import 'package:miru_alpha/ui/features/search/widget/search_field.dart';
+import 'package:miru_alpha/ui/features/search/widget/search_filter_controls.dart';
 import 'package:miru_alpha/utils/core/i18n.dart';
+import 'package:miru_alpha/utils/download/size_format.dart';
 
 /// The downloads landing screen: what is running now, what is up next, what
 /// is already saved — and the guardrails (Wi-Fi only, free space, items that
@@ -34,6 +33,8 @@ class DownloadsHubView extends HookConsumerWidget {
     required this.onRetryAll,
     required this.onPauseAll,
     required this.onToggleSlot,
+    required this.onToggleBatch,
+    required this.onStartBatch,
     required this.onCancelSlot,
     required this.onRestoreSlot,
     required this.onReorderQueue,
@@ -42,12 +43,29 @@ class DownloadsHubView extends HookConsumerWidget {
     this.onOpenPreferences,
     this.onBrowseExtensions,
     this.initialFilter = DownloadMediaFilter.all,
+    this.initialExpandedSlotIds = const {},
+    this.initialExpandedRowIds = const {},
   });
 
   final DownloadsHubModel model;
   final DownloadMediaFilter initialFilter;
+
+  /// Navigates to the full queue. When [batchId] is non-null the queue
+  /// screen opens positioned at that batch (the slot card's backlog figure
+  /// deep-links to it).
+  final void Function([String? batchId]) onOpenQueue;
+
+  /// The slots that start expanded — the catalog's mockup story seeds them
+  /// so the design reference's card states are reviewable on their own; the
+  /// live screen starts with everything collapsed, like the app does.
+  final Set<String> initialExpandedSlotIds;
+
+  /// The queue rows that start with their drawers open — the mirror of
+  /// [initialExpandedSlotIds] for the batch rows, seeded by the catalog's
+  /// mockup story and the render harness so every drawer state is
+  /// reviewable on its own.
+  final Set<String> initialExpandedRowIds;
   final ValueChanged<DownloadMediaFilter> onFilterChanged;
-  final VoidCallback onOpenQueue;
 
   /// Opens the queue's "Needs attention" tab — the banner's way to take
   /// the user to the failures it just named.
@@ -58,6 +76,15 @@ class DownloadsHubView extends HookConsumerWidget {
   final VoidCallback onPauseAll;
   final ValueChanged<DownloadSlotItem> onToggleSlot;
   final ValueChanged<DownloadSlotItem> onCancelSlot;
+
+  /// Pauses or resumes every task of an Up Next batch — the row's
+  /// play/pause button. Null (read-only slices) hides the button.
+  final ValueChanged<DownloadQueueBatch>? onToggleBatch;
+
+  /// Starts a waiting batch in a slot; [displaceBatchId] names the slot's
+  /// occupant the user chose to replace in the choose-slot sheet.
+  final void Function(DownloadQueueBatch, {String? displaceBatchId})
+  onStartBatch;
 
   /// Puts a cancelled active slot back (the undo path). Cancelling a running
   /// download throws away the bytes already fetched, so it goes through the
@@ -94,12 +121,59 @@ class DownloadsHubView extends HookConsumerWidget {
     );
   }
 
+  /// Per-facet row counts for the chip labels (`Video · 2`).
+  ///
+  /// The count is SERIES (one row per series across the three sections) and
+  /// it covers what the chips actually filter — the hub's three sections —
+  /// so a chip can never advertise a number the screen does not show.
+  Map<DownloadMediaFilter, int> _facetCounts() {
+    final counts = <DownloadMediaFilter, int>{};
+    for (final facet in DownloadMediaFilter.values) {
+      counts[facet] = 0;
+    }
+    // The All chip's count is the SERIES it filters (one row per series
+    // across the three sections) — the same unit the per-facet chips use,
+    // so the row stays self-consistent: `All · 9` beside `Video · 4`
+    // means "of the 9 rows on this screen, 4 are video", exactly what the
+    // reference's row reads like.
+    counts[DownloadMediaFilter.all] =
+        model.slots.length + model.queue.length + model.recentOffline.length;
+    void count(proto.DownloadCategory category) {
+      counts[DownloadMediaFilter.fromCategory(category)] =
+          (counts[DownloadMediaFilter.fromCategory(category)] ?? 0) + 1;
+    }
+
+    for (final slot in model.slots) {
+      count(slot.category);
+    }
+    for (final batch in model.queue) {
+      count(batch.category);
+    }
+    for (final entry in model.recentOffline) {
+      count(entry.category);
+    }
+    return counts;
+  }
+
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final filter = useState(initialFilter);
-    // The hub carries the same search field as its sibling tab (Favorites),
-    // so the two tabs read as one app. It filters every section by title.
-    final query = useState('');
+    // The expanded slots are the VIEW's state: the provider rebuilds the
+    // slot list on every tick, so an `expanded` flag on the model would be
+    // wiped between frames. A SET — several cards can be open at once, the
+    // user is comparing transfer panels, not paging through them (the
+    // single-id constraint made every expand close the previous card).
+    final expandedSlotIds = useState<Set<String>>(initialExpandedSlotIds);
+
+    // The switch-source sheet's choice: the slot's displayed extension is
+    // the VIEW's state (the provider rebuilds the slot list every tick, so
+    // a flag on the model would be wiped), the same shape the expanded
+    // flag uses. The undo toast restores it.
+    final sourceOverrides = useState<Map<String, String>>({});
+    // The Up Next rows' drawers: a SET (several batches can be open at once —
+    // they are lists of what is queued, not detail panels fighting for
+    // space), keyed by batch id and rebuilt-safely like expandedSlotId.
+    final expandedRowIds = useState<Set<String>>(initialExpandedRowIds);
 
     void removeBatch(DownloadQueueBatch batch) {
       onRemoveBatch(batch);
@@ -110,27 +184,26 @@ class DownloadsHubView extends HookConsumerWidget {
       );
     }
 
-    // The search filters by title across all three sections, so one
-    // term narrows the whole hub rather than just the list under it.
-    final needle = query.value.trim().toLowerCase();
-    bool matchesTitle(String title) =>
-        needle.isEmpty || title.toLowerCase().contains(needle);
-
     final slots = model.slots
-        .where(
-          (s) => _matches(s.category, filter.value) && matchesTitle(s.title),
-        )
+        .where((s) => _matches(s.category, filter.value))
         .toList();
+
+    // The slots as displayed: a switched source rides the card's extension
+    // line until the task itself is re-linked (the core carries no switch
+    // RPC yet — the sheet says so honestly).
+    final shownSlots = [
+      for (final slot in slots)
+        if (sourceOverrides.value.containsKey(slot.id))
+          slot.copyWith(extLabel: sourceOverrides.value[slot.id]!)
+        else
+          slot,
+    ];
     final queue = model.queue
-        .where(
-          (b) => _matches(b.category, filter.value) && matchesTitle(b.title),
-        )
+        .where((b) => _matches(b.category, filter.value))
         .toList();
     final queuedUnits = queue.fold<int>(0, (sum, b) => sum + b.count);
     final library = model.recentOffline
-        .where(
-          (e) => _matches(e.category, filter.value) && matchesTitle(e.title),
-        )
+        .where((e) => _matches(e.category, filter.value))
         .toList();
 
     // Is the downloads area GLOBALLY empty — nothing running, nothing
@@ -141,10 +214,9 @@ class DownloadsHubView extends HookConsumerWidget {
     // nothing to filter, so the search field, the chip rail, the status
     // strip and the three section headers are all dead weight: they spend
     // the whole viewport saying there is no content while offering buttons
-    // ("Resume all", "Full Queue", "Offline Library") that have nothing to
-    // act on. A filtered-empty area, by contrast, still HAS content on the
-    // screen — the user just narrowed it — so it keeps its chrome and says
-    // why the section is empty.
+    // that have nothing to act on. A filtered-empty area, by contrast,
+    // still HAS content on the screen — the user just narrowed it — so it
+    // keeps its chrome and says why the section is empty.
     final globallyEmpty =
         model.slots.isEmpty &&
         model.queue.isEmpty &&
@@ -155,9 +227,9 @@ class DownloadsHubView extends HookConsumerWidget {
       childPad: false,
       sliverHeaders: [
         // The hub is a BOTTOM-NAV TAB, so its title bar is the Favorite
-        // tab's: the shared SnapSheetHeader with the big 28px bold title,
-        // no back chevron (a tab has nowhere to go back to), and the bar
-        // collapsing away on scroll like its sibling tab does.
+        // tab's: the shared header with the big bold title, no back chevron
+        // (a tab has nowhere to go back to), and the bar collapsing away on
+        // scroll like its sibling tab does.
         FlexibleHeaderDelegate(
           maxExtent: 56,
           minExtent: 0,
@@ -168,10 +240,14 @@ class DownloadsHubView extends HookConsumerWidget {
               trailing: FButton.icon(
                 variant: .ghost,
                 size: .sm,
+                // The design's app-bar door: a 44px STADIUM hit box with
+                // a 20px glyph — the app-bar shape, not the in-card r8
+                // square the body controls use.
+                style: downloadHeaderIconButtonStyle(context.theme.style),
                 onPress: onOpenPreferences,
                 // The glyph alone says nothing to a screen reader.
                 semanticsLabel: 'download.open_preferences'.i18n,
-                child: const Icon(FLucideIcons.slidersHorizontal),
+                child: const Icon(FLucideIcons.slidersHorizontal, size: 20),
               ),
             );
           },
@@ -179,16 +255,14 @@ class DownloadsHubView extends HookConsumerWidget {
       ],
       slivers: [
         // A GLOBALLY EMPTY downloads area owns the whole screen below the
-        // title bar. The search field, the chip rail, the status strip and
-        // the three section headers all go away, because with nothing
-        // downloaded there is nothing to search, nothing to filter and
-        // nothing for their buttons to act on — leaving them on showed
-        // three separate empty cards stacked under three headers of dead
-        // controls.
+        // title bar. The chip rail, the guardrail strip and the three
+        // section headers all go away, because with nothing downloaded
+        // there is nothing to filter and nothing for their buttons to act on.
         //
         // A FILTERED-empty area is a different case: the screen still has
         // content behind the filter, so it keeps its chrome and says why
-        // the visible slice is empty.
+        // the visible slice is empty. (The filter chips are the only chrome
+        // here — the reference layout carries no search field on this tab.)
         if (globallyEmpty)
           DownloadsEmptyState(
             onBrowseExtensions:
@@ -196,70 +270,123 @@ class DownloadsHubView extends HookConsumerWidget {
                 () => showSimpleToast('download.empty_browse_extensions'.i18n),
           )
         else ...[
-          // Tier 2: the search field, the same one the Favorites tab leads
-          // with and the same shared `searchField` widget, so the two tabs
-          // feel like one app rather than two.
+          // The reference layout opens straight on the media-type chips —
+          // no search field on this tab (the queue carries its own).
           SliverToBoxAdapter(
             child: Padding(
-              padding: const EdgeInsets.fromLTRB(8, 8, 8, 0),
-              child: _HubSearchField(onChanged: (value) => query.value = value),
+              padding: const EdgeInsets.fromLTRB(
+                kDownloadPageGutter,
+                16,
+                kDownloadPageGutter,
+                0,
+              ),
+              child: SingleChildScrollView(
+                scrollDirection: Axis.horizontal,
+                physics: const BouncingScrollPhysics(),
+                clipBehavior: Clip.none,
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    for (final facet in DownloadMediaFilter.values) ...[
+                      SearchPill(
+                        key: ValueKey('hub-chip-${facet.name}'),
+                        label: _chipLabel(facet),
+                        selected: filter.value == facet,
+                        onTap: () {
+                          filter.value = facet;
+                          onFilterChanged(facet);
+                        },
+                      ),
+                      if (facet != DownloadMediaFilter.values.last)
+                        const SizedBox(width: 4),
+                    ],
+                  ],
+                ),
+              ),
             ),
           ),
           SliverToBoxAdapter(
             child: Padding(
-              padding: const EdgeInsets.fromLTRB(8, 8, 8, 0),
-              // The app's shared chip rail — the Favorites tab's own shape:
-              // scrolling pills, a divider, then a pinned action.
-              child: AppChipRail(
+              padding: const EdgeInsets.fromLTRB(
+                kDownloadPageGutter,
+                16,
+                kDownloadPageGutter,
+                0,
+              ),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
-                  for (final facet in DownloadMediaFilter.values)
-                    AppFilterPill(
-                      label: DownloadMediaChips.labelFor(facet),
-                      selected: filter.value == facet,
-                      onTap: () {
-                        filter.value = facet;
-                        onFilterChanged(facet);
-                      },
+                  HubGuardrailStrip(
+                    summary: model.guardrailSummary,
+                    freeSpace: model.freeSpaceText,
+                    waitingForNetwork: model.waitingForNetwork,
+                    onOpenPreferences: onOpenPreferences ?? () {},
+                    neededText: model.guardrailNeededText,
+                    tight: model.guardrailTight,
+                  ),
+                  // The reference keeps the banner in every chip slice: the
+                  // failures are global counts, not a per-facet facet.
+                  if (model.attentionCount > 0) ...[
+                    const SizedBox(height: 8),
+                    HubAttentionBanner(
+                      count: model.attentionCount,
+                      title: 'download.attention_title'.i18n.fill({
+                        'count': '${model.attentionCount}',
+                      }),
+                      subtitle: _attentionSubtitle(
+                        model,
+                        causes: model.attentionCauses,
+                      ),
+                      onRetryAll: onRetryAll,
+                      onOpen: onOpenAttention,
                     ),
+                  ],
                 ],
               ),
             ),
           ),
-          // The guardrail readout and the attention alert share ONE card:
-          // as two separate tiers they stacked the header five deep and
-          // pushed the first section below the fold.
-          SliverToBoxAdapter(
-            child: Padding(
-              padding: const EdgeInsets.fromLTRB(8, 8, 8, 0),
-              child: DownloadHubStatusCard(
-                summary: model.guardrailSummary,
-                freeSpace: model.freeSpaceText,
-                waitingForNetwork: model.waitingForNetwork,
-                onOpenPreferences: onOpenPreferences ?? () {},
-                attentionTitle:
-                    model.attentionCount > 0 &&
-                        filter.value == DownloadMediaFilter.all
-                    ? 'download.attention_title'.i18n.fill({
-                        'count': '${model.attentionCount}',
-                      })
-                    : null,
-                attentionSubtitle: model.attentionSubtitle,
-                attentionSeries: model.attentionTitles,
-                attentionCauses: model.attentionCauses,
-                onRetryAll: onRetryAll,
-                onOpenAttention: onOpenAttention,
-              ),
-            ),
+          _sectionGap(),
+          _downloadingSection(
+            context,
+            shownSlots,
+            filter.value,
+            expandedSlotIds,
+            onSwitchSource: (slot, source) {
+              final previous = slot.extLabel;
+              sourceOverrides.value = {
+                ...sourceOverrides.value,
+                slot.id: source,
+              };
+              // The design's switch answers with the same undo toast the
+              // removal path uses.
+              showUndoToast(
+                title: 'download.switched_to'.i18n.fill({
+                  'title': slot.title,
+                  'source': source,
+                }),
+                icon: FLucideIcons.refreshCw,
+                onUndo: () {
+                  sourceOverrides.value = {
+                    ...sourceOverrides.value,
+                    slot.id: previous,
+                  };
+                },
+              );
+            },
           ),
-          _downloadingSection(context, slots, filter.value),
+          _sectionGap(),
           _upNextSection(
             context,
             queue,
             queuedUnits,
+            expandedRowIds: expandedRowIds,
             onOpenQueue: onOpenQueue,
             onReorder: onReorderQueue,
             onRemove: removeBatch,
+            onToggleBatch: onToggleBatch,
+            onStartBatch: onStartBatch,
           ),
+          _sectionGap(),
           _recentOfflineSection(
             context,
             library,
@@ -272,15 +399,65 @@ class DownloadsHubView extends HookConsumerWidget {
     );
   }
 
+  /// The attention banner's one-line cause: what failed, then how many of
+  /// the batch's units are still queued behind them. The causes REPLACE the
+  /// generic "N failed links" when the backend named them — printing both
+  /// read as a stutter ("1 expired HLS link · 1 rate-limited · Link expired
+  /// · Rate-limited").
+  String _attentionSubtitle(DownloadsHubModel model, {List<String>? causes}) {
+    final base = causes != null && causes.isNotEmpty
+        ? causes.join(' · ')
+        : model.attentionSubtitle;
+    if (model.attentionQueuedCount > 0) {
+      return '$base · '
+              'download.attention_still_queued'
+          .i18n
+          .fill({'count': '${model.attentionQueuedCount}'});
+    }
+    return base;
+  }
+
+  /// The running unit's byte line WITHOUT the ETA tail — the detail
+  /// panel's own `248 / 384 MB` figure. The model carries only the combined
+  /// meta line (`248 / 384 MB · 44s left`), so the head before the last
+  /// separator is the size pair.
+  String _sizeDetailOf(DownloadSlotItem slot) {
+    final meta = slot.metaText.trim();
+    if (meta.isEmpty) return '—';
+    final idx = meta.lastIndexOf(' · ');
+    return idx == -1 ? meta : meta.substring(0, idx);
+  }
+
+  /// The design's `gap-gutter-lg` between the page's stacked blocks.
+  Widget _sectionGap() => const SliverToBoxAdapter(child: SizedBox(height: 24));
+
+  /// The chip label: the facet's own name with its `· N` series count —
+  /// every facet INCLUDING All, matching the reference's rendered row
+  /// (`All · 28`, `Video · 4`). A count of zero drops the suffix.
+  String _chipLabel(DownloadMediaFilter facet) {
+    final base = DownloadMediaChips.labelFor(facet);
+    final count = _facetCounts()[facet] ?? 0;
+    return count == 0 ? base : '$base · $count';
+  }
+
   Widget _downloadingSection(
     BuildContext context,
     List<DownloadSlotItem> slots,
     DownloadMediaFilter filter,
-  ) {
+    ValueNotifier<Set<String>> expandedSlotIds, {
+    void Function(DownloadSlotItem slot, String source)? onSwitchSource,
+  }) {
+    /// Toggles one slot's detail panel; the others keep their state.
+    void toggleExpandedSlot(String id) {
+      final next = {...expandedSlotIds.value};
+      next.contains(id) ? next.remove(id) : next.add(id);
+      expandedSlotIds.value = next;
+    }
+
     final running = slots.where((s) => !s.paused).length;
     // The section header only shows when the section has something in it.
     //
-    // A header with a "Resume all" button over an empty section is a
+    // A header with a "Pause all" button over an empty section is a
     // control that cannot do anything: the user taps it and nothing
     // happens. So an empty section contributes no header and no button —
     // only the reason it is empty, if the reason is the filter (the user
@@ -295,50 +472,84 @@ class DownloadsHubView extends HookConsumerWidget {
       if (filter != DownloadMediaFilter.all) {
         return SliverToBoxAdapter(
           child: Padding(
-            padding: const EdgeInsets.fromLTRB(8, 24, 8, 0),
+            padding: const EdgeInsets.fromLTRB(
+              kDownloadPageGutter,
+              0,
+              kDownloadPageGutter,
+              0,
+            ),
             child: _helperLine(context, 'download.no_active_in_filter'.i18n),
           ),
         );
       }
       return const SliverToBoxAdapter(child: SizedBox.shrink());
     }
+    final queuedUnits = slots.fold<int>(
+      0,
+      (sum, s) => sum + (s.batchTotal - s.batchDone).clamp(0, 1 << 31),
+    );
     return SliverToBoxAdapter(
       child: Padding(
-        padding: const EdgeInsets.fromLTRB(8, 24, 8, 0),
+        padding: const EdgeInsets.fromLTRB(
+          kDownloadPageGutter,
+          0,
+          kDownloadPageGutter,
+          0,
+        ),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            DownloadsSectionHeader(
+            HubSectionHeader(
               title: 'download.downloading'.i18n,
-              meta: 'download.slots'.i18n.fill({
-                'used': '$running',
-                'total': '${model.maxSlots}',
+              // The design's meta is the WORK figure ('2 active · 1,008
+              // left'), not the slot occupancy — slots/2 is app chrome.
+              meta: 'download.slots_active_left'.i18n.fill({
+                'active': '$running',
+                'left': hubThousands(queuedUnits),
               }),
-              trailing: FButton(
-                // "Pause all" is a BULK control over whatever is running,
-                // so it is a secondary action, not the screen's primary
-                // one. An outlined box made it read as a primary button
-                // and put it in competition with the section title; a
-                // ghost button keeps it tappable without the box.
-                variant: .ghost,
-                size: .sm,
-                mainAxisSize: .min,
-                onPress: onPauseAll,
-                child: Text(
-                  slots.any((s) => !s.paused)
-                      ? 'download.pause_all'.i18n
-                      : 'download.resume_all'.i18n,
-                ),
-              ),
+              actionLabel: slots.any((s) => !s.paused)
+                  ? 'download.pause_all'.i18n
+                  : 'download.resume_all'.i18n,
+              onAction: onPauseAll,
             ),
             const SizedBox(height: 8),
             Column(
               children: [
                 for (final slot in slots) ...[
-                  DownloadSlotCard(
-                    item: slot,
-                    onPause: () => onToggleSlot(slot),
+                  HubSlotCard(
+                    title: slot.title,
+                    coverUrl: slot.coverUrl,
+                    batchDone: slot.batchDone,
+                    batchTotal: slot.batchTotal,
+                    unitLabel: slot.unitLabel,
+                    unitTitle: slot.unitTitle,
+                    extLabel: slot.extLabel,
+                    formatLabel: slot.formatLabel,
+                    progress: slot.progress,
+                    metaText: slot.metaText,
+                    rateText: slot.rateText,
+                    transferLabel: slot.transferLabel,
+                    nextUnitLabel: slot.nextUnitLabel,
+                    sizeDetail: _sizeDetailOf(slot),
+                    backlogText: slot.batchRemainingText.isNotEmpty
+                        ? slot.batchRemainingText
+                        : 'download.queued_count'.i18n.fill({
+                            'count': hubThousands(
+                              (slot.batchTotal - slot.batchDone).clamp(
+                                0,
+                                1 << 31,
+                              ),
+                            ),
+                          }),
+                    paused: slot.paused,
+                    canceling: false,
+                    expanded: expandedSlotIds.value.contains(slot.id),
+                    onToggleExpanded: () => toggleExpandedSlot(slot.id),
+                    onTogglePause: () => onToggleSlot(slot),
                     onCancel: () => _cancelSlot(slot),
+                    onSwitchSource: () =>
+                        onSwitchSource?.call(slot, slot.extLabel),
+                    onOpenDetail: () => toggleExpandedSlot(slot.id),
                   ),
                   if (slot != slots.last) const SizedBox(height: 8),
                 ],
@@ -354,87 +565,183 @@ class DownloadsHubView extends HookConsumerWidget {
     BuildContext context,
     List<DownloadQueueBatch> queue,
     int queuedUnits, {
-    required VoidCallback onOpenQueue,
+    required ValueNotifier<Set<String>> expandedRowIds,
+    required void Function([String? batchId]) onOpenQueue,
     required void Function(int oldIndex, int newIndex) onReorder,
     required ValueChanged<DownloadQueueBatch> onRemove,
+    required ValueChanged<DownloadQueueBatch>? onToggleBatch,
+    required void Function(DownloadQueueBatch, {String? displaceBatchId})
+    onStartBatch,
   }) {
-    // The header only shows when there is something queued. A "Full Queue"
+    // The header only shows when there is something queued. A "View all"
     // door over an empty queue is a control that cannot do anything.
     if (queue.isEmpty) {
       return const SliverToBoxAdapter(child: SizedBox.shrink());
     }
     return SliverToBoxAdapter(
       child: Padding(
-        padding: const EdgeInsets.fromLTRB(8, 24, 8, 0),
+        padding: const EdgeInsets.fromLTRB(
+          kDownloadPageGutter,
+          0,
+          kDownloadPageGutter,
+          0,
+        ),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            DownloadsSectionHeader(
+            HubSectionHeader(
               title: 'download.up_next'.i18n,
-              meta: 'download.queued_count'.i18n.fill({
-                'count': '$queuedUnits',
+              // The design's meta counts SERIES (`26 series`), not the
+              // episodes those series carry: an episode total here would
+              // read as nine hundred-plus against four rows on screen.
+              meta: 'download.series_count'.i18n.fill({
+                'count': '${queue.length}',
               }),
-              // The whole header row is the door, so the tap target is the
-              // title and its count rather than the narrow trailing label.
-              onPress: onOpenQueue,
-              // The door is a NAVIGATION affordance, not an action: the
-              // user is going somewhere, not doing something to the items
-              // on screen. So it is a ghost button — bare text plus a
-              // chevron — rather than an outlined box. The outline made
-              // it the heaviest thing in the row and put it in
-              // competition with the section title it sits beside.
-              //
-              // The chevron is what makes it a door: the app's own
-              // convention for a navigation affordance is a trailing
-              // chevron (see global_search.dart's source rows).
-              trailing: FButton(
-                variant: .ghost,
-                size: .sm,
-                mainAxisSize: .min,
-                onPress: onOpenQueue,
-                suffix: const Icon(FLucideIcons.chevronRight, size: 14),
-                // "View all" says what the control DOES; the header
-                // beside it says WHAT it opens, and the header row is
-                // itself the door. A destination name here ("Full Queue")
-                // read as a section heading rather than as an action, and
-                // "View all · Full Queue" was long enough to starve the
-                // section title and truncate "Recent Offline" to
-                // "Recent ...".
-                child: Text('common.view_all_plain'.i18n),
-              ),
+              onOpen: () => onOpenQueue(),
+              doorLabel: 'common.view_all'.i18n.fill({
+                'count': hubThousands(model.queueTotalCount),
+              }),
             ),
             const SizedBox(height: 8),
-            MiruCard(
-              clipBehavior: Clip.antiAlias,
-              child: ReorderableListView(
-                shrinkWrap: true,
-                physics: const NeverScrollableScrollPhysics(),
-                onReorderItem: onReorder,
-                children: [
-                  for (var i = 0; i < queue.length; i++)
-                    DownloadQueueRow(
-                      key: ValueKey(queue[i].id),
-                      index: i,
-                      // The badge shows the row's position in the WHOLE
-                      // queue, not in the media-filtered slice: filtering
-                      // hides rows, it does not renumber the queue.
-                      rank: model.queue.indexWhere((b) => b.id == queue[i].id),
-                      batch: queue[i],
-                      onRemove: () => onRemove(queue[i]),
-                      // The hub's "Up Next" is a PREVIEW: the queue itself
-                      // is one tap away, and the preview is not where the
-                      // user reorders. So the row drops its drag handle,
-                      // which gave the text back the 36px the subtitle
-                      // needed to stop truncating.
-                      preview: true,
-                    ),
-                ],
-              ),
+            HubListCard(
+              children: [
+                ReorderableListView(
+                  shrinkWrap: true,
+                  physics: const NeverScrollableScrollPhysics(),
+                  // The framework's DEFAULT trailing drag handles are OFF:
+                  // material_ui's list defaults buildDefaultDragHandles to
+                  // true, which wrapped every row in a SECOND drag handle at
+                  // its right edge — the "=" glyph six rating rounds kept
+                  // finding beside the X. The rank badge's own
+                  // ReorderableDragStartListener is the single grab zone.
+                  buildDefaultDragHandles: false,
+                  // The lifted row keeps the list card's surface — the
+                  // framework default would wrap it in a bare Material
+                  // (a second surface in the Material default colour).
+                  proxyDecorator: hubQueueDragProxy,
+                  onReorderItem: onReorder,
+                  children: [
+                    for (var i = 0; i < queue.length; i++) ...[
+                      HubQueueRow(
+                        key: ValueKey(queue[i].id),
+                        rank: model.queue.indexWhere(
+                          (b) => b.id == queue[i].id,
+                        ),
+                        grip: ReorderableDragStartListener(
+                          index: i,
+                          child: const HubGripIcon(),
+                        ),
+                        title: queue[i].title,
+                        meta: queue[i].paused
+                            ? '${'download.batch_paused'.i18n} · ${queueMeta(queue[i])}'
+                            : queueMeta(queue[i]),
+                        paused: queue[i].paused,
+                        onOpen: () => onOpenQueue(queue[i].id),
+                        // NO move-to-top button: the drag handle is the
+                        // reorder affordance and a second one beside it
+                        // (the double-chevron) reads as clutter. Dragging a
+                        // row to the top does the same job.
+                        onToggleStart: onToggleBatch == null
+                            ? () {}
+                            : () {
+                                // A paused overflow row resumes directly —
+                                // the row IS its own Resume button, that is
+                                // the whole point of it living here.
+                                if (queue[i].paused) {
+                                  onToggleBatch(queue[i]);
+                                  return;
+                                }
+                                // Free slots count the RUNNING cards only:
+                                // a paused card holds no slot, so it must
+                                // not eat the slot a waiting batch is about
+                                // to take.
+                                final freeSlots =
+                                    model.maxSlots - model.runningSlots;
+                                if (freeSlots > 0) {
+                                  onStartBatch(queue[i]);
+                                  return;
+                                }
+                                showStartSlotSheet(
+                                  context,
+                                  // Only the RUNNING cards are swappable
+                                  // occupants: a paused card holds no slot,
+                                  // so listing it offered a "swap" that
+                                  // displaced nothing and numbered the
+                                  // options past the cap (3 options for a
+                                  // cap of 2).
+                                  occupants: [
+                                    for (
+                                      var s = 0, slot = 0;
+                                      s < model.slots.length;
+                                      s++
+                                    )
+                                      if (!model.slots[s].paused)
+                                        DownloadQueueBatch(
+                                          // The BATCH id — the detail
+                                          // entry key the host's displace
+                                          // fan-out resolves tasks through.
+                                          // The task id never matches it.
+                                          id: model.slots[s].batchId,
+                                          title: model.slots[s].title,
+                                          count: model.slots[s].batchTotal,
+                                          sizeBytes: 0,
+                                          extLabel: model.slots[s].extLabel,
+                                          formatLabel:
+                                              model.slots[s].formatLabel,
+                                          paused: false,
+                                          expanded: false,
+                                          issues: 0,
+                                          samples: const [],
+                                          // Numbered by RUNNING slot, so a
+                                          // paused card never shifts or
+                                          // inflates the numbers.
+                                          slotNumber: ++slot,
+                                        ),
+                                  ],
+                                  targetTitle: queue[i].title,
+                                  extraTargets: 0,
+                                  slotCapacity: model.maxSlots,
+                                  onSwapSlot: (displaceBatchId) => onStartBatch(
+                                    queue[i],
+                                    displaceBatchId: displaceBatchId,
+                                  ),
+                                  onQueueNext: () => onStartBatch(queue[i]),
+                                );
+                              },
+                        onRemove: () => onRemove(queue[i]),
+                      ),
+                      // MiruTile's full-bleed hairline between the rows:
+                      // the card is one surface, so its tiles read as one
+                      // list instead of stacked cards.
+                      if (i != queue.length - 1)
+                        HubHairline(
+                          key: ValueKey('hub-queue-rule-${queue[i].id}'),
+                        ),
+                    ],
+                  ],
+                ),
+              ],
             ),
           ],
         ),
       ),
     );
+  }
+
+  /// The Up Next row's meta line: `18 episodes · 6.4 GB · 2 sources · MP4 · 1080p`.
+  /// [downloadUnitLabel] already carries the count (`18 episodes`), so the
+  /// raw count is NOT prefixed again — a second `18 ` before it read as a
+  /// stutter ("18 18 episodes").
+  String queueMeta(DownloadQueueBatch batch) {
+    final parts = <String>[
+      downloadUnitLabel(batch.category, batch.count),
+      batch.sizeLabel.isNotEmpty
+          ? batch.sizeLabel
+          : formatBytes(batch.sizeBytes),
+      batch.extLabel,
+      batch.formatLabel,
+    ];
+    return parts.where((p) => p.isNotEmpty).join(' · ');
   }
 
   Widget _recentOfflineSection(
@@ -448,59 +755,59 @@ class DownloadsHubView extends HookConsumerWidget {
     if (library.isEmpty) {
       return const SliverToBoxAdapter(child: SizedBox.shrink());
     }
+    final storedBytes = model.libraryTotalBytes > 0
+        ? model.libraryTotalBytes
+        : library.fold<int>(0, (sum, e) => sum + e.sizeBytes);
     return SliverToBoxAdapter(
       child: Padding(
-        padding: const EdgeInsets.fromLTRB(8, 24, 8, 0),
+        padding: const EdgeInsets.fromLTRB(
+          kDownloadPageGutter,
+          0,
+          kDownloadPageGutter,
+          0,
+        ),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            DownloadsSectionHeader(
+            HubSectionHeader(
               title: 'download.recent_offline'.i18n,
-              // The count lives in the HEADER, next to the section name —
-              // the same place the queue's count lives. Both doors then
-              // read as the same control ("View all >") instead of one
-              // carrying a count and the other not.
-              // The count is SERIES, and it says so: the library this
-              // door opens says "3 series", and a hub that said "5 saved"
-              // read as a contradiction once the user got there.
-              meta: 'download.series_count'.i18n.fill({
+              meta: formatBytes(storedBytes),
+              onOpen: onOpenLibrary,
+              doorLabel: 'common.view_all'.i18n.fill({
                 'count': '${model.libraryTotalCount}',
               }),
-              // The whole header row is the door, for the same reason as
-              // the queue's.
-              onPress: onOpenLibrary,
-              trailing: FButton(
-                // A door, like the queue's: navigation, not action. A ghost
-                // button keeps it lighter than the section title it sits
-                // beside, so the row reads as one line rather than a title
-                // fighting a button.
-                variant: .ghost,
-                size: .sm,
-                mainAxisSize: .min,
-                onPress: onOpenLibrary,
-                suffix: const Icon(FLucideIcons.chevronRight, size: 14),
-                child: Text('common.view_all_plain'.i18n),
-              ),
             ),
             const SizedBox(height: 8),
-            MiruCard(
-              clipBehavior: Clip.antiAlias,
-              child: Column(
-                children: [
-                  for (var i = 0; i < library.length; i++) ...[
-                    DownloadLibraryRow(
-                      entry: library[i],
-                      onTap: () => onOpenEntry(library[i]),
-                    ),
-                    if (i != library.length - 1) const FDivider(),
-                  ],
-                ],
-              ),
+            HubListCard(
+              children: [
+                for (var i = 0; i < library.length; i++)
+                  HubLibraryRow(
+                    coverUrl: library[i].coverUrl,
+                    title: library[i].title,
+                    extLabel: library[i].extDisplay,
+                    formatLabel: library[i].formatLabel,
+                    summary: _librarySummary(library[i]),
+                    openLabel: 'download.open_offline'.i18n.fill({
+                      'title': library[i].title,
+                    }),
+                    onOpen: () => onOpenEntry(library[i]),
+                    onTap: () => onOpenEntry(library[i]),
+                    isVideo:
+                        library[i].category == proto.DownloadCategory.video,
+                  ),
+              ],
             ),
           ],
         ),
       ),
     );
+  }
+
+  /// `12 episodes · 4.2 GB` — the design's library meta line.
+  String _librarySummary(DownloadLibraryEntry entry) {
+    final count = entry.countLabel;
+    final size = formatBytes(entry.sizeBytes);
+    return count.isEmpty ? size : '$count · $size';
   }
 
   /// A line of muted helper text, with no card around it.
@@ -510,35 +817,19 @@ class DownloadsHubView extends HookConsumerWidget {
   /// the border is what made the empty hub read as three broken boxes.
   Widget _helperLine(BuildContext context, String message) {
     return Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+      // The page's own gutter + an 8px rung: the notice aligns its text to
+      // the column every section header uses.
+      padding: const EdgeInsets.symmetric(
+        horizontal: kDownloadPageGutter,
+        vertical: 8,
+      ),
       child: Text(
         message,
         textAlign: TextAlign.center,
-        style: context.theme.typography.body.xs.copyWith(
+        style: context.theme.typography.body.sm.copyWith(
           color: context.theme.colors.mutedForeground,
         ),
       ),
-    );
-  }
-}
-
-/// The hub's search field: the same shared `searchField` the Favorites tab
-/// and the other downloads screens use, so the field's height, corner radius,
-/// icon and clear button are identical everywhere rather than re-styled per
-/// screen.
-class _HubSearchField extends HookWidget {
-  const _HubSearchField({required this.onChanged});
-
-  final ValueChanged<String> onChanged;
-
-  @override
-  Widget build(BuildContext context) {
-    final controller = useTextEditingController();
-    return searchField(
-      controller: controller,
-      hint: 'download.search_hub'.i18n,
-      onChange: onChanged,
-      onSubmit: (_) {},
     );
   }
 }

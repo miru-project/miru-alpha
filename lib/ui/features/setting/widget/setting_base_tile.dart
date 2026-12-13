@@ -65,50 +65,60 @@ class SettingBaseTile extends StatelessWidget with FTileMixin {
       );
     }
 
-    return Padding(
-      padding: const EdgeInsets.symmetric(vertical: 6),
-      child: LayoutBuilder(
-        builder: (context, constraints) {
-          final width = constraints.maxWidth;
-          final compact = width.isFinite && width < _hideDescriptionBelow;
-          final controlWidth = width.isFinite
-              ? (width * _controlShare).clamp(0.0, _controlMaxWidth)
-              : _controlMaxWidth;
+    // The whole row is the tap target on desktop too: the label+control Row
+    // carries no gesture of its own, so without this wrapper the slider's
+    // editor only ever opened in the mobile layout — the desktop settings
+    // page's concurrency row was dead.
+    return FTappable(
+      onPress: onTap,
+      child: Padding(
+        padding: const EdgeInsets.symmetric(vertical: 6),
+        child: LayoutBuilder(
+          builder: (context, constraints) {
+            final width = constraints.maxWidth;
+            final compact = width.isFinite && width < _hideDescriptionBelow;
+            final controlWidth = width.isFinite
+                ? (width * _controlShare).clamp(0.0, _controlMaxWidth)
+                : _controlMaxWidth;
 
-          final label = FLabel(
-            layout: .vertical,
-            description: compact || subtitleText == null
-                ? null
-                : Text(
-                    subtitleText,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                  ),
-            child: Text(
-              titleText,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 13),
-            ),
-          );
-
-          final labelled = compact && subtitleText != null
-              ? Tooltip(message: subtitleText, child: label)
-              : label;
-
-          return Row(
-            children: [
-              if (prefix != null) ...[prefix!, const SizedBox(width: 10)],
-              Expanded(child: labelled),
-              const SizedBox(width: 12),
-              SizedBox(
-                width: controlWidth,
-                height: controlHeight,
-                child: child,
+            final label = FLabel(
+              layout: .vertical,
+              description: compact || subtitleText == null
+                  ? null
+                  : Text(
+                      subtitleText,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                    ),
+              child: Text(
+                titleText,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: const TextStyle(
+                  fontWeight: FontWeight.w600,
+                  fontSize: 13,
+                ),
               ),
-            ],
-          );
-        },
+            );
+
+            final labelled = compact && subtitleText != null
+                ? Tooltip(message: subtitleText, child: label)
+                : label;
+
+            return Row(
+              children: [
+                if (prefix != null) ...[prefix!, const SizedBox(width: 10)],
+                Expanded(child: labelled),
+                const SizedBox(width: 12),
+                SizedBox(
+                  width: controlWidth,
+                  height: controlHeight,
+                  child: child,
+                ),
+              ],
+            );
+          },
+        ),
       ),
     );
   }

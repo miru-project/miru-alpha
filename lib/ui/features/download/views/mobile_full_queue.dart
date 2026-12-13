@@ -42,13 +42,11 @@ class MobileFullQueue extends ConsumerWidget {
               const {},
         );
 
-        List<proto.DownloadProgress> tasksForBatch(String batchId) => state
-            .active
-            .where(
-              (t) =>
-                  '${t.package}|${splitTaskTitle(t.title).series}' == batchId,
-            )
-            .toList();
+        // The shared adapter helper (keyed by package|detailUrl — the key
+        // the batches were grouped by): a recomposed package|series
+        // matches nothing and the action silently drops no task.
+        List<proto.DownloadProgress> tasksOfBatch(String batchId) =>
+            tasksForBatch(state.active, batchId);
 
         return FullQueueView(
           batches: batches,
@@ -56,14 +54,14 @@ class MobileFullQueue extends ConsumerWidget {
 
           onToggleExpanded: (_) {},
           onMoveTop: (batchId) {
-            final topIds = tasksForBatch(batchId).map((t) => t.taskId);
+            final topIds = tasksOfBatch(batchId).map((t) => t.taskId);
             final rest = state.active
                 .where((t) => !topIds.contains(t.taskId))
                 .map((t) => t.taskId);
             notifier.reorderActive([...topIds, ...rest]);
           },
           onTogglePaused: (batchId) {
-            final tasks = tasksForBatch(batchId);
+            final tasks = tasksOfBatch(batchId);
             final anyRunning = tasks.any(
               (t) =>
                   t.status == proto.DownloadStatus.DOWNLOADING ||
@@ -88,7 +86,7 @@ class MobileFullQueue extends ConsumerWidget {
             // resume re-queues the task with the URL it already has, and a
             // task whose link expired fails again with the same dead link.
             // A fresh Download request re-resolves the source.
-            for (final task in tasksForBatch(batchId)) {
+            for (final task in tasksOfBatch(batchId)) {
               if (task.status == proto.DownloadStatus.FAILED) {
                 notifier.retryFailedTask(task);
               }
@@ -96,7 +94,7 @@ class MobileFullQueue extends ConsumerWidget {
           },
           onRemoveBatches: (ids) {
             for (final id in ids) {
-              final tasks = tasksForBatch(id);
+              final tasks = tasksOfBatch(id);
               notifier.stashRemovedBatch(id, tasks);
               for (final task in tasks) {
                 notifier.sendAction(
@@ -118,9 +116,9 @@ class MobileFullQueue extends ConsumerWidget {
             showSimpleToast('download.switch_source_soon'.i18n);
           },
           onRemoveSample: (batchId, sample) {
-            final task = tasksForBatch(batchId).firstWhere(
+            final task = tasksOfBatch(batchId).firstWhere(
               (t) => '${t.taskId}' == sample.id,
-              orElse: () => tasksForBatch(batchId).first,
+              orElse: () => tasksOfBatch(batchId).first,
             );
             notifier.stashRemovedBatch('task:${task.taskId}', [task]);
             notifier.sendAction(
@@ -144,6 +142,43 @@ class MobileFullQueue extends ConsumerWidget {
                 );
               }
             }
+          },
+          // The drag reorder: the view hands over the visible batch ids in
+          // their new order; the helper splices that order back into the
+          // full task order so the hidden tail keeps its place.
+          onReorderBatches: (orderedIds) {
+            final filtered = [for (final id in orderedIds) ...tasksOfBatch(id)];
+            notifier.reorderActive(
+              DownloadNotifier.globalOrderFromFiltered(
+                full: state.active,
+                filtered: filtered,
+              ),
+            );
+          },
+          // Start the waiting batches: their tasks move to the front of the
+          // order and the scheduler hands them the free slots. A displaced
+          // occupant is paused first (its whole series).
+          onStartBatches: (ids, {String? displaceBatchId}) {
+            if (displaceBatchId != null) {
+              for (final task in tasksOfBatch(displaceBatchId)) {
+                if (task.status == proto.DownloadStatus.DOWNLOADING ||
+                    task.status == proto.DownloadStatus.CONVERTING) {
+                  notifier.sendAction(
+                    context,
+                    '${task.taskId}',
+                    proto.DownloadAction.PAUSE,
+                  );
+                }
+              }
+            }
+            final promotedIds = [for (final id in ids) ...tasksOfBatch(id)]
+                .map((t) => t.taskId)
+                .toSet();
+            final rest = [
+              for (final t in state.active)
+                if (!promotedIds.contains(t.taskId)) t.taskId,
+            ];
+            notifier.reorderActive([...promotedIds, ...rest]);
           },
         );
       },

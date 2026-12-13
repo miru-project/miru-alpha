@@ -4,7 +4,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:miru_alpha/provider/download_provider.dart';
 import 'package:miru_alpha/ui/core/index.dart';
 import 'package:miru_alpha/ui/core/empty_state.dart';
-import 'package:miru_alpha/ui/features/download/widget/index.dart';
+import 'package:miru_alpha/ui/features/download/widget/download_tiles.dart';
 import 'package:miru_alpha/utils/core/i18n.dart';
 
 /// The desktop history page: every finished download row, flat.

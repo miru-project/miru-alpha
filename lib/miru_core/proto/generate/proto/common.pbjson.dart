@@ -161,6 +161,7 @@ const DownloadProgress$json = {
       '6': '.miru.DownloadCategory',
       '10': 'category'
     },
+    {'1': 'detail_url', '3': 15, '4': 1, '5': 9, '10': 'detailUrl'},
   ],
 };
 
@@ -174,7 +175,7 @@ final $typed_data.Uint8List downloadProgressDescriptor = $convert.base64Decode(
     'ABKAlSBXRpdGxlEhgKB3BhY2thZ2UYCSABKAlSB3BhY2thZ2USEAoDa2V5GAogASgJUgNrZXkS'
     'GgoIcHJpb3JpdHkYCyABKAVSCHByaW9yaXR5EhAKA3VybBgMIAEoCVIDdXJsEhQKBWVycm9yGA'
     '0gASgJUgVlcnJvchIyCghjYXRlZ29yeRgOIAEoDjIWLm1pcnUuRG93bmxvYWRDYXRlZ29yeVII'
-    'Y2F0ZWdvcnk=');
+    'Y2F0ZWdvcnkSHQoKZGV0YWlsX3VybBgPIAEoCVIJZGV0YWlsVXJs');
 
 @$core.Deprecated('Use torrentStatsDescriptor instead')
 const TorrentStats$json = {

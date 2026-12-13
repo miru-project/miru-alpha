@@ -83,3 +83,4 @@ AGENTS.md
 # Local-only render/harness tests: created ad hoc, never committed.
 # Commit-able suites are test/unit, test/utils, test/provider, test/domain.
 /test/ui_render/
+/tool

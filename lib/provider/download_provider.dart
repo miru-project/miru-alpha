@@ -1,10 +1,11 @@
 import 'dart:async';
-import 'dart:io';
 
 import 'package:material_ui/material_ui.dart';
 import 'package:miru_alpha/miru_core/event_service.dart';
 import 'package:miru_alpha/miru_core/grpc_client.dart';
+import 'package:miru_alpha/miru_core/grpc_failure.dart';
 import 'package:miru_alpha/miru_core/proto/proto.dart' as proto;
+import 'package:miru_alpha/utils/download/download_slots.dart';
 import 'package:miru_alpha/utils/download/download_utils.dart';
 import 'package:miru_alpha/utils/core/log.dart';
 import 'package:miru_alpha/utils/core/i18n.dart';
@@ -13,119 +14,32 @@ import 'package:miru_alpha/utils/download/download_rate.dart';
 import 'package:miru_alpha/utils/store/miru_settings.dart';
 import 'package:miru_alpha/utils/network/download_wifi_gate.dart';
 import 'package:miru_alpha/utils/network/network_type.dart';
-import 'package:miru_alpha/utils/core/miru_directory.dart';
-import 'package:miru_alpha/data/repositories/download_repository.dart';
-import 'package:miru_alpha/data/services/download_service.dart';
-import 'package:miru_alpha/ui/features/download/downloads_adapters.dart';
+import 'package:miru_alpha/provider/download/download_provider_helpers.dart';
+import 'package:miru_alpha/provider/download/download_requeue_service.dart';
+// The prefixed import avoids the name clash with the provider's own
+// `requeueDownload` method.
+import 'package:miru_alpha/provider/download/download_requeue_service.dart'
+    as requeue;
+import 'package:miru_alpha/provider/download/download_state.dart';
+import 'package:miru_alpha/provider/download/download_storage_service.dart';
+import 'package:miru_alpha/utils/store/settings_revision_provider.dart';
+// The prefixed import is for the forwarders below: the class's own static
+// methods shadow the top-level names inside the class body, so calling the
+// unprefixed one there would recurse.
+import 'package:miru_alpha/provider/download/download_provider_helpers.dart'
+    as helpers;
+import 'package:miru_alpha/provider/download/download_series_identity.dart';
 import 'package:path/path.dart' as p;
 import 'package:riverpod_annotation/riverpod_annotation.dart';
 
+// The status extension and the pure helpers live beside the provider; the
+// export keeps them reachable through the provider's own import.
+export 'package:miru_alpha/provider/download/download_provider_helpers.dart'
+    show DownloadStatusX;
+export 'package:miru_alpha/provider/download/download_state.dart'
+    show DownloadState;
+
 part 'download_provider.g.dart';
-
-class DownloadState {
-  final List<proto.Download> history;
-  final List<proto.DownloadProgress> active;
-  final int page;
-  final bool hasMore;
-
-  /// Keys of episodes currently being fetched/resolved before download starts.
-  final Set<String> preparingKeys;
-
-  /// Per-category storage usage for the configured download path, including
-  /// in-progress (temp) downloads. Null until the first stats fetch completes.
-  final proto.StorageStats? storageStats;
-
-  /// Actual on-disk size (bytes) of the configured temp download directory,
-  /// computed by scanning the filesystem. This is the authoritative temp
-  /// measurement for mobile (more accurate than progress-based estimates).
-  final int tempStorageBytes;
-
-  /// True while a later page of history is being fetched. Used by the
-  /// paginated lists so they can show a spinner and avoid firing duplicate
-  /// requests from repeated scroll notifications.
-  final bool isLoadingMoreHistory;
-
-  /// The live network class the gate last observed. The guardrail strip
-  /// flips its readout (and the queue holds) when this changes.
-  final NetworkType networkType;
-
-  /// True when the device's interfaces do not satisfy the stored network
-  /// policy: the queue HOLDS — no new task starts and failed tasks do not
-  /// auto-retry. The guardrail strip names the policy in its hold text.
-  final bool waitingForNetwork;
-
-  /// The measured transfer rate of each running task, keyed by task id.
-  ///
-  /// The backend's progress row carries no speed and no ETA, so the rate is
-  /// measured here from the stream ticks. A task with no measured rate is
-  /// simply absent from the map.
-  final Map<int, DownloadRate> rates;
-
-  DownloadState({
-    this.history = const [],
-    this.active = const [],
-    this.page = 1,
-    this.hasMore = true,
-    this.preparingKeys = const {},
-    this.storageStats,
-    this.tempStorageBytes = 0,
-    this.isLoadingMoreHistory = false,
-    this.rates = const {},
-    this.networkType = NetworkType.unknown,
-    this.waitingForNetwork = false,
-  });
-
-  DownloadState copyWith({
-    List<proto.Download>? history,
-    List<proto.DownloadProgress>? active,
-    int? page,
-    bool? hasMore,
-    Set<String>? preparingKeys,
-    proto.StorageStats? storageStats,
-    int? tempStorageBytes,
-    bool? isLoadingMoreHistory,
-    Map<int, DownloadRate>? rates,
-    NetworkType? networkType,
-    bool? waitingForNetwork,
-  }) {
-    return DownloadState(
-      history: history ?? this.history,
-      active: active ?? this.active,
-      page: page ?? this.page,
-      hasMore: hasMore ?? this.hasMore,
-      preparingKeys: preparingKeys ?? this.preparingKeys,
-      storageStats: storageStats ?? this.storageStats,
-      tempStorageBytes: tempStorageBytes ?? this.tempStorageBytes,
-      isLoadingMoreHistory: isLoadingMoreHistory ?? this.isLoadingMoreHistory,
-      rates: rates ?? this.rates,
-      networkType: networkType ?? this.networkType,
-      waitingForNetwork: waitingForNetwork ?? this.waitingForNetwork,
-    );
-  }
-
-  /// Finished downloads only.
-  ///
-  /// The backend history page mixes every stored row (queued, paused, failed,
-  /// cancelled), so lists that show "completed" must filter rather than render
-  /// [history] verbatim.
-  List<proto.Download> get completed =>
-      history.where((d) => d.status == proto.DownloadStatus.COMPLETED).toList();
-}
-
-extension DownloadStatusX on proto.DownloadStatus {
-  /// Whether the task is still in a pending/active state (not terminal).
-  bool get isActive =>
-      this == proto.DownloadStatus.DOWNLOADING ||
-      this == proto.DownloadStatus.PAUSED ||
-      this == proto.DownloadStatus.CONVERTING ||
-      this == proto.DownloadStatus.FAILED ||
-      this == proto.DownloadStatus.QUEUED;
-}
-
-/// Statuses that trigger frontend processing (e.g. FFmpeg conversion for HLS).
-bool _isProcessingStatus(proto.DownloadStatus status) {
-  return status == proto.DownloadStatus.CONVERTING;
-}
 
 @Riverpod(keepAlive: true)
 class DownloadNotifier extends _$DownloadNotifier {
@@ -158,6 +72,13 @@ class DownloadNotifier extends _$DownloadNotifier {
     _init();
 
     _startNetworkWatch();
+    ref.listen(settingsRevisionProvider, (_, _) {
+      unawaited(_evaluateNetworkGate());
+    });
+    // The gate also has to re-run when the SETTING changes: flipping the
+    // network policy is a user action with no connectivity event behind it,
+    // so without this the strip — and the hold it advertises — stays on the
+    // old policy until the network itself changes.
     ref.onDispose(() {
       _subscription?.cancel();
       _networkSubscription?.cancel();
@@ -167,49 +88,6 @@ class DownloadNotifier extends _$DownloadNotifier {
     return const AsyncLoading();
   }
 
-  /// Scans the configured temp-download directory on disk and returns the
-  /// total byte size of all files (recursively) — the authoritative mobile
-  /// measure for in-progress download space.
-  Future<int> _scanTempDownloadDirBytes() async {
-    try {
-      final dirPath = await MiruDirectory.getTempDownloadDirectory();
-      final dir = Directory(dirPath);
-      if (!await dir.exists()) return 0;
-      var total = 0;
-      await for (final entity in dir.list(
-        recursive: true,
-        followLinks: false,
-      )) {
-        if (entity is File) {
-          // A completed HLS conversion deletes its segments while this scan
-          // may be mid-iteration; a file can vanish between listing it and
-          // stat-ing it. Skip those instead of aborting the whole scan.
-          try {
-            total += await entity.length();
-          } on FileSystemException {
-            continue;
-          }
-        }
-      }
-      return total;
-    } catch (e) {
-      logger.severe('Failed to scan temp download directory: $e');
-      return 0;
-    }
-  }
-
-  /// Fetches per-category storage stats (incl. temp) for [downloadPath].
-  /// Returns null when the path is empty or the backend call fails.
-  Future<proto.StorageStats?> _fetchStorageStats(String downloadPath) async {
-    if (downloadPath.isEmpty) return null;
-    try {
-      final repository = DownloadRepository(DownloadService());
-      return await repository.getStorageStats(downloadPath);
-    } catch (e) {
-      return null;
-    }
-  }
-
   /// Refreshes the cached storage stats from the backend and updates state.
   Future<void> refreshStorageStats() async {
     final currentState = state.value;
@@ -217,8 +95,11 @@ class DownloadNotifier extends _$DownloadNotifier {
     final downloadPath = MiruSettings.getSettingSync<String>(
       SettingKey.downloadPath,
     );
-    final stats = await _fetchStorageStats(downloadPath);
-    final tempBytes = await _scanTempDownloadDirBytes();
+    final stats = await fetchStorageStats(downloadPath);
+    final tempBytes = await scanTempDownloadDirBytes();
+    // The refresh can outlive the provider (container tear-down) — never
+    // touch state on a dead ref.
+    if (!ref.mounted) return;
     final updated = currentState.copyWith(
       storageStats: stats,
       tempStorageBytes: tempBytes,
@@ -264,6 +145,17 @@ class DownloadNotifier extends _$DownloadNotifier {
         // down) — never touch state or streams on a dead ref.
         if (!ref.mounted) return;
         _startStream();
+        // The concurrency cap lives in TWO stores: this app's setting (the
+        // only UI for it) and the backend's own persisted copy. The slider
+        // pushes on change, but a push that fired while the core was down —
+        // or a setting written before the backend gained persistence —
+        // leaves the header showing one number while the scheduler runs
+        // another. The app's value wins by definition (it is what the user
+        // sees), so it is re-pushed on every connect — but connect PUSHES
+        // ONLY: a launch must never start transfers on its own, so the
+        // queue the user held comes back held and the entry they touch
+        // (a cap change, a row's play) is what re-plans it.
+        unawaited(_pushConcurrencyCap());
         return;
       } catch (e, stack) {
         if (!ref.mounted) return;
@@ -282,25 +174,14 @@ class DownloadNotifier extends _$DownloadNotifier {
     }
   }
 
-  static List<proto.DownloadProgress> filterActive(
-    Iterable<proto.DownloadProgress> tasks,
-  ) {
-    return tasks.where((e) => e.status.isActive).toList();
-  }
-
   Future<void> _fetchInitialData() async {
-    const pageSize = 20;
-    final historyFuture = MiruGrpcClient.downloadClient.getAllDownloads(
-      proto.GetAllDownloadsRequest()
-        ..page = 1
-        ..pageSize = pageSize,
-    );
+    final historyFuture = fetchHistoryPage(1);
     final statusFuture = MiruGrpcClient.downloadClient.getDownloadStatus(
       proto.GetDownloadStatusRequest(),
     );
 
-    final results = await Future.wait([historyFuture, statusFuture]);
-    final historyRes = results[0] as proto.GetAllDownloadsResponse;
+    final results = await Future.wait<Object>([historyFuture, statusFuture]);
+    final historyPage = results[0] as DownloadHistoryPage;
     final statusRes = results[1] as proto.GetDownloadStatusResponse;
 
     final allTasks = statusRes.downloadStatus.values;
@@ -317,22 +198,29 @@ class DownloadNotifier extends _$DownloadNotifier {
     final downloadPath = MiruSettings.getSettingSync<String>(
       SettingKey.downloadPath,
     );
-    final stats = await _fetchStorageStats(downloadPath);
-    final tempBytes = await _scanTempDownloadDirBytes();
+    final stats = await fetchStorageStats(downloadPath);
+    final tempBytes = await scanTempDownloadDirBytes();
 
     state = AsyncData(
       DownloadState(
-        history: historyRes.downloads,
+        history: historyPage.downloads,
         active: activeTasks,
         page: 1,
-        hasMore: historyRes.downloads.length >= pageSize,
+        hasMore: historyPage.hasMore,
         storageStats: stats,
         tempStorageBytes: tempBytes,
       ),
     );
 
+    // The startup gate evaluation (below, in [_startNetworkWatch]) fires
+    // before this first AsyncData lands, so the early-return in
+    // [_evaluateNetworkGate] discarded it — a device that starts on mobile
+    // data under a wifi-only policy kept waitingForNetwork=false until the
+    // network changed. Re-evaluate once the state exists.
+    unawaited(_evaluateNetworkGate());
+
     for (final download in allTasks) {
-      if (_isProcessingStatus(download.status)) {
+      if (isProcessingStatus(download.status)) {
         _processDownload(download);
       }
     }
@@ -355,7 +243,16 @@ class DownloadNotifier extends _$DownloadNotifier {
   /// one retries.
   Future<void> _evaluateNetworkGate() async {
     final policy = downloadNetworkPolicy();
-    final type = await NetworkWatcher.current();
+    // A platform without the connectivity plugin (a bare test host) must
+    // hold under the conservative policy, not throw an unhandled error out
+    // of the provider's init.
+    final NetworkType type;
+    try {
+      type = await NetworkWatcher.current();
+    } catch (_) {
+      debugPrint('Downloads: network type unavailable, treating as unknown');
+      return;
+    }
     final waiting = !NetworkWatcher.allowedBy(type, policy);
     final current = state.value;
     if (current == null) return;
@@ -366,17 +263,12 @@ class DownloadNotifier extends _$DownloadNotifier {
       current.copyWith(networkType: type, waitingForNetwork: waiting),
     );
     if (waiting) {
-      logger.info('Downloads held: policy is ${policy.name} and the device '
-          'is on ${type.name}');
+      logger.info(
+        'Downloads held: policy is ${policy.name} and the device '
+        'is on ${type.name}',
+      );
     }
   }
-
-  /// True when a NEW download must not start right now: the device's current
-  /// interfaces do not satisfy the stored policy. `both` never blocks; a
-  /// device holding BOTH wifi and mobile satisfies every policy — only a
-  /// mobile-only device under a wifiOnly policy holds.
-  Future<bool> _blockedByWifiPolicy() =>
-      downloadNetworkBlocked();
 
   void _startNetworkWatch() {
     // Initial evaluation once the first state lands; the gate writes into
@@ -433,7 +325,7 @@ class DownloadNotifier extends _$DownloadNotifier {
       }
 
       for (final download in merged) {
-        if (_isProcessingStatus(download.status)) {
+        if (isProcessingStatus(download.status)) {
           _processDownload(download);
         }
       }
@@ -480,6 +372,15 @@ class DownloadNotifier extends _$DownloadNotifier {
         showSimpleToast(
           'download.finished_toast'.i18n.fill({'title': task.title}),
         );
+        // The slot's completion drops the task out of `active` between
+        // ticks, and without a history refresh the hub shows the finished
+        // episode VANISHING — Recent Offline lags behind until some other
+        // action refetches page 1. HLS conversions already refresh through
+        // the processing path; non-HLS tasks never did.
+        unawaited(_refreshHistory());
+        // The detail's next entry starts now that this one is done: the
+        // backend scheduler holds one running task per detail entry, and
+        // completing this task frees that slot for the parked sibling.
         // Note: For completed downloads, the temp files should have been cleaned
         // up by the processing logic (e.g., HLS conversion). We do not clean up
         // here to avoid race conditions, but we rely on the processing logic.
@@ -559,18 +460,12 @@ class DownloadNotifier extends _$DownloadNotifier {
     try {
       final currentState = state.value;
       if (currentState == null) return;
-
-      const pageSize = 20;
-      final res = await MiruGrpcClient.downloadClient.getAllDownloads(
-        proto.GetAllDownloadsRequest()
-          ..page = 1
-          ..pageSize = pageSize,
-      );
+      final page = await fetchHistoryPage(1);
       state = AsyncData(
         currentState.copyWith(
-          history: res.downloads,
+          history: page.downloads,
           page: 1,
-          hasMore: res.downloads.length >= pageSize,
+          hasMore: page.hasMore,
           isLoadingMoreHistory: false,
         ),
       );
@@ -594,13 +489,8 @@ class DownloadNotifier extends _$DownloadNotifier {
 
     state = AsyncData(currentState.copyWith(isLoadingMoreHistory: true));
     try {
-      const pageSize = 20;
       final nextPage = currentState.page + 1;
-      final res = await MiruGrpcClient.downloadClient.getAllDownloads(
-        proto.GetAllDownloadsRequest()
-          ..page = nextPage
-          ..pageSize = pageSize,
-      );
+      final page = await fetchHistoryPage(nextPage);
 
       // Re-read: a stream tick or a delete may have replaced the state while
       // this request was in flight, so `currentState` can be stale.
@@ -608,9 +498,9 @@ class DownloadNotifier extends _$DownloadNotifier {
       if (latest == null) return;
       state = AsyncData(
         latest.copyWith(
-          history: [...latest.history, ...res.downloads],
+          history: [...latest.history, ...page.downloads],
           page: nextPage,
-          hasMore: res.downloads.length >= pageSize,
+          hasMore: page.hasMore,
           isLoadingMoreHistory: false,
         ),
       );
@@ -782,34 +672,40 @@ class DownloadNotifier extends _$DownloadNotifier {
     }
   }
 
-  /// Scan a segment directory and return sorted absolute paths of segment
-  /// files whose base name is a number (e.g. 0.ts, 1.ts).  Returns an empty
-  /// list if the directory doesn't exist or has no segments.
-  static Future<List<String>> discoverHlsSegments(String dirPath) async {
-    try {
-      final dir = Directory(dirPath);
-      if (!await dir.exists()) return [];
+  /// The pure helpers live in `download_provider_helpers.dart`; these
+  /// forwarders keep the call sites (and the tests) reading the same.
+  static List<proto.DownloadProgress> filterActive(
+    Iterable<proto.DownloadProgress> tasks,
+  ) => helpers.filterActive(tasks);
 
-      final segments = <MapEntry<int, String>>[];
-      await for (final entity in dir.list()) {
-        if (entity is! File) continue;
-        final name = p.basename(entity.path);
-        final dotIndex = name.lastIndexOf('.');
-        final base = dotIndex > 0 ? name.substring(0, dotIndex) : name;
-        final index = int.tryParse(base);
-        if (index != null) {
-          segments.add(MapEntry(index, entity.path));
-        }
-      }
+  static List<int> globalOrderAfterReorder({
+    required List<proto.DownloadProgress> full,
+    required List<proto.DownloadProgress> filtered,
+    required int oldIndex,
+    required int newIndex,
+  }) => helpers.globalOrderAfterReorder(
+    full: full,
+    filtered: filtered,
+    oldIndex: oldIndex,
+    newIndex: newIndex,
+  );
 
-      // Sort by numeric index for correct FFmpeg concatenation order.
-      segments.sort((a, b) => a.key.compareTo(b.key));
-      return segments.map((e) => e.value).toList();
-    } catch (e) {
-      logger.warning("Failed to discover HLS segments: $e");
-      return [];
-    }
-  }
+  /// The same splice for a list whose new order is already known (the full
+  /// queue's drag hands over the reordered batch ids, and the host flattens
+  /// them to tasks before calling this).
+  static List<int> globalOrderFromFiltered({
+    required List<proto.DownloadProgress> full,
+    required List<proto.DownloadProgress> filtered,
+  }) => helpers.globalOrderFromFiltered(full: full, filtered: filtered);
+
+  static Future<bool> downloadFileExists(String? savePath) =>
+      helpers.downloadFileExists(savePath);
+
+  static Future<bool> downloadFileHasContent(String? savePath) =>
+      helpers.downloadFileHasContent(savePath);
+
+  static Future<List<String>> discoverHlsSegments(String dirPath) =>
+      helpers.discoverHlsSegments(dirPath);
 
   /// Mark an episode key as "preparing" (fetching watch URL before download).
   void startPreparing(String key) {
@@ -833,17 +729,142 @@ class DownloadNotifier extends _$DownloadNotifier {
   /// Returns the configured max concurrent download count (read from settings,
   /// which mirrors what the backend scheduler uses).
   int get maxConcurrent {
-    return MiruSettings.getSettingSync<int>(SettingKey.downloadConcurrent);
+    // Clamped for display: a cap stored by an older build can sit above
+    // the supported range, and every surface reading it (the hub's slot
+    // count, the preference sheet) speaks the supported range only.
+    return MiruSettings.getSettingSync<int>(SettingKey.downloadConcurrent)
+        .clamp(kMinDownloadSlots, kMaxDownloadSlots);
   }
 
   /// Persists and pushes the max concurrent download count to the backend so
   /// the scheduler cap updates immediately.
   Future<void> setMaxConcurrent(int value) async {
-    final n = value.clamp(1, 32);
+    final n = value.clamp(kMinDownloadSlots, kMaxDownloadSlots);
     MiruSettings.setSettingSync(SettingKey.downloadConcurrent, n.toString());
+    await _replanConcurrency();
+  }
+
+  /// Re-asserts the frontend's scheduling intent against the core: push
+  /// the cap, stop what it cannot hold, and start what it leaves room
+  /// for. The frontend is the brain and the backend only executes, so
+  /// every connect and every cap change re-plans the queue from here —
+  /// otherwise a cap re-stated over a held queue (or a queue restored
+  /// after a restart) sits with free slots and nothing running.
+  Future<void> _replanConcurrency() async {
+    final cap = maxConcurrent;
+    await _pushConcurrencyCap();
+    // Shrink first (pause what the new cap cannot hold), then fill: a cap
+    // with room must start the work it made room for, in both directions.
+    await _pauseBeyondCap(cap);
+    await _fillFreeSlots(cap);
+  }
+
+  /// Stops the transfers the new cap has no room for, from HERE.
+  ///
+  /// The backend scheduler only re-plans on its own lifecycle transitions,
+  /// so a cap change landing between two ticks leaves the extra transfers
+  /// running until one of them finishes — the user watches the number they
+  /// just set being ignored. Reading the live status and pausing the running
+  /// tasks beyond the cap (lowest priority first, the same victim order the
+  /// backend's own demotion picks) makes the setting bite at once, and the
+  /// optimistic status write repaints the hub before the next stream tick.
+  Future<void> _pauseBeyondCap(int cap) async {
+    if (!ref.mounted) return;
+    Iterable<proto.DownloadProgress> live;
+    try {
+      final statusRes = await MiruGrpcClient.downloadClient.getDownloadStatus(
+        proto.GetDownloadStatusRequest(),
+      );
+      if (!ref.mounted) return;
+      live = statusRes.downloadStatus.values;
+    } catch (e) {
+      logger.warning('reading download status for the cap change failed: $e');
+      live = state.value?.active ?? const [];
+    }
+    final excess = runningTasksBeyondCap(live, cap);
+    for (final task in excess) {
+      try {
+        await MiruGrpcClient.downloadClient.pauseDownload(
+          proto.PauseDownloadRequest()..taskId = task.taskId,
+        );
+        _optimisticallyUpdateStatus(task.taskId, proto.DownloadStatus.PAUSED);
+      } catch (e) {
+        logger.warning('pause beyond cap failed for task ${task.taskId}: $e');
+      }
+    }
+    if (excess.isNotEmpty) {
+      Future.delayed(const Duration(seconds: 1), refreshActiveStatus);
+      Future.delayed(const Duration(seconds: 3), refreshActiveStatus);
+    }
+  }
+
+  /// Fills the slots a cap now leaves FREE with the entries the app is
+  /// holding (Paused), in the active list's priority order.
+  ///
+  /// A cap is a statement about how much work may run, so raising it — or
+  /// re-stating it over a held queue — must START the waiting work rather
+  /// than leave the slots empty: only then is "Up Next has content only
+  /// when the slots are full" true. Entries are counted the way the
+  /// backend counts them (one running task per detail entry, capped
+  /// globally), and a held entry whose entry already runs is skipped so
+  /// the backend's own per-entry rule is never violated.
+  Future<void> _fillFreeSlots(int cap) async {
+    if (!ref.mounted) return;
+    Iterable<proto.DownloadProgress> live;
+    try {
+      final statusRes = await MiruGrpcClient.downloadClient.getDownloadStatus(
+        proto.GetDownloadStatusRequest(),
+      );
+      if (!ref.mounted) return;
+      live = statusRes.downloadStatus.values;
+    } catch (e) {
+      logger.warning('reading download status for the slot fill failed: $e');
+      live = state.value?.active ?? const [];
+    }
+    final busyEntries = <String>{};
+    for (final task in live) {
+      if (task.status == proto.DownloadStatus.DOWNLOADING ||
+          task.status == proto.DownloadStatus.CONVERTING) {
+        busyEntries.add(detailEntryKeyOf(task));
+      }
+    }
+    var free = cap - busyEntries.length;
+    if (free <= 0) return;
+    final held = [
+      for (final task in live)
+        if (task.status == proto.DownloadStatus.PAUSED) task,
+    ];
+    for (final task in held) {
+      if (free <= 0) return;
+      if (busyEntries.contains(detailEntryKeyOf(task))) continue;
+      try {
+        await MiruGrpcClient.downloadClient.resumeDownload(
+          proto.ResumeDownloadRequest()..taskId = task.taskId,
+        );
+        busyEntries.add(detailEntryKeyOf(task));
+        free -= 1;
+        _optimisticallyUpdateStatus(
+          task.taskId,
+          proto.DownloadStatus.DOWNLOADING,
+        );
+      } catch (e) {
+        logger.warning('resume into a free slot failed for ${task.taskId}: $e');
+      }
+    }
+    Future.delayed(const Duration(seconds: 1), refreshActiveStatus);
+    Future.delayed(const Duration(seconds: 3), refreshActiveStatus);
+  }
+
+  /// Pushes the stored concurrency setting to the backend WITHOUT writing
+  /// the setting again — used by the slider and by connect-time reconcile.
+  Future<void> _pushConcurrencyCap() async {
     try {
       await MiruGrpcClient.downloadClient.setDownloadConcurrent(
-        proto.SetDownloadConcurrentRequest()..maxConcurrent = n,
+        proto.SetDownloadConcurrentRequest()
+          ..maxConcurrent = maxConcurrent.clamp(
+            kMinDownloadSlots,
+            kMaxDownloadSlots,
+          ),
       );
     } catch (e) {
       logger.severe('Failed to set max concurrent downloads: $e');
@@ -864,44 +885,6 @@ class DownloadNotifier extends _$DownloadNotifier {
     }
   }
 
-  /// Reorders [filtered] and maps the result back onto the full [full] task
-  /// order, so dragging inside a category tab never reshuffles the tasks that
-  /// tab is not showing.
-  ///
-  /// The backend takes one global priority list, which is why the splice has
-  /// to happen here rather than sending the visible subset on its own.
-  ///
-  /// [oldIndex] and [newIndex] follow `SliverReorderableList.onReorderItem`
-  /// semantics: [newIndex] is already adjusted for the removed item.
-  static List<int> globalOrderAfterReorder({
-    required List<proto.DownloadProgress> full,
-    required List<proto.DownloadProgress> filtered,
-    required int oldIndex,
-    required int newIndex,
-  }) {
-    if (filtered.isEmpty) return const [];
-
-    final moved = List<proto.DownloadProgress>.from(filtered);
-    final from = oldIndex.clamp(0, moved.length - 1);
-    final dragged = moved.removeAt(from);
-    moved.insert(newIndex.clamp(0, moved.length), dragged);
-
-    final visibleIds = filtered.map((t) => t.taskId).toSet();
-    final movedIds = moved.map((t) => t.taskId).toList();
-    final originalIds = full.map((t) => t.taskId).toList();
-
-    // Splice from a snapshot of the original ids: overwriting in place would
-    // otherwise let an already-moved id be re-matched as still "visible".
-    final result = List<int>.from(originalIds);
-    var slot = 0;
-    for (var i = 0; i < originalIds.length; i++) {
-      if (visibleIds.contains(originalIds[i])) {
-        result[i] = movedIds[slot++];
-      }
-    }
-    return result;
-  }
-
   /// Sets the priority of a single active task and re-runs the scheduler.
   Future<void> setDownloadPriority(int taskId, int priority) async {
     try {
@@ -912,31 +895,6 @@ class DownloadNotifier extends _$DownloadNotifier {
       );
     } catch (e) {
       logger.severe('Failed to set download priority: $e');
-    }
-  }
-
-  /// Whether the download file at [savePath] still exists on disk. An empty
-  /// path is treated as existing so we never hide entries without a known path.
-  static Future<bool> downloadFileExists(String? savePath) async {
-    if (savePath == null || savePath.isEmpty) return true;
-    try {
-      return await File(savePath).exists();
-    } catch (_) {
-      return true;
-    }
-  }
-
-  /// Returns true if the file at [savePath] exists **and** has at least one
-  /// byte. An empty or missing file indicates the download did not actually
-  /// persist any data (e.g. backend was killed mid-stream).
-  static Future<bool> downloadFileHasContent(String? savePath) async {
-    if (savePath == null || savePath.isEmpty) return true;
-    try {
-      final file = File(savePath);
-      if (!await file.exists()) return false;
-      return (await file.length()) > 0;
-    } catch (_) {
-      return true;
     }
   }
 
@@ -992,7 +950,18 @@ class DownloadNotifier extends _$DownloadNotifier {
       }
     } catch (e) {
       if (!context.mounted) return;
-      showSimpleToast('Failed to ${action.name} download: $e');
+      // The toast carries the core's OWN headline, not the exception text:
+      // a gRPC error carries a Go stack as status details, and printing it
+      // whole overflowed the toaster's row by a thousand pixels. The full
+      // report goes to the log where it belongs.
+      final headline = GrpcFailure.from(e).headline;
+      logger.severe('Failed to ${action.name} download $taskId: $e');
+      showSimpleToast(
+        'download.action_failed'.i18n.fill({
+          'action': action.name,
+          'reason': headline,
+        }),
+      );
     }
   }
 
@@ -1014,16 +983,18 @@ class DownloadNotifier extends _$DownloadNotifier {
   Future<void> restoreRemovedBatch(String batchId) async {
     final tasks = _removedBatches.remove(batchId);
     if (tasks == null || tasks.isEmpty) return;
-    final current = state.value;
-    // Package and series come from the tasks themselves, so a single-task
-    // stash (a removed queue sample) resolves its detail url the same way a
-    // whole-batch stash does.
-    final detailUrl = current == null
-        ? ''
+    // The task row carries its own detail url now; the history lookup is
+    // only the fallback for rows queued before the field reached the wire.
+    final detailUrl = tasks.first.detailUrl.isNotEmpty
+        ? tasks.first.detailUrl
         : detailUrlForSeries(
-            current.history,
+            state.value?.history ?? const [],
             tasks.first.package,
-            splitTaskTitle(tasks.first.title).series,
+            seriesTitleOf(
+              tasks.first.title,
+              package: tasks.first.package,
+              key: tasks.first.key,
+            ),
           );
     for (final task in tasks) {
       await _requeueTask(task, detailUrl);
@@ -1059,13 +1030,15 @@ class DownloadNotifier extends _$DownloadNotifier {
   /// queue next to its own replacement.
   Future<void> retryFailedTask(proto.DownloadProgress task) async {
     if (task.status != proto.DownloadStatus.FAILED) return;
-    // The detail url is not on the progress row; it comes from the history
-    // row for the same series.
-    final detailUrl = detailUrlForSeries(
-      state.value?.history ?? const [],
-      task.package,
-      splitTaskTitle(task.title).series,
-    );
+    // The progress row carries its detail url; the history lookup is only
+    // the fallback for rows queued before the field reached the wire.
+    final detailUrl = task.detailUrl.isNotEmpty
+        ? task.detailUrl
+        : detailUrlForSeries(
+            state.value?.history ?? const [],
+            task.package,
+            seriesTitleOf(task.title, package: task.package, key: task.key),
+          );
     // Cancel the dead task so the queue does not show both it and its
     // replacement. The cancel is done directly rather than through
     // `sendAction`, which needs a BuildContext for its error toast.
@@ -1098,9 +1071,8 @@ class DownloadNotifier extends _$DownloadNotifier {
   /// Re-queues a download with the same request it was cancelled with, so an
   /// "undo remove" on the new downloads screens really restores the work.
   ///
-  /// Mirrors the download sheet's own request (same url, same temp download
-  /// path under the task title) — the backend creates a fresh task and the
-  /// scheduler picks it up, which is the only undo a cancellation can have.
+  /// The request itself lives in the re-queue service; this wrapper keeps the
+  /// provider's public surface and refreshes the live list afterwards.
   Future<void> requeueDownload({
     required String url,
     required String package,
@@ -1110,35 +1082,17 @@ class DownloadNotifier extends _$DownloadNotifier {
     required proto.DownloadMediaType mediaType,
     required proto.DownloadCategory category,
   }) async {
-    // WIFI-ONLY GATE: the task stays where it is (cancelled/failed rows
-    // remain visible for a manual retry) instead of silently burning mobile
-    // data. The hub's guardrail strip says why nothing is moving.
-    if (await _blockedByWifiPolicy()) {
-      logger.info('Requeue of "$title" held: wifi-only is on and the device '
-          'is on mobile data');
-      return;
-    }
-    if (url.isEmpty) {
-      showSimpleToast('download.requeue_failed'.i18n);
-      return;
-    }
-    try {
-      final dir = await MiruDirectory.getTempDownloadDirectory();
-      await MiruGrpcClient.downloadClient.download(
-        proto.DownloadRequest()
-          ..url = url
-          ..downloadPath = p.join(dir, title)
-          ..mediaType = mediaType
-          ..category = category
-          ..package = package
-          ..detailUrl = detailUrl
-          ..title = title
-          ..key = key,
-      );
+    final outcome = await requeue.requeueDownload(
+      url: url,
+      package: package,
+      detailUrl: detailUrl,
+      key: key,
+      title: title,
+      mediaType: mediaType,
+      category: category,
+    );
+    if (outcome == RequeueOutcome.queued) {
       await refreshActiveStatus();
-    } catch (e) {
-      logger.severe('Failed to re-queue download $title: $e');
-      showSimpleToast('download.requeue_failed'.i18n);
     }
   }
 
@@ -1169,6 +1123,10 @@ class DownloadNotifier extends _$DownloadNotifier {
         proto.GetDownloadStatusRequest(),
       );
       final allTasks = statusRes.downloadStatus.values;
+      // The refresh can outlive the provider (the 1s/3s confirm reads
+      // after an action, a container tear-down mid-flight) — never touch
+      // state on a dead ref.
+      if (!ref.mounted) return;
       // Merge so the poll never regresses progress either.
       final merged = _mergeProgress(allTasks);
       final sortedActive = _sortActiveByOrder(merged);

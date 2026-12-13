@@ -107,6 +107,8 @@ dependencies:
   flutter_markdown_plus: ^1.0.12
   connectivity_plus: ^7.3.2
 
+  marionette_flutter: any
+  marionette_logging: any
 dev_dependencies:
   flutter_test:
     sdk: flutter
@@ -120,8 +122,8 @@ dev_dependencies:
   riverpod_generator: ^4.0.0+1
   flutter_launcher_icons: ^0.14.4
   forui_cli: ^0.28.0
-  marionette_flutter: any
-  marionette_logging: any
+  path_provider_platform_interface: any
+  web_socket_channel: any
 build:
   cache: true
   incremental: true

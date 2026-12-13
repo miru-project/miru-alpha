@@ -28,7 +28,6 @@ WidgetbookFolder buildLibraryMirroredFolder() {
       buildDetailTagChipsComponent(),
       ...buildMobileDetailCardComponents(),
       ...buildMobileDetailSelectableComponents(),
-      buildDesktopFinishedDownloadComponent(),
       buildDownloadHistoryPageComponent(),
       buildDownloadViewComponent(),
       buildMobileDownloadViewComponent(),

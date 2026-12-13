@@ -47,11 +47,7 @@ class MobileDownloadsHub extends ConsumerWidget {
     DownloadNotifier notifier,
     DownloadQueueBatch batch,
   ) {
-    final tasks = state.active
-        .where(
-          (t) => '${t.package}|${splitTaskTitle(t.title).series}' == batch.id,
-        )
-        .toList(growable: false);
+    final tasks = tasksForBatch(state.active, batch.id);
     notifier.stashRemovedBatch(batch.id, tasks);
     for (final task in tasks) {
       notifier.sendAction(
@@ -162,18 +158,21 @@ class MobileDownloadsHub extends ConsumerWidget {
           maxSlots: notifier.maxConcurrent,
         );
 
-        List<proto.DownloadProgress> tasksForBatch(String batchId) => state
-            .active
-            .where(
-              (t) =>
-                  '${t.package}|${splitTaskTitle(t.title).series}' == batchId,
-            )
-            .toList();
+        // The shared adapter helper (keyed by package|detailUrl — the key
+        // the batches were grouped by): a recomposed package|series
+        // matches nothing and the action silently drops no task.
+        List<proto.DownloadProgress> tasksOfBatch(String batchId) =>
+            tasksForBatch(state.active, batchId);
 
         return DownloadsHubView(
           model: model,
           onFilterChanged: (_) {},
-          onOpenQueue: () => context.push('/home/download/queue'),
+          onOpenQueue: ([batchId]) => context.push(
+            Uri(
+              path: '/home/download/queue',
+              queryParameters: batchId == null ? null : {'scrollTo': batchId},
+            ).toString(),
+          ),
           onOpenAttention: () =>
               context.push('/home/download/queue?tab=attention'),
           onOpenLibrary: () => context.push('/home/download/library'),
@@ -195,27 +194,91 @@ class MobileDownloadsHub extends ConsumerWidget {
           onPauseAll: () {
             final anyRunning = model.slots.any((s) => !s.paused);
             for (final slot in model.slots) {
+              // One card represents a SERIES; the action must reach every
+              // task of that series (siblings of the running unit
+              // included), not only the task whose id the card carries —
+              // a single-task pause leaves the rest queued behind the
+              // freed slot, ready to start again the moment it opens.
+              for (final task in tasksOfBatch(slot.batchId)) {
+                notifier.sendAction(
+                  context,
+                  '${task.taskId}',
+                  anyRunning
+                      ? proto.DownloadAction.PAUSE
+                      : proto.DownloadAction.RESUME,
+                );
+              }
+            }
+          },
+          // The slot card's play/pause acts on the WHOLE series behind the card
+          // (the same fan-out the desktop host's slot toggle uses):
+          // pausing only the visible episode leaves its siblings queued
+          // behind the freed slot, so the pause looks like a no-op.
+          onToggleSlot: (slot) {
+            for (final task in tasksOfBatch(slot.batchId)) {
               notifier.sendAction(
                 context,
-                slot.id,
+                '${task.taskId}',
+                slot.paused
+                    ? proto.DownloadAction.RESUME
+                    : proto.DownloadAction.PAUSE,
+              );
+            }
+          },
+          // The Up Next row speaks for the WHOLE batch: a paused series
+          // resumes every episode behind the row, a queued one pauses them
+          // all (the same fan-out rule the desktop host uses).
+          onToggleBatch: (batch) {
+            final tasks = tasksOfBatch(batch.id);
+            final anyRunning = tasks.any(
+              (t) =>
+                  t.status == proto.DownloadStatus.DOWNLOADING ||
+                  t.status == proto.DownloadStatus.CONVERTING,
+            );
+            for (final task in tasks) {
+              notifier.sendAction(
+                context,
+                '${task.taskId}',
                 anyRunning
                     ? proto.DownloadAction.PAUSE
                     : proto.DownloadAction.RESUME,
               );
             }
           },
-          onToggleSlot: (slot) => notifier.sendAction(
-            context,
-            slot.id,
-            slot.paused
-                ? proto.DownloadAction.RESUME
-                : proto.DownloadAction.PAUSE,
-          ),
-          onCancelSlot: (slot) => notifier.sendAction(
-            context,
-            slot.id,
-            proto.DownloadAction.CANCEL,
-          ),
+          // Start the waiting batch a row named. A displaced occupant is
+          // paused first (its whole series), then the promoted batch's
+          // tasks move to the front of the global order.
+          onStartBatch: (batch, {String? displaceBatchId}) {
+            if (displaceBatchId != null) {
+              for (final task in tasksOfBatch(displaceBatchId)) {
+                if (task.status == proto.DownloadStatus.DOWNLOADING ||
+                    task.status == proto.DownloadStatus.CONVERTING) {
+                  notifier.sendAction(
+                    context,
+                    '${task.taskId}',
+                    proto.DownloadAction.PAUSE,
+                  );
+                }
+              }
+            }
+            final promotedIds = tasksOfBatch(batch.id)
+                .map((t) => t.taskId)
+                .toSet();
+            final rest = [
+              for (final t in state.active)
+                if (!promotedIds.contains(t.taskId)) t.taskId,
+            ];
+            notifier.reorderActive([...promotedIds, ...rest]);
+          },
+          onCancelSlot: (slot) {
+            for (final task in tasksOfBatch(slot.batchId)) {
+              notifier.sendAction(
+                context,
+                '${task.taskId}',
+                proto.DownloadAction.CANCEL,
+              );
+            }
+          },
           // The undo path for a cancelled slot: re-queue the very task that
           // was cancelled, so the bytes already fetched are not lost.
           onRestoreSlot: (slot) {
@@ -227,7 +290,7 @@ class MobileDownloadsHub extends ConsumerWidget {
           onReorderQueue: (oldIndex, newIndex) {
             final full = state.active;
             final filtered = [
-              for (final batch in model.queue) ...tasksForBatch(batch.id),
+              for (final batch in model.queue) ...tasksOfBatch(batch.id),
             ];
             notifier.reorderActive(
               DownloadNotifier.globalOrderAfterReorder(

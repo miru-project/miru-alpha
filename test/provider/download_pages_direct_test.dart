@@ -1,5 +1,6 @@
 import 'dart:io';
 
+import 'package:flutter/services.dart';
 import 'package:grpc/grpc.dart';
 import 'package:path_provider_platform_interface/path_provider_platform_interface.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -41,6 +42,15 @@ import 'package:miru_alpha/utils/store/miru_settings.dart';
 /// download) without a miru-core process.
 void main() {
   setUpAll(() async {
+    // The sheet's confirm path asks the network gate, whose connectivity
+    // plugin has no test implementation: mock the channel to report a live
+    // WIFI interface so the 'both'/wifi policies allow the start.
+    TestWidgetsFlutterBinding.ensureInitialized();
+    TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+        .setMockMethodCallHandler(
+          const MethodChannel('dev.fluttercommunity.plus/connectivity'),
+          (call) async => call.method == 'check' ? ['wifi'] : null,
+        );
     MiruSettings.seedDefaultsForTest();
     // Point path_provider at a throwaway temp dir so MiruDirectory can init.
     final tmp = await Directory.systemTemp.createTemp('miru_dl_test');

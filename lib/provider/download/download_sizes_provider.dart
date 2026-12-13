@@ -58,12 +58,23 @@ class DownloadSizesNotifier extends _$DownloadSizesNotifier {
     final covers = <String, String>{};
     final missingDetailRows = <(String, String)>[];
 
-    for (final d in history) {
-      if (d.status != proto.DownloadStatus.COMPLETED) continue;
-      final groupKey = '${d.package}|${d.detailUrl}';
+    // Every row with a detail url seeds its series' cover lookup —
+    // COMPLETED history rows AND the live tasks. A DOWNLOADING task's
+    // poster must resolve as soon as the card appears, not only after the
+    // first episode finishes (the Downloading section showed placeholder
+    // tiles for the whole transfer otherwise).
+    final detailUrlRows = <(String, String)>[
+      for (final d in history)
+        if (d.detailUrl.isNotEmpty) (d.package, d.detailUrl),
+      for (final t in (state?.active ?? const <proto.DownloadProgress>[]))
+        if (t.detailUrl.isNotEmpty) (t.package, t.detailUrl),
+    ];
+    final seenGroups = <String>{};
+    for (final (package, url) in detailUrlRows) {
+      final groupKey = '$package|$url';
       // One detail lookup per series group, not per episode row.
-      if (!covers.containsKey(groupKey) && d.detailUrl.isNotEmpty) {
-        missingDetailRows.add((d.package, d.detailUrl));
+      if (seenGroups.add(groupKey)) {
+        missingDetailRows.add((package, url));
       }
     }
 

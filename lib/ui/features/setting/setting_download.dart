@@ -1,3 +1,4 @@
+import 'package:forui/forui.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -15,6 +16,7 @@ import 'package:miru_alpha/ui/features/setting/widget/settings_slider_tile.dart'
 import 'package:miru_alpha/ui/features/setting/widget/settings_toggle_tile.dart';
 import 'package:miru_alpha/utils/core/i18n.dart';
 import 'package:miru_alpha/utils/core/miru_directory.dart';
+import 'package:miru_alpha/utils/download/download_slots.dart';
 import 'package:miru_alpha/utils/network/download_wifi_gate.dart';
 import 'package:miru_alpha/utils/network/network_type.dart';
 import 'package:miru_alpha/utils/store/miru_settings.dart';
@@ -179,10 +181,10 @@ class SettingDownload extends HookConsumerWidget {
             ),
           ],
         ),
-        // QUEUE: the concurrency cap (1..32, one-stop-per-value) — the
-        // provider pushes the new cap to the backend scheduler immediately,
-        // so a running queue re-plans without a restart — and the
-        // hide-missing toggle.
+        // QUEUE: the concurrency cap (1..8, one stop per value) — the provider
+        // pushes the new cap to the backend scheduler on CONFIRM, so a
+        // running queue re-plans once the user commits instead of on every
+        // drag tick — and the hide-missing toggle.
         SettingGroup(
           isMobileLayout: isMobileLayout,
           title: 'settings.group_queue',
@@ -191,16 +193,26 @@ class SettingDownload extends HookConsumerWidget {
               title: 'download.max_concurrent'.i18n,
               subtitle: 'download.max_concurrent_hint'.i18n,
               // The tile's `value` is a FRACTION of min..max (every other
-              // call site passes 0..1) — feeding the raw 1..32 here read
-              // "94" for a stored 3 (1 + 31*3).
-              value: (concurrent.clamp(1, 32) - 1) / 31,
+              // call site passes 0..1) — feeding the raw slot count here
+              // reads as a percentage of an unrelated range.
+              value: downloadSlotsFraction(concurrent),
               min: 0,
               max: 1,
-              stepPercentage: 1 / 31,
+              stepPercentage: 1 / (kMaxDownloadSlots - kMinDownloadSlots),
+              marks: [
+                for (final fraction in downloadSlotTickFractions())
+                  FSliderMark(value: fraction),
+              ],
+              // Commit-on-confirm: each apply re-plans the whole queue over
+              // RPCs, so a drag that fires per tick both costs a round-trip
+              // per pixel and visibly stops/starts transfers mid-drag.
+              applyOnConfirm: true,
               isMobileLayout: isMobileLayout,
-              valueLabel: (fraction) => '${(1 + 31 * fraction).round()}',
-              onChanged: (fraction) =>
-                  notifier.setMaxConcurrent((1 + 31 * fraction).round()),
+              valueLabel: (fraction) =>
+                  '${downloadSlotsFromFraction(fraction)}',
+              onChanged: (fraction) => notifier.setMaxConcurrent(
+                downloadSlotsFromFraction(fraction),
+              ),
             ),
             SettingsToggleTile(
               isMobileLayout: isMobileLayout,

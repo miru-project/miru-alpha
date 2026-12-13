@@ -15,8 +15,12 @@ import 'package:miru_alpha/ui/features/setting/widget/setting_base_tile.dart';
 /// discrete NAMED options), never a slider's — snapping a numeric range to
 /// wheel stops invents values the setting never had.
 ///
-/// Changes apply live while the editor is open; dismissing it leaves the
-/// last touched value — the same bargain the inline slider made.
+/// By default the value applies live while the editor is open — the bargain
+/// an inline slider made. [applyOnConfirm] previews instead and applies only
+/// when the user confirms, for settings whose apply is EXPENSIVE: the
+/// concurrency cap re-plans the whole download queue over RPCs, so firing
+/// it on every drag tick costs a round-trip per pixel and visibly stops and
+/// starts transfers under the user's finger.
 class SettingsSliderTile extends HookWidget with FTileMixin {
   const SettingsSliderTile({
     super.key,
@@ -27,6 +31,8 @@ class SettingsSliderTile extends HookWidget with FTileMixin {
     this.min = 0,
     this.max = 1,
     this.stepPercentage = 0.01,
+    this.marks = const [],
+    this.applyOnConfirm = false,
     this.isMobileLayout = false,
     this.valueLabel,
     this.enabled = true,
@@ -42,10 +48,20 @@ class SettingsSliderTile extends HookWidget with FTileMixin {
   /// Step as a fraction of [min]..[max]. `0` (or a value that does not divide
   /// the span) marks the range as continuous.
   final double stepPercentage;
+
+  /// The track's marks — a tick per selectable stop. Opt-in: an unmarked
+  /// track is the default every continuous range wants, and a discrete
+  /// range passes its stops in.
+  final List<FSliderMark> marks;
   final bool isMobileLayout;
 
   /// UI-only: gates the control; the persisted value is left untouched.
   final bool enabled;
+
+  /// Previews the value while dragging and applies it only on the editor's
+  /// Confirm — see the class doc. Opt-in so the cheap live-apply sliders
+  /// keep their bargain.
+  final bool applyOnConfirm;
 
   /// Optional readout override (e.g. "46 px"). When null the value is shown
   /// as a percentage of [min]..[max].
@@ -95,9 +111,13 @@ class SettingsSliderTile extends HookWidget with FTileMixin {
                 stepPercentage: stepPercentage > 0 ? stepPercentage : null,
                 onChange: (FSliderValue newValue) {
                   val.value = newValue.max;
-                  onChanged(newValue.max);
+                  // applyOnConfirm previews: the drag updates the readout
+                  // and nothing else, so the apply fires once — on Confirm
+                  // — rather than a round-trip per drag tick.
+                  if (!applyOnConfirm) onChanged(newValue.max);
                 },
               ),
+              marks: marks,
               tooltipBuilder: (_, double fraction) => Text(_readout(fraction)),
             ),
             const SizedBox(height: 12),
@@ -115,10 +135,18 @@ class SettingsSliderTile extends HookWidget with FTileMixin {
       ),
       actions: [
         FButton(
-          onPress: () => Navigator.of(context).pop(),
+          onPress: () {
+            if (applyOnConfirm) onChanged(val.value);
+            Navigator.of(context).pop();
+          },
           child: Text('common.confirm'.i18n),
         ),
       ],
-    );
+    ).whenComplete(() {
+      // Restoring the APPLIED value on close keeps the badge honest: after
+      // a previewed-but-never-confirmed drag it would otherwise sit on a
+      // value the setting never took.
+      val.value = value;
+    });
   }
 }
