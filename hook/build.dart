@@ -244,13 +244,15 @@ List<Uri> _goBuildInputs(Uri dir) {
   return inputs;
 }
 
-/// Builds libmiru_core.so for the current target using Go's c-shared mode and
-/// registers it as a bundled native code asset.
+/// Builds the miru_core shared library for the current target using Go's
+/// c-shared mode and registers it as a bundled native code asset:
+/// libmiru_core.so on Linux/Android, miru_core.dll on Windows.
 ///
-/// Android cross-compiles with the NDK clang toolchain; Linux uses the host C
-/// compiler. Both share the same staleness check so an edit anywhere under the
-/// Go module rebuilds the library — the gap that let the old Linux CMake target
-/// ship a stale `.so` forever.
+/// Android cross-compiles with the NDK clang toolchain, Linux uses the host C
+/// compiler, and Windows uses the host MinGW gcc (mingw-builds ucrt). All
+/// share the same staleness check so an edit anywhere under the Go module
+/// rebuilds the library — the gap that let the old per-OS CMake targets ship
+/// a stale binary forever.
 Future<void> _buildMiruCore(BuildInput input, BuildOutputBuilder output) async {
   final os = input.config.code.targetOS;
   final arch = input.config.code.targetArchitecture;
@@ -273,11 +275,30 @@ Future<void> _buildMiruCore(BuildInput input, BuildOutputBuilder output) async {
   }
 
   final String outDirPath;
+  final String libName;
   final String ldflags;
   final Map<String, String> env;
 
   switch (os) {
+    case OS.windows:
+      final goArch = switch (arch) {
+        Architecture.x64 => 'amd64',
+        // windows/arm64 would need an arm64 MinGW cgo toolchain the old CMake
+        // target never provided either — fail loudly instead of silently
+        // shipping a wrong-arch dll.
+        _ => throw Exception(
+          'miru_core.dll is not built for Windows architecture: $arch',
+        ),
+      };
+      libName = 'miru_core.dll';
+      outDirPath = 'build/windows/lib/$goArch/';
+      ldflags = '-s -w';
+      // Host MinGW gcc (mingw-builds ucrt, expected on PATH) supplies cgo and
+      // the runtime DLLs bundled by _bundleMingwRuntime; only the target
+      // needs pinning.
+      env = {'CGO_ENABLED': '1', 'GOOS': 'windows', 'GOARCH': goArch};
     case OS.android:
+      libName = 'libmiru_core.so';
       final sdkRoot =
           Platform.environment['ANDROID_HOME'] ?? '/home/noonecare/Android/Sdk';
       final ndkPath = _resolveNdkPath(sdkRoot);
@@ -312,29 +333,33 @@ Future<void> _buildMiruCore(BuildInput input, BuildOutputBuilder output) async {
         Architecture.arm => 'arm',
         _ => throw Exception('Unsupported Linux architecture: $arch'),
       };
+      libName = 'libmiru_core.so';
       outDirPath = 'build/linux/lib/$goArch/';
       ldflags = '-s -w';
       // Host C toolchain (cc/gcc) and the inherited Go environment; only the
       // cross-compile target needs to be pinned.
       env = {'CGO_ENABLED': '1', 'GOOS': 'linux', 'GOARCH': goArch};
     default:
-      throw Exception('libmiru_core.so is not built for target OS: $os');
+      throw Exception(
+        'miru core shared library is not built for target OS: $os',
+      );
   }
 
-  // Output into a per-target subdirectory named libmiru_core.so. The
-  // native-assets bundler copies the file using its basename, so the bundled
-  // library must be named exactly `libmiru_core.so` (what Dart opens via
-  // DynamicLibrary.open). The subdirectory keeps the per-ABI/per-arch
+  // Output into a per-target subdirectory named after the platform's library
+  // (libmiru_core.so / miru_core.dll). The native-assets bundler copies the
+  // file using its basename, so the name must be exactly what Dart opens via
+  // DynamicLibrary.open. The subdirectory keeps the per-ABI/per-arch
   // intermediate files from overwriting each other across build-hook
   // invocations.
   final outDir = input.packageRoot.resolve(outDirPath);
   await Directory.fromUri(outDir).create(recursive: true);
-  final outSo = outDir.resolve('libmiru_core.so');
+  final outLib = outDir.resolve(libName);
 
-  // Rebuild when any Go input is newer than the .so. Comparing only main.go
-  // silently skipped every edit under pkg/, so backend fixes never reached the
-  // shipped binary and the change looked like it had no effect at all.
-  final soFile = File.fromUri(outSo);
+  // Rebuild when any Go input is newer than the library. Comparing only
+  // main.go silently skipped every edit under pkg/, so backend fixes never
+  // reached the shipped binary and the change looked like it had no effect
+  // at all.
+  final libFile = File.fromUri(outLib);
   final buildInputs = _goBuildInputs(goModuleDir);
   // Declare what this hook consumed so the build system re-runs it when any of
   // those files change.
@@ -347,12 +372,10 @@ Future<void> _buildMiruCore(BuildInput input, BuildOutputBuilder output) async {
       newestChange = modified;
     }
   }
-  if (!soFile.existsSync() ||
+  if (!libFile.existsSync() ||
       (newestChange != null &&
-          newestChange.isAfter(soFile.lastModifiedSync()))) {
-    logger.info(
-      'Building libmiru_core.so for ${os.name}/$arch (Go c-shared)...',
-    );
+          newestChange.isAfter(libFile.lastModifiedSync()))) {
+    logger.info('Building $libName for ${os.name}/$arch (Go c-shared)...');
     final result = await Process.run(
       'go',
       [
@@ -363,7 +386,7 @@ Future<void> _buildMiruCore(BuildInput input, BuildOutputBuilder output) async {
         '-ldflags=$ldflags',
         '-trimpath',
         '-o',
-        outSo.toFilePath(),
+        outLib.toFilePath(),
         p.join(goModuleDir.toFilePath(), 'main.go'),
       ],
       environment: env,
@@ -373,7 +396,7 @@ Future<void> _buildMiruCore(BuildInput input, BuildOutputBuilder output) async {
     );
     if (result.exitCode != 0) {
       throw Exception(
-        'Failed to build libmiru_core.so for ${os.name}/$arch '
+        'Failed to build $libName for ${os.name}/$arch '
         '(exit ${result.exitCode}):\n${result.stdout}\n${result.stderr}',
       );
     }
@@ -382,10 +405,122 @@ Future<void> _buildMiruCore(BuildInput input, BuildOutputBuilder output) async {
   output.assets.code.add(
     CodeAsset(
       package: input.packageName,
-      name: 'libmiru_core.so',
-      file: outSo,
+      name: libName,
+      file: outLib,
       linkMode: DynamicLoadingBundled(),
     ),
+  );
+}
+
+/// Bundles the MinGW runtime DLLs the core links against: miru_core.dll's
+/// import table names libgcc_s_seh-1 and libstdc++-6, and core.dart pre-loads
+/// both (prefix glob) before DynamicLibrary.open('miru_core.dll').
+///
+/// The old CMake target bundled them from a mingw-builds extraction under
+/// src/miru_core/windows/mingw64; the hook takes that over — reuse an
+/// existing extraction (.dart_tool first, then the CMake-era directory), else
+/// fetch the same mingw-builds release (x86_64, matching the only supported
+/// Windows architecture) into .dart_tool and extract it there.
+Future<void> _bundleMingwRuntime(
+  BuildInput input,
+  BuildOutputBuilder output,
+) async {
+  final legacyDir = input.packageRoot.resolve('src/miru_core/windows/mingw64/');
+  final hookDir = input.packageRoot.resolve('.dart_tool/mingw64/');
+
+  var mingwRoot = hookDir;
+  if (!Directory.fromUri(mingwRoot.resolve('bin/')).existsSync()) {
+    if (Directory.fromUri(legacyDir.resolve('bin/')).existsSync()) {
+      mingwRoot = legacyDir;
+    } else {
+      const archiveUrl =
+          'https://github.com/niXman/mingw-builds-binaries/releases/download/'
+          '15.2.0-rt_v13-rev1/'
+          'x86_64-15.2.0-release-posix-seh-ucrt-rt_v13-rev1.7z';
+      final archive = input.packageRoot.resolve('.dart_tool/mingw64.7z');
+      final outputDir = input.packageRoot.resolve('.dart_tool/').toFilePath();
+      // GitHub serves complete bodies (unlike SourceForge), but validate
+      // anyway — bsdtar exits non-zero on a truncated 7z stream.
+      for (var attempt = 1; ; attempt++) {
+        logger.info('Downloading MinGW runtime ($archiveUrl)...');
+        final dio = Dio();
+        final response = await dio.download(
+          archiveUrl,
+          archive.toFilePath(),
+          options: Options(
+            followRedirects: true,
+            responseType: ResponseType.bytes,
+          ),
+        );
+        if (response.statusCode != 200) {
+          throw Exception(
+            'Failed to download MinGW runtime: HTTP ${response.statusCode}',
+          );
+        }
+        final probe = await Process.run('tar', ['-tf', archive.toFilePath()]);
+        if (probe.exitCode != 0) {
+          logger.warning(
+            'MinGW archive failed validation (attempt $attempt): '
+                    '${probe.stderr}'
+                .trim(),
+          );
+          if (attempt >= 3) {
+            throw Exception(
+              'MinGW download failed archive validation after $attempt '
+              'attempts.',
+            );
+          }
+          await File.fromUri(archive).delete();
+          continue;
+        }
+        logger.info('Extracting MinGW runtime (tar)...');
+        var result = await Process.run('tar', [
+          '-xf',
+          archive.toFilePath(),
+          '-C',
+          outputDir,
+        ]);
+        if (result.exitCode != 0) {
+          logger.warning('tar extraction failed: ${result.stderr}');
+          logger.info('Extracting MinGW runtime (7z fallback)...');
+          result = await Process.run('7z', [
+            'x',
+            '-y',
+            '-o$outputDir',
+            archive.toFilePath(),
+          ]);
+        }
+        if (result.exitCode != 0) {
+          throw Exception('Failed to extract MinGW runtime: ${result.stderr}');
+        }
+        break;
+      }
+      mingwRoot = hookDir;
+    }
+  }
+
+  const runtimeDlls = [
+    'libgcc_s_seh-1.dll',
+    'libstdc++-6.dll',
+    'libwinpthread-1.dll',
+  ];
+  for (final dll in runtimeDlls) {
+    final file = mingwRoot.resolve('bin/$dll');
+    if (!File.fromUri(file).existsSync()) {
+      throw Exception('MinGW runtime DLL missing: $file');
+    }
+    output.dependencies.add(file);
+    output.assets.code.add(
+      CodeAsset(
+        package: input.packageName,
+        name: dll,
+        file: file,
+        linkMode: DynamicLoadingBundled(),
+      ),
+    );
+  }
+  logger.info(
+    'Registered ${runtimeDlls.length} MinGW runtime DLLs as bundled code assets.',
   );
 }
 
@@ -643,6 +778,15 @@ Future<FFmpegBuildResult> _buildWindows(
   BuildInput input,
   BuildOutputBuilder output,
 ) async {
+  // Build the Go miru_core native library (c-shared) for this arch and
+  // register it as a bundled native code asset, plus the MinGW runtime DLLs
+  // its import table needs. Replaces the old
+  // src/miru_core/windows/CMakeLists.txt target, which rebuilt miru_core.dll
+  // only when the file was missing (no DEPENDS on the Go sources), so core
+  // edits shipped a stale dll forever.
+  await _buildMiruCore(input, output);
+  await _bundleMingwRuntime(input, output);
+
   final includes = <Uri>[];
   final libraries = <String>[];
   final libraryDirectories = <Uri>[];

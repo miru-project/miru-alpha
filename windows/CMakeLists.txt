@@ -67,8 +67,13 @@ include(flutter/generated_plugins.cmake)
 # add_subdirectory(${CMAKE_CURRENT_SOURCE_DIR}/../src/ffmpeg_merge/windows ${CMAKE_BINARY_DIR}/lib)
 # list(APPEND PLUGIN_BUNDLED_LIBRARIES ${ffmpeg_merge_bundled_libraries})
 
-add_subdirectory(${CMAKE_CURRENT_SOURCE_DIR}/../src/miru_core/windows ${CMAKE_BINARY_DIR}/miru_core)
-list(APPEND PLUGIN_BUNDLED_LIBRARIES ${miru_core_bundled_libraries})
+# miru_core is now built via hook/build.dart native assets (_buildMiruCore,
+# like libmiru_core.so on Linux/Android), which also bundles the MinGW runtime
+# DLLs (libgcc_s_seh-1.dll etc.) its import table needs. The old CMake custom
+# command had no dependency on the Go sources, so core edits shipped a stale
+# dll forever.
+# add_subdirectory(${CMAKE_CURRENT_SOURCE_DIR}/../src/miru_core/windows ${CMAKE_BINARY_DIR}/miru_core)
+# list(APPEND PLUGIN_BUNDLED_LIBRARIES ${miru_core_bundled_libraries})
 
 # fvp's mdk-sdk bundles its own FFmpeg build (ffmpeg-9.dll, picked by
 # FindMDK.cmake's *ffmpeg*.* glob — no opt-out variable there). Nothing
