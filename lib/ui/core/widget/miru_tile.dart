@@ -9,6 +9,7 @@
 library;
 
 import 'package:flutter/widgets.dart';
+import 'package:material_ui/material_ui.dart' show Material, MaterialType;
 
 /// One tile row: `leading · [title / subtitle] · trailing`, with `below`
 /// rendered full-width under the row.
@@ -60,33 +61,41 @@ class MiruTile extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Padding(
-      padding: padding,
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Row(
-            children: [
-              ?leading,
-              if (leading != null) SizedBox(width: gap),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    title,
-                    if (subtitle != null) ...[
-                      SizedBox(height: subtitleGap),
-                      subtitle!,
+    // A Material ancestor: forui's FCard/FBadge paint their own surfaces but
+    // set NO DefaultTextStyle, so a tile rendered inside one (the library's
+    // tile group, the hub's list card) inherited the framework's fallback
+    // text style — red text with a YELLOW DOUBLE UNDERLINE. The tile is the
+    // app's row skeleton, so it owns the text style its rows inherit.
+    return Material(
+      type: MaterialType.transparency,
+      child: Padding(
+        padding: padding,
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
+              children: [
+                ?leading,
+                if (leading != null) SizedBox(width: gap),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      title,
+                      if (subtitle != null) ...[
+                        SizedBox(height: subtitleGap),
+                        subtitle!,
+                      ],
                     ],
-                  ],
+                  ),
                 ),
-              ),
-              ?trailing,
-            ],
-          ),
-          ?below,
-        ],
+                ?trailing,
+              ],
+            ),
+            ?below,
+          ],
+        ),
       ),
     );
   }

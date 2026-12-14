@@ -8,6 +8,11 @@ import 'package:miru_alpha/utils/download/size_format.dart';
 
 /// One finished series in the offline library: cover, sources, format and the
 /// saved footprint, tapping through to the series detail.
+///
+/// The row's skeleton is the app's [MiruTile] — the same primitive the hub's
+/// list rows use — so the library's rows, the queue's rows and the sheets'
+/// rows all share one geometry (leading · title/subtitle · trailing) and
+/// only the slot CONTENT is this feature's.
 class DownloadLibraryRow extends StatelessWidget {
   const DownloadLibraryRow({
     super.key,
@@ -24,71 +29,53 @@ class DownloadLibraryRow extends StatelessWidget {
     final colors = context.theme.colors;
     return FTappable(
       onPress: onTap,
-      child: Padding(
+      child: MiruTile(
         padding: const EdgeInsets.all(12),
-        child: Row(
+        // The cover SLOT: the placeholder under the network image, so the
+        // artwork column never reads as empty space.
+        leading: DownloadCover(
+          url: entry.coverUrl,
+          title: entry.title,
+          width: 40,
+          height: 56,
+        ),
+        title: Text(
+          entry.title,
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
+          style: typography.body.xs,
+        ),
+        subtitle: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          mainAxisSize: MainAxisSize.min,
           children: [
-            if (entry.coverUrl.isEmpty)
-              DownloadCoverPlaceholder(
-                width: 40,
-                height: 56,
-                title: entry.title,
-              )
-            else
-              ImageWidget(
-                imageUrl: entry.coverUrl,
-                width: 40,
-                height: 56,
-                borderRadius: 4,
-                errChild: DownloadCoverPlaceholder(
-                  width: 40,
-                  height: 56,
-                  title: entry.title,
+            Row(
+              children: [
+                Flexible(
+                  child: DownloadSourceLine(
+                    package: entry.extLabel,
+                    display: entry.extDisplay,
+                  ),
                 ),
-              ),
-            const SizedBox(width: 12),
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    entry.title,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: typography.body.xs,
-                  ),
-                  const SizedBox(height: 2),
-                  Row(
-                    children: [
-                      Flexible(
-                        child: DownloadSourceLine(
-                          package: entry.extLabel,
-                          display: entry.extDisplay,
-                        ),
-                      ),
-                      const SizedBox(width: 6),
-                      SmallBadge(label: entry.formatLabel, dense: true),
-                    ],
-                  ),
-                  const SizedBox(height: 2),
-                  Text(
-                    '${entry.countLabel} · ${formatBytes(entry.sizeBytes)}',
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: typography.body.xs2.copyWith(
-                      color: colors.mutedForeground,
-                    ),
-                  ),
-                ],
-              ),
+                const SizedBox(width: 6),
+                SmallBadge(label: entry.formatLabel, dense: true),
+              ],
             ),
-            const SizedBox(width: 8),
-            Icon(
-              FLucideIcons.chevronRight,
-              size: 16,
-              color: colors.mutedForeground,
+            const SizedBox(height: 2),
+            Text(
+              '${entry.countLabel} · ${formatBytes(entry.sizeBytes)}',
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: typography.body.xs2.copyWith(
+                color: colors.mutedForeground,
+              ),
             ),
           ],
+        ),
+        trailing: Icon(
+          FLucideIcons.chevronRight,
+          size: 16,
+          color: colors.mutedForeground,
         ),
       ),
     );

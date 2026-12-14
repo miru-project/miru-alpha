@@ -133,9 +133,14 @@ class DownloadsHubHost extends ConsumerWidget {
           extensionNames: sizes?.extensionNames ?? const {},
         ).where((b) => overflowIds.contains(b.id)).toList();
         // The overflow (paused work past the cap) joins Up Next as paused
-        // rows, after the waiting batches: still resumable in place,
-        // just not occupying a Downloading card.
-        final queue = [...upNext, ...overflowBatches];
+        // rows. The QUEUE ORDER is the task order the user made: without
+        // this re-order the visible list is rebuilt from a category merge
+        // (waiting first, held after) and any drag that crossed that
+        // boundary snapped straight back.
+        final queue = orderedByTask([
+          ...upNext,
+          ...overflowBatches,
+        ], state.active);
         final model = DownloadsHubModel(
           slots: slotPlan.shown,
           queue: queue,
@@ -283,6 +288,20 @@ class DownloadsHubHost extends ConsumerWidget {
               );
             }
           },
+          // "Queue as #1 Next": the batch moves to the FRONT of the order
+          // and starts when a slot frees up on its own. No resume here —
+          // a resume would start it NOW, which is the swap's action.
+          onQueueBatch: (batch) {
+            final promotedIds = tasksOfBatch(batch.id)
+                .map((t) => t.taskId)
+                .toList();
+            notifier.reorderActive(
+              DownloadNotifier.backendOrderAfterStart(
+                full: state.active,
+                promotedIds: promotedIds,
+              ),
+            );
+          },
           onCancelSlot: (slot) {
             // The batch's entry key, NOT a recomposed `package|title`:
             // the adapter groups by package|detailUrl, so a title-shaped
@@ -299,8 +318,21 @@ class DownloadsHubHost extends ConsumerWidget {
             // Start the waiting batch the Up Next row named. When
             // [displaceBatchId] names a running occupant, that occupant is
             // paused first (its whole series — the same fan-out rule) and
-            // the promoted batch's tasks move to the front of the order.
+            // the promoted batch takes the SLOT it occupied — the Up Next
+            // section keeps its order.
+            //
+            // The old behaviour hoisted the promoted batch to the front of
+            // the global order, which shuffled the section on every start
+            // (the series the user left at position 3 jumped to position 1).
+            final displacedIds = displaceBatchId == null
+                ? const <int>[]
+                : tasksOfBatch(displaceBatchId).map((t) => t.taskId).toList();
             if (displaceBatchId != null) {
+              // The occupant may be RUNNING or HELD (paused). A running
+              // one is stopped so its slot frees up; a held one is
+              // already stopped — it just needs to give the slot's
+              // identity to the batch the user picked, which the backend
+              // order below does.
               for (final task in tasksOfBatch(displaceBatchId)) {
                 if (task.status == proto.DownloadStatus.DOWNLOADING ||
                     task.status == proto.DownloadStatus.CONVERTING) {
@@ -312,13 +344,43 @@ class DownloadsHubHost extends ConsumerWidget {
                 }
               }
             }
-            final promoted = tasksOfBatch(batch.id);
-            final promotedIds = promoted.map((t) => t.taskId).toSet();
-            final rest = [
-              for (final t in state.active)
-                if (!promotedIds.contains(t.taskId)) t.taskId,
-            ];
-            notifier.reorderActive([...promotedIds, ...rest]);
+            final promotedIds = tasksOfBatch(batch.id)
+                .map((t) => t.taskId)
+                .toList();
+            // The BACKEND order: the promoted batch leads it, so the slot
+            // the user freed goes to the batch they picked. The VISIBLE
+            // order is a separate list — the Up Next section keeps the
+            // order the user sees.
+            notifier.reorderActive(
+              DownloadNotifier.backendOrderAfterStart(
+                full: state.active,
+                promotedIds: promotedIds,
+                displacedIds: displacedIds,
+              ),
+            );
+            // The reorder alone does NOT start the batch: the backend
+            // scheduler only promotes a QUEUED task when a slot frees up,
+            // and a reorder just re-prioritises. Without the resume the
+            // freed slot went to the OLDEST queued task (the one the user
+            // did NOT pick) — the press started the wrong download.
+            //
+            // The resume goes to the chosen batch's tasks ONLY, and the
+            // backend's per-entry rule (one detail entry at a time) keeps
+            // the batch's episodes behind each other.
+            //
+            // Both waiting states count: QUEUED (waiting for a slot) and
+            // PAUSED (held work that overflowed the Downloading cap) —
+            // a paused row's play is a resume too.
+            for (final task in tasksOfBatch(batch.id)) {
+              if (task.status == proto.DownloadStatus.QUEUED ||
+                  task.status == proto.DownloadStatus.PAUSED) {
+                notifier.sendAction(
+                  context,
+                  '${task.taskId}',
+                  proto.DownloadAction.RESUME,
+                );
+              }
+            }
           },
           // The undo path for a cancelled slot: re-queue the very task that
           // was cancelled, so the bytes already fetched are not lost.
@@ -329,19 +391,31 @@ class DownloadsHubHost extends ConsumerWidget {
             notifier.restoreRemovedBatch('slot:${slot.id}');
           },
           onReorderQueue: (oldIndex, newIndex) {
-            final full = state.active;
-            final filtered = [
-              for (final batch in model.queue) ...tasksOfBatch(batch.id),
-            ];
+            // The reorder is at the BATCH level: the list's children are
+            // batches, so the framework's indices are batch indices. The
+            // old code treated them as TASK indices, which moved the wrong
+            // rows — the dropped batch snapped back to where it started.
+            //
+            // The batches are moved in the visible list, then flattened to
+            // their tasks, and the splice writes them back into the full
+            // task order at the visible positions (the same shape the Full
+            // Queue's drag uses).
+            final batchIds = [for (final b in model.queue) b.id];
+            final moved = batchIds.removeAt(oldIndex);
+            batchIds.insert(newIndex, moved);
+            final filtered = [for (final id in batchIds) ...tasksOfBatch(id)];
             notifier.reorderActive(
-              DownloadNotifier.globalOrderAfterReorder(
-                full: full,
+              DownloadNotifier.globalOrderFromFiltered(
+                full: state.active,
                 filtered: filtered,
-                oldIndex: oldIndex,
-                newIndex: newIndex,
               ),
             );
           },
+          // Freeze stream updates for the duration of the drag: a progress
+          // tick rebuilding the list mid-gesture cancels it outright (the
+          // user's drop vanished, which reads as "the drag doesn't work").
+          onReorderStart: () => notifier.setDragging(true),
+          onReorderEnd: () => notifier.setDragging(false),
           onRemoveBatch: (batch) =>
               _removeBatch(context, state, notifier, batch),
           onRestoreBatch: (batch) => notifier.restoreRemovedBatch(batch.id),

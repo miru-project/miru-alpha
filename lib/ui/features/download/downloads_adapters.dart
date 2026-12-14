@@ -39,6 +39,32 @@ List<proto.DownloadProgress> tasksForBatch(
     if (detailEntryKeyOf(task) == batchId) task,
 ];
 
+/// [batches] re-ordered by where their tasks sit in [order].
+///
+/// The drag is the user's statement about the queue, so the visible list has
+/// to follow the order the user made — not a category merge that puts every
+/// running card back on top, which is what made a drop snap straight back.
+/// [order] is the provider's ordered task list (`state.active`).
+///
+/// A batch whose tasks are all gone (or unknown) keeps its place at the end,
+/// so a new batch never jumps the queue.
+List<DownloadQueueBatch> orderedByTask(
+  List<DownloadQueueBatch> batches,
+  List<proto.DownloadProgress> order,
+) {
+  if (batches.length < 2 || order.isEmpty) return batches;
+  int anchorOf(DownloadQueueBatch batch) {
+    for (var i = 0; i < order.length; i++) {
+      if (detailEntryKeyOf(order[i]) == batch.id) return i;
+    }
+    return order.length + batches.indexOf(batch);
+  }
+
+  final sorted = [...batches];
+  sorted.sort((a, b) => anchorOf(a).compareTo(anchorOf(b)));
+  return sorted;
+}
+
 /// The display name of a download's source.
 ///
 /// A download row carries the extension's PACKAGE id (`rawkuma.com`), but the
@@ -531,15 +557,30 @@ List<DownloadQueueBatch> runningBatchesFromActive(
 ///
 /// A series whose running unit and queued units belong to the same detail
 /// entry is ONE card — the running unit leads the sheet, the queued units
-/// follow it — so a merge by batch id, running row first. Batches the
-/// backend knows only as running come through untouched, and every waiting
-/// batch keeps its relative order behind the slots.
+/// follow it. Batches the backend knows only as running come through
+/// untouched, and every waiting batch keeps its relative order.
+///
+/// [order] is the provider's ordered task list (`state.active`): when it is
+/// given, the merged list is re-ordered by it, so the order the user dragged
+/// survives the merge. Without it the running batches lead (the convention
+/// the merge was built for), and a drag would snap straight back.
 ///
 /// The merged count sums both sides; the merged size keeps the QUEUED
 /// side's label when there is one, because the two sides count different
 /// units (pages vs bytes vs segments) and only the queued label is a
 /// single, self-consistent unit.
 List<DownloadQueueBatch> mergeSlottedBatches(
+  List<DownloadQueueBatch> slotted,
+  List<DownloadQueueBatch> queued, {
+  List<proto.DownloadProgress> order = const [],
+}) {
+  // Without a caller order, keep the deterministic convention: the running
+  // batches lead, the waiting ones follow in their own order.
+  final merged = slotted.isEmpty ? queued : _mergeByBatchId(slotted, queued);
+  return orderedByTask(merged, order);
+}
+
+List<DownloadQueueBatch> _mergeByBatchId(
   List<DownloadQueueBatch> slotted,
   List<DownloadQueueBatch> queued,
 ) {
@@ -873,12 +914,19 @@ String _countLabelFor(proto.DownloadCategory category, int count) =>
 
 /// The episodes of one series: finished rows plus the ones still in flight,
 /// in the order the backend reports them.
+///
+/// [active] carries the LIVE queue state for the same rows: a row the backend
+/// still holds as a task (queued, downloading, paused, converting) is stamped
+/// with its real progress, because the stored row's counters stop moving the
+/// moment the task left the DB write behind. Without it a running episode
+/// rendered as a bare "Queued" row with no bar.
 OfflineSeriesSummary seriesFromGroup({
   required String title,
   required Iterable<proto.Download> downloads,
   required Map<String, int> entrySizes,
   String coverUrl = '',
   Map<String, String> extensionNames = const {},
+  Iterable<proto.DownloadProgress> active = const [],
 }) {
   final rows = downloads
       .where(
@@ -891,9 +939,24 @@ OfflineSeriesSummary seriesFromGroup({
       )
       .toList();
 
+  // One live task per (package, key) — the pair the download sheet files both
+  // the task and its history row under.
+  final liveByKey = <String, proto.DownloadProgress>{
+    for (final task in active)
+      if (task.status != proto.DownloadStatus.COMPLETED &&
+          task.status != proto.DownloadStatus.CANCELLED)
+        '${task.package}|${task.key}': task,
+  };
+
   final episodes = [
     for (var i = 0; i < rows.length; i++)
-      _episodeFromRow(i, rows[i], entrySizes, extensionNames),
+      _episodeFromRow(
+        i,
+        rows[i],
+        entrySizes,
+        extensionNames,
+        liveByKey['${rows[i].package}|${rows[i].key}'],
+      ),
   ];
   final savedBytes = episodes.fold<int>(0, (sum, e) => sum + e.savedBytes);
   final queuedBytes = episodes
@@ -924,6 +987,7 @@ OfflineEpisodeItem _episodeFromRow(
   proto.Download download,
   Map<String, int> entrySizes,
   Map<String, String> extensionNames,
+  proto.DownloadProgress? live,
 ) {
   final parts = seriesAndEpisodeOf(
     download.title,
@@ -932,16 +996,35 @@ OfflineEpisodeItem _episodeFromRow(
   );
   final num = _episodeNum(parts.episode, index);
   final bytes = entrySizes['${download.id}'] ?? 0;
+  final completed = download.status == proto.DownloadStatus.COMPLETED;
+  final isPage = isPageMediaType(download.mediaType);
   // A page-list task's progress pair is the page count the backend fetched
   // (`progress` is [done, total] on the row), so the row knows how many pages
   // the chapter has. A video row's pair is bytes and is ignored here.
-  final isPage = isPageMediaType(download.mediaType);
-  final pagesDone = isPage && download.progress.isNotEmpty
-      ? download.progress.first
+  // A LIVE task carries the fresher pair, so the running row's bar and
+  // percent follow the transfer instead of the last DB write.
+  final pagesDone = isPage
+      ? (live?.progress ?? (download.progress.isNotEmpty
+            ? download.progress.first
+            : 0))
       : 0;
-  final pagesTotal = isPage && download.progress.length > 1
-      ? download.progress[1]
+  final pagesTotal = isPage
+      ? (live != null && live.total > 0
+            ? live.total
+            : (download.progress.length > 1
+                  ? download.progress[1]
+                  : 0))
       : 0;
+  // The stored row's counter is [done, total] for every media type (see the
+  // backend's SyncDB), so a queued row can say "384 MB" before it starts.
+  // A live task's own pair wins while it runs.
+  final rowTotal = download.progress.length > 1 ? download.progress[1] : 0;
+  // The LIVE task's status is the truth while one exists: the stored row
+  // lags (the scheduler re-queues a task long before the row is rewritten),
+  // so a row that says "Queued" for a transferring episode — or "Paused"
+  // for one the scheduler restarted — would render the wrong state and the
+  // wrong control.
+  final status = live?.status ?? download.status;
   return OfflineEpisodeItem(
     id: '${download.id}',
     num: num,
@@ -952,14 +1035,35 @@ OfflineEpisodeItem _episodeFromRow(
     title: parts.episode,
     extLabel: sourceName(download.package, extensionNames),
     formatLabel: mediaTypeLabel(download.mediaType),
-    state: switch (download.status) {
+    state: switch (status) {
       proto.DownloadStatus.COMPLETED => OfflineEpisodeState.downloaded,
       proto.DownloadStatus.FAILED => OfflineEpisodeState.expired,
+      // A transfer the backend holds (or held, before the app saw the task
+      // again) is DOWNLOADING — with its bar and its pause control — even
+      // when the stored row is only "Queued": the scheduler parks a task as
+      // QUEUED until a slot frees, and a row that said "Queued" for a
+      // transferring episode offered no way to stop it.
+      proto.DownloadStatus.PAUSED ||
+      proto.DownloadStatus.CONVERTING ||
+      proto.DownloadStatus.DOWNLOADING =>
+        OfflineEpisodeState.downloading,
       _ => OfflineEpisodeState.queued,
     },
     watched: false,
-    savedBytes: download.status == proto.DownloadStatus.COMPLETED ? bytes : 0,
-    totalBytes: download.status == proto.DownloadStatus.COMPLETED ? bytes : 0,
+    paused: status == proto.DownloadStatus.PAUSED,
+    savedBytes: completed
+        ? bytes
+        : live != null
+        ? live.progress
+        : 0,
+    // A live task's total is in the unit the backend counts (bytes for MP4,
+    // segments for HLS, pages for manga); the formatter reads the media type,
+    // so the raw number is what belongs here.
+    totalBytes: completed
+        ? bytes
+        : live != null
+        ? live.total
+        : rowTotal,
     mediaType: download.mediaType,
     pagesDone: pagesDone,
     pagesTotal: pagesTotal,

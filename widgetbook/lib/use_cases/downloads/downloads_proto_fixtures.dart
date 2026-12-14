@@ -59,6 +59,7 @@ proto.DownloadProgress _activeTask({
   int progress = 0,
   int total = 0,
   String error = '',
+  String detailUrl = '',
 }) {
   return proto.DownloadProgress(
     taskId: taskId,
@@ -74,6 +75,13 @@ proto.DownloadProgress _activeTask({
     url: 'https://example.com/$package/$key.m3u8',
     names: ['$key.m3u8'],
     priority: 0,
+    // The detail url is the QUEUE IDENTITY: the adapters group the pending
+    // tasks into one batch per `package|detailUrl`, so two episodes of one
+    // series share a url (one row) while two different series carry
+    // different ones (two rows). A fixture that leaves it empty falls
+    // back to the title, which is what collapsed the catalog's Up Next
+    // list down to a single row.
+    detailUrl: detailUrl,
   );
 }
 
@@ -145,6 +153,7 @@ DownloadState downloadStateFixture() {
         status: proto.DownloadStatus.DOWNLOADING,
         progress: 248,
         total: 384,
+        detailUrl: 'https://example.com/series/shangri-la-frontier',
       ),
       // A running MANGA download. Its progress counter is a PAGE count (the
       // backend fetches the pages one at a time), so the slot card has to
@@ -161,8 +170,19 @@ DownloadState downloadStateFixture() {
         mediaType: proto.DownloadMediaType.media_type_manga,
         progress: 13,
         total: 14,
+        detailUrl: 'https://example.com/series/delicious-in-dungeon',
       ),
-      // A queued batch.
+      // The WAITING series — the Up Next list.
+      //
+      // Several SERIES, not several episodes: the queue groups the pending
+      // tasks by `package|detailUrl`, so two episodes of one series are ONE
+      // row. The catalog has to carry more than one series here, otherwise
+      // the Up Next list renders a single row and the reorderable list —
+      // the whole point of the section — is never exercised.
+      //
+      // The four series mirror the design reference's queue: a video, a
+      // manga, a novel and a second video, so the section shows the unit
+      // words ("episodes" / "chapters" / "volumes") side by side.
       _activeTask(
         taskId: 102,
         package: 'Miruro',
@@ -170,6 +190,7 @@ DownloadState downloadStateFixture() {
         key: 'rz-01',
         status: proto.DownloadStatus.QUEUED,
         total: 320,
+        detailUrl: 'https://example.com/series/re-zero',
       ),
       _activeTask(
         taskId: 103,
@@ -178,6 +199,38 @@ DownloadState downloadStateFixture() {
         key: 'rz-02',
         status: proto.DownloadStatus.QUEUED,
         total: 320,
+        detailUrl: 'https://example.com/series/re-zero',
+      ),
+      _activeTask(
+        taskId: 110,
+        package: 'MangaDex',
+        title: 'Delicious in Dungeon - Chapter 02',
+        key: 'did-02',
+        status: proto.DownloadStatus.QUEUED,
+        category: proto.DownloadCategory.manga,
+        mediaType: proto.DownloadMediaType.media_type_manga,
+        total: 42,
+        detailUrl: 'https://example.com/series/delicious-in-dungeon-queue',
+      ),
+      _activeTask(
+        taskId: 111,
+        package: 'NovelFire',
+        title: 'Mushoku Tensei - Vol 01',
+        key: 'mtv-01',
+        status: proto.DownloadStatus.QUEUED,
+        category: proto.DownloadCategory.novel,
+        mediaType: proto.DownloadMediaType.media_type_novel,
+        total: 6,
+        detailUrl: 'https://example.com/series/mushoku-tensei',
+      ),
+      _activeTask(
+        taskId: 112,
+        package: 'Miruro',
+        title: 'Solo Leveling - Ep 09',
+        key: 'sl-09',
+        status: proto.DownloadStatus.QUEUED,
+        total: 18,
+        detailUrl: 'https://example.com/series/solo-leveling',
       ),
       // A PAUSED batch. It has to be in the fixture: a paused item and a
       // queued item look identical without a state badge, so without this
@@ -189,6 +242,7 @@ DownloadState downloadStateFixture() {
         key: 'fr-09',
         status: proto.DownloadStatus.PAUSED,
         total: 356,
+        detailUrl: 'https://example.com/series/frieren',
       ),
       // A failed task: the hub's attention banner and the queue's issue
       // badges both come from this one row.
@@ -200,6 +254,7 @@ DownloadState downloadStateFixture() {
         status: proto.DownloadStatus.FAILED,
         total: 388,
         error: 'Link expired',
+        detailUrl: 'https://example.com/series/mushoku-tensei-failed',
       ),
       _activeTask(
         taskId: 105,
@@ -209,6 +264,7 @@ DownloadState downloadStateFixture() {
         status: proto.DownloadStatus.FAILED,
         total: 390,
         error: 'Link expired',
+        detailUrl: 'https://example.com/series/mushoku-tensei-failed',
       ),
       _activeTask(
         taskId: 106,
@@ -219,6 +275,7 @@ DownloadState downloadStateFixture() {
         mediaType: proto.DownloadMediaType.mp4,
         total: 392 * 1000 * 1000,
         error: 'Rate limited',
+        detailUrl: 'https://example.com/series/mushoku-tensei-failed',
       ),
       // A second failed SERIES, so the attention banner has to name more
       // than one — that is the case where "which ones failed?" matters.
@@ -230,6 +287,7 @@ DownloadState downloadStateFixture() {
         status: proto.DownloadStatus.FAILED,
         total: 356,
         error: 'Link expired',
+        detailUrl: 'https://example.com/series/frieren-failed',
       ),
     ],
     storageStats: proto.StorageStats(

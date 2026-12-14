@@ -365,7 +365,20 @@ class DownloadCoverPlaceholder extends StatelessWidget {
   Widget build(BuildContext context) {
     final colors = context.theme.colors;
     final initial = title.isEmpty ? '?' : title.characters.first.toUpperCase();
-    return Center(
+    // The box: the placeholder RESERVES the cover's footprint (40x56,
+    // 32x44 …) and paints the surface + hairline the design draws around
+    // a cover. Without the box the placeholder collapsed to its text's
+    // size — the row's cover column vanished and the list showed no
+    // artwork at all.
+    return Container(
+      width: width,
+      height: height,
+      alignment: Alignment.center,
+      decoration: BoxDecoration(
+        color: colors.secondary,
+        borderRadius: BorderRadius.circular(4),
+        border: Border.all(color: colors.border),
+      ),
       child: Text(
         initial,
         style: context.theme.typography.body.xs.copyWith(
@@ -374,6 +387,54 @@ class DownloadCoverPlaceholder extends StatelessWidget {
           fontSize: 13,
         ),
       ),
+    );
+  }
+}
+
+/// A cover SLOT: the artwork box every download row draws.
+///
+/// The placeholder (the surface, the hairline and the initial) sits UNDER
+/// the network image, so the slot always shows artwork-shaped content:
+/// before, while and after the load — a bare spinner left the column
+/// reading as empty space, and the library/series lists looked like they
+/// had no covers at all.
+///
+/// [url] empty → the placeholder alone.
+class DownloadCover extends StatelessWidget {
+  const DownloadCover({
+    super.key,
+    required this.url,
+    required this.title,
+    this.width = 40,
+    this.height = 56,
+    this.borderRadius = 4,
+  });
+
+  final String url;
+  final String title;
+  final double width;
+  final double height;
+  final double borderRadius;
+
+  @override
+  Widget build(BuildContext context) {
+    final placeholder = DownloadCoverPlaceholder(
+      width: width,
+      height: height,
+      title: title,
+    );
+    if (url.isEmpty) return placeholder;
+    return Stack(
+      children: [
+        placeholder,
+        ImageWidget(
+          imageUrl: url,
+          width: width,
+          height: height,
+          borderRadius: borderRadius,
+          errChild: placeholder,
+        ),
+      ],
     );
   }
 }

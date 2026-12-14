@@ -9,6 +9,7 @@ library;
 import 'dart:io';
 
 import 'package:miru_alpha/miru_core/proto/proto.dart' as proto;
+import 'package:miru_alpha/utils/network/network_type.dart';
 
 /// Whether the task is still in a pending/active state (not terminal).
 extension DownloadStatusX on proto.DownloadStatus {
@@ -18,6 +19,29 @@ extension DownloadStatusX on proto.DownloadStatus {
       this == proto.DownloadStatus.CONVERTING ||
       this == proto.DownloadStatus.FAILED ||
       this == proto.DownloadStatus.QUEUED;
+}
+
+/// The task order the app starts from: RUNNING entries first, then the rest,
+/// each group by ascending task id.
+///
+/// The wire carries the download status as a protobuf MAP — it has no order
+/// at all — so without a deterministic seed the queue's first render is
+/// whatever order the map happened to iterate in, and "running first" (the
+/// full queue's whole point) is a coin flip. The user's drag then owns the
+/// order from there on.
+List<int> seedOrderFor(Iterable<proto.DownloadProgress> tasks) {
+  final running = <int>[];
+  final waiting = <int>[];
+  for (final task in tasks) {
+    (task.status == proto.DownloadStatus.DOWNLOADING ||
+                task.status == proto.DownloadStatus.CONVERTING
+            ? running
+            : waiting)
+        .add(task.taskId);
+  }
+  running.sort();
+  waiting.sort();
+  return [...running, ...waiting];
 }
 
 /// Statuses that trigger frontend processing (e.g. FFmpeg conversion for HLS).
@@ -30,6 +54,28 @@ List<proto.DownloadProgress> filterActive(
   Iterable<proto.DownloadProgress> tasks,
 ) {
   return tasks.where((e) => e.status.isActive).toList();
+}
+
+/// The RUNNING transfers the device's CURRENT interfaces forbid under
+/// [policy] — the work a network change must stop.
+///
+/// Only a DOWNLOADING task counts: a CONVERTING task's backend goroutine
+/// has already exited (the frontend drives the conversion), so it opens no
+/// socket and pausing it would stop local work the policy permits.
+///
+/// This is the network half of the cap rule (`runningTasksBeyondCap`):
+/// both answer "which running tasks must stop right now", one because the
+/// slots shrank, the other because the interface did.
+List<proto.DownloadProgress> runningTasksForbiddenByNetwork(
+  Iterable<proto.DownloadProgress> live,
+  NetworkType device,
+  DownloadNetworkPolicy policy,
+) {
+  if (NetworkWatcher.allowedBy(device, policy)) return const [];
+  return [
+    for (final task in live)
+      if (task.status == proto.DownloadStatus.DOWNLOADING) task,
+  ];
 }
 
 /// The RUNNING tasks beyond [cap], ordered as the victims to stop first —
@@ -93,6 +139,35 @@ List<int> globalOrderFromFiltered({
 }) {
   if (filtered.isEmpty) return const [];
   return _spliceVisible(full, filtered, filtered);
+}
+
+/// The BACKEND priority order for a start: the promoted batch first, then
+/// the occupant it displaced (the sheet's hint says the displaced occupant
+/// "moves to #1 next"), then everything else in its current order.
+///
+/// The backend's scheduler promotes the highest-priority QUEUED task into a
+/// free slot, so the promoted batch MUST lead this list or the freed slot
+/// goes to whichever queued task happened to be first.
+///
+/// This is SEPARATE from the visible order: the Up Next section keeps the
+/// order the user sees (the promoted batch stays where it was in the
+/// section), while the backend gets the start order.
+List<int> backendOrderAfterStart({
+  required List<proto.DownloadProgress> full,
+  required Iterable<int> promotedIds,
+  Iterable<int> displacedIds = const [],
+}) {
+  final promoted = promotedIds.toSet();
+  final displaced = displacedIds.toSet();
+  return [
+    for (final task in full)
+      if (promoted.contains(task.taskId)) task.taskId,
+    for (final task in full)
+      if (displaced.contains(task.taskId)) task.taskId,
+    for (final task in full)
+      if (!promoted.contains(task.taskId) && !displaced.contains(task.taskId))
+        task.taskId,
+  ];
 }
 
 /// Writes [moved]'s task order back into the full [full] order at the

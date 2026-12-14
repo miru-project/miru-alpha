@@ -7,12 +7,35 @@ import 'package:miru_alpha/ui/core/widget/miru_card.dart';
 import 'package:miru_alpha/ui/features/download/downloads_models.dart';
 import 'package:miru_alpha/ui/features/download/widget/downloads_chrome.dart';
 import 'package:miru_alpha/ui/features/download/widget/offline_episode_row.dart';
+import 'package:miru_alpha/ui/features/search/widget/search_filter_controls.dart';
 import 'package:miru_alpha/ui/features/search/widget/search_field.dart';
 import 'package:miru_alpha/utils/core/i18n.dart';
 import 'package:miru_alpha/utils/download/size_format.dart';
 
 /// Status facet the series tabs filter on.
 enum SeriesTab { all, downloaded, queue }
+
+extension on SeriesTab {
+  String label(int count) => switch (this) {
+    SeriesTab.all => 'download.tab_all'.i18n.fill({'count': '$count'}),
+    SeriesTab.downloaded => 'download.tab_downloaded'.i18n.fill({
+      'count': '$count',
+    }),
+    SeriesTab.queue => 'download.tab_queue'.i18n.fill({'count': '$count'}),
+  };
+
+  bool matches(OfflineEpisodeItem episode) => switch (this) {
+    SeriesTab.all => true,
+    SeriesTab.downloaded => episode.state == OfflineEpisodeState.downloaded,
+    // Everything still on its way waits under Queue — the finished tab holds
+    // only what is on disk, and a failed episode's recovery lives with the
+    // queue work it interrupts.
+    SeriesTab.queue =>
+      episode.state == OfflineEpisodeState.downloading ||
+      episode.state == OfflineEpisodeState.queued ||
+      episode.state == OfflineEpisodeState.expired,
+  };
+}
 
 /// One series' offline footprint: what is saved, what is in flight, and the
 /// per-episode actions (play, pause, switch source, delete, reorder).
@@ -29,8 +52,11 @@ class OfflineSeriesView extends HookConsumerWidget {
     required this.onPauseEpisode,
     required this.onSwitchSource,
     required this.onDeleteEpisode,
+    required this.onRemoveEpisodes,
     required this.onRestoreEpisodes,
     required this.onReorder,
+    this.onReorderStart,
+    this.onReorderEnd,
   });
 
   final OfflineSeriesSummary summary;
@@ -43,12 +69,21 @@ class OfflineSeriesView extends HookConsumerWidget {
   /// Single-episode deletes, restorable as a batch through
   /// [onRestoreEpisodes].
   final ValueChanged<OfflineEpisodeItem> onDeleteEpisode;
+
+  /// The batch bar's removal: every selected episode at once, so one armed
+  /// confirm covers the selection instead of one dialog per row.
+  final ValueChanged<List<OfflineEpisodeItem>> onRemoveEpisodes;
   final ValueChanged<List<OfflineEpisodeItem>> onRestoreEpisodes;
 
   /// Moves one queued episode to another queued episode's position. Indices
   /// are resolved to ids here because the list on screen can be a filtered
   /// subset of [OfflineSeriesSummary.episodes].
   final void Function(String fromId, String toId) onReorder;
+
+  /// Drag lifecycle: the host freezes its reload while a drag runs, so a
+  /// progress tick cannot rebuild the list out from under the gesture.
+  final VoidCallback? onReorderStart;
+  final VoidCallback? onReorderEnd;
 
   /// Opens the SERIES DETAIL page (the same page the downloads hub's library
   /// rows open). The summary card's whole-body tap; the episode rows keep
@@ -58,22 +93,29 @@ class OfflineSeriesView extends HookConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final query = useState('');
+    final tab = useState(SeriesTab.all);
     final selectMode = useState(false);
     final selected = useState(<String>{});
+    // The batch bar's two-step confirm: a remove that frees bytes asks
+    // twice, once per the design, and the arm lapses if the selection moves.
+    final armed = useState(false);
 
     final q = query.value.trim().toLowerCase();
-    // The status chip rail was dropped (NLM review 2026-12-05, follow-up):
-    // with a uniform dataset — every chapter downloaded, the common case for
-    // a finished series — "All (N)" and "Downloaded (N)" were two pills
-    // describing the same rows, and the counts repeated the summary card's
-    // own number 60px below. The 52px band bought no filtering power. The
-    // search field still narrows by number or title.
     final visible = summary.episodes.where((ep) {
-      return q.isEmpty ||
+      final tabOk = tab.value.matches(ep);
+      final qOk =
+          q.isEmpty ||
           ep.num.toLowerCase().contains(q) ||
           ep.title.toLowerCase().contains(q) ||
           ep.extLabel.toLowerCase().contains(q);
+      return tabOk && qOk;
     }).toList();
+
+    void leaveSelectMode() {
+      selectMode.value = false;
+      selected.value = <String>{};
+      armed.value = false;
+    }
 
     void deleteEpisode(OfflineEpisodeItem ep) {
       onDeleteEpisode(ep);
@@ -120,8 +162,11 @@ class OfflineSeriesView extends HookConsumerWidget {
                   variant: .ghost,
                   size: .sm,
                   onPress: () {
-                    selectMode.value = !selectMode.value;
-                    if (!selectMode.value) selected.value = <String>{};
+                    if (selectMode.value) {
+                      leaveSelectMode();
+                    } else {
+                      selectMode.value = true;
+                    }
                   },
                   child: Text(
                     selectMode.value
@@ -156,53 +201,107 @@ class OfflineSeriesView extends HookConsumerWidget {
                 ),
               ),
             ),
+            // The status facets: with a mixed series the three states are
+            // what the reader sorts by, and each chip carries its own count
+            // so a tap never lands on an empty list.
+            SliverToBoxAdapter(
+              child: Padding(
+                padding: const EdgeInsets.fromLTRB(8, 8, 8, 0),
+                child: SingleChildScrollView(
+                  scrollDirection: Axis.horizontal,
+                  physics: const BouncingScrollPhysics(),
+                  clipBehavior: Clip.none,
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      for (final facet in SeriesTab.values) ...[
+                        SearchPill(
+                          key: ValueKey('series-tab-${facet.name}'),
+                          label: facet.label(
+                            summary.episodes.where(facet.matches).length,
+                          ),
+                          selected: tab.value == facet,
+                          onTap: () {
+                            tab.value = facet;
+                            armed.value = false;
+                          },
+                        ),
+                        if (facet != SeriesTab.values.last)
+                          const SizedBox(width: 6),
+                      ],
+                    ],
+                  ),
+                ),
+              ),
+            ),
             SliverToBoxAdapter(
               child: Padding(
                 padding: const EdgeInsets.fromLTRB(8, 8, 8, 0),
                 child: visible.isEmpty
                     ? _EpisodeEmptyNotice()
-                    : MiruCard(
-                        clipBehavior: Clip.antiAlias,
-                        child: ReorderableListView(
-                          shrinkWrap: true,
-                          physics: const NeverScrollableScrollPhysics(),
-                          buildDefaultDragHandles: false,
-                          onReorderItem: (oldIndex, newIndex) {
-                            final from = visible[oldIndex];
-                            final to =
-                                visible[newIndex > oldIndex
-                                    ? newIndex - 1
-                                    : newIndex];
-                            final reorderable =
-                                from.state == OfflineEpisodeState.queued &&
-                                to.state == OfflineEpisodeState.queued;
-                            if (reorderable) onReorder(from.id, to.id);
-                          },
-                          children: [
-                            for (var i = 0; i < visible.length; i++)
-                              OfflineEpisodeRow(
-                                key: ValueKey(visible[i].id),
-                                index: i,
-                                episode: visible[i],
-                                selectMode: selectMode.value,
-                                selected: selected.value.contains(
-                                  visible[i].id,
+                    : MiruTileGroup(
+                        // The rows own their hairlines (see
+                        // OfflineEpisodeRow.showDivider) because the list's
+                        // children are the rows alone: a divider as a list
+                        // child is stretched into an empty band.
+                        divider: MiruTileDivider.none,
+                        children: [
+                          ReorderableListView(
+                            shrinkWrap: true,
+                            physics: const NeverScrollableScrollPhysics(),
+                            buildDefaultDragHandles: false,
+                            onReorderItem: (oldIndex, newIndex) {
+                              final from = visible[oldIndex];
+                              final to =
+                                  visible[newIndex > oldIndex
+                                      ? newIndex - 1
+                                      : newIndex];
+                              final reorderable =
+                                  from.state == OfflineEpisodeState.queued &&
+                                  to.state == OfflineEpisodeState.queued;
+                              if (reorderable) onReorder(from.id, to.id);
+                            },
+                            onReorderStart: onReorderStart == null
+                                ? null
+                                : (_) => onReorderStart!(),
+                            onReorderEnd: onReorderEnd == null
+                                ? null
+                                : (_) => onReorderEnd!(),
+                            children: [
+                              for (var i = 0; i < visible.length; i++)
+                                OfflineEpisodeRow(
+                                  key: ValueKey(visible[i].id),
+                                  index: i,
+                                  episode: visible[i],
+                                  selectMode: selectMode.value,
+                                  selected: selected.value.contains(
+                                    visible[i].id,
+                                  ),
+                                  // The grip is a Queue-tab affordance: a
+                                  // waiting row offers it there and nowhere
+                                  // else, matching the design.
+                                  dragEnabled:
+                                      tab.value == SeriesTab.queue &&
+                                      visible[i].state ==
+                                          OfflineEpisodeState.queued,
+                                  showDivider: i != visible.length - 1,
+                                  onSelect: () {
+                                    armed.value = false;
+                                    final next = {...selected.value};
+                                    if (!next.remove(visible[i].id)) {
+                                      next.add(visible[i].id);
+                                    }
+                                    selected.value = next;
+                                  },
+                                  onPlay: () => onOpenEpisode(visible[i]),
+                                  onPause: () => onPauseEpisode(visible[i]),
+                                  onSwitchSource: () =>
+                                      onSwitchSource(visible[i]),
+                                  onDelete: () => deleteEpisode(visible[i]),
                                 ),
-                                onSelect: () {
-                                  final next = {...selected.value};
-                                  if (!next.remove(visible[i].id)) {
-                                    next.add(visible[i].id);
-                                  }
-                                  selected.value = next;
-                                },
-                                onPlay: () => onOpenEpisode(visible[i]),
-                                onPause: () => onPauseEpisode(visible[i]),
-                                onSwitchSource: () =>
-                                    onSwitchSource(visible[i]),
-                                onDelete: () => deleteEpisode(visible[i]),
-                              ),
-                          ],
-                        ),
+                            ],
+                          ),
+                        ],
                       ),
               ),
             ),
@@ -219,7 +318,13 @@ class OfflineSeriesView extends HookConsumerWidget {
                   visible.isNotEmpty &&
                   visible.every((ep) => selected.value.contains(ep.id)),
               selectedCount: selected.value.length,
+              armed:
+                  armed.value &&
+                  selected.value
+                      .map((id) => summary.episodes.firstWhere((ep) => ep.id == id))
+                      .any((ep) => ep.savedBytes > 0),
               onSelectAll: () {
+                armed.value = false;
                 final allSelected =
                     visible.isNotEmpty &&
                     visible.every((ep) => selected.value.contains(ep.id));
@@ -231,18 +336,23 @@ class OfflineSeriesView extends HookConsumerWidget {
                 final removing = visible
                     .where((ep) => selected.value.contains(ep.id))
                     .toList(growable: false);
-                for (final ep in removing) {
-                  onDeleteEpisode(ep);
+                if (removing.isEmpty) return;
+                final freesBytes = removing.any((ep) => ep.savedBytes > 0);
+                // A selection that frees bytes confirms twice; one that only
+                // drops queue entries removes at once.
+                if (freesBytes && !armed.value) {
+                  armed.value = true;
+                  return;
                 }
+                onRemoveEpisodes(removing);
                 showUndoToast(
-                  title: 'download.undo_removed_episodes'.i18n.fill({
+                  title: 'download.batch_removed'.i18n.fill({
                     'count': '${removing.length}',
                   }),
                   icon: FLucideIcons.trash2,
                   onUndo: () => onRestoreEpisodes(removing),
                 );
-                selected.value = <String>{};
-                selectMode.value = false;
+                leaveSelectMode();
               },
             ),
           ),
@@ -264,7 +374,7 @@ class _SeriesSummaryCard extends StatelessWidget {
   final VoidCallback onCleanWatched;
 
   /// The whole-card tap: opens the series detail page (the same page the
-  /// downloads hub's library rows open).
+  /// hub's library rows open).
   final VoidCallback onOpenDetail;
 
   @override
@@ -284,107 +394,89 @@ class _SeriesSummaryCard extends StatelessWidget {
         children: [
           FTappable(
             onPress: onOpenDetail,
-            child: Padding(
+            // The app's tile skeleton (leading · title/subtitle): the same
+            // row geometry the library list and the queue rows use, so the
+            // series header reads as one of them.
+            child: MiruTile(
               padding: const EdgeInsets.all(12),
-              child: Row(
+              // The cover SLOT: the placeholder under the network image,
+              // so the artwork column never reads as empty space.
+              leading: DownloadCover(
+                url: summary.coverUrl,
+                title: summary.title,
+                width: 56,
+                height: 80,
+              ),
+              title: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
+                mainAxisSize: MainAxisSize.min,
                 children: [
-                  if (summary.coverUrl.isEmpty)
-                    DownloadCoverPlaceholder(
-                      width: 56,
-                      height: 80,
-                      title: summary.title,
-                    )
-                  else
-                    ImageWidget(
-                      imageUrl: summary.coverUrl,
-                      width: 56,
-                      height: 80,
-                      borderRadius: 4,
-                      errChild: DownloadCoverPlaceholder(
-                        width: 56,
-                        height: 80,
-                        title: summary.title,
-                      ),
+                  // The SERIES NAME leads the card: the sticky header
+                  // squeezes it into a 2-line slot, so the card is where
+                  // content identity belongs. The source drops to a muted
+                  // secondary line under it.
+                  Text(
+                    summary.seriesName ?? summary.title,
+                    maxLines: 2,
+                    overflow: TextOverflow.ellipsis,
+                    style: typography.body.sm.copyWith(
+                      fontWeight: FontWeight.w600,
                     ),
-                  const SizedBox(width: 12),
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        // The SERIES NAME leads the card (NLM review
-                        // 2026-12-05, severe #2): the sticky header squeezes
-                        // it into a 2-line slot, so the card is where content
-                        // identity belongs. The source drops to a muted
-                        // secondary line under it.
-                        Text(
-                          summary.seriesName ?? summary.title,
-                          maxLines: 2,
-                          overflow: TextOverflow.ellipsis,
-                          style: typography.body.sm.copyWith(
-                            fontWeight: FontWeight.w600,
-                          ),
-                        ),
-                        const SizedBox(height: 2),
-                        Row(
-                          children: [
-                            Flexible(
-                              child: Text(
-                                summary.extLabel,
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                                style: typography.body.xs2.copyWith(
-                                  color: colors.mutedForeground,
-                                ),
-                              ),
-                            ),
-                            const SizedBox(width: 6),
-                            SmallBadge(
-                              label: summary.formatLabel,
-                              dense: true,
-                            ),
-                          ],
-                        ),
-                        const SizedBox(height: 2),
-                        // WHERE TO RESUME: the reader's actual position, the
-                        // one question this card exists to answer. The old
-                        // line only counted episodes; it never said which
-                        // chapter to open next.
-                        if (summary.resumeTarget != null)
-                          Text(
-                            'download.resume_at'.i18n.fill({
-                              'ep': summary.resumeTarget!.num,
-                            }),
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: typography.body.xs2.copyWith(
-                              color: colors.primary,
-                              fontWeight: FontWeight.w600,
-                            ),
-                          ),
-                        const SizedBox(height: 2),
-                        // ABSORBED TELEMETRY (NLM follow-up): the dropped
-                        // chip rail's counts now live here, one line, 12px.
-                        Text(
-                          summary.inFlightCount > 0
-                              ? 'download.on_device_inflight'.i18n.fill({
-                                  'done': '${summary.downloadedCount}',
-                                  'total': '${summary.episodes.length}',
-                                  'size': formatBytes(summary.savedBytes),
-                                  'inflight': '${summary.inFlightCount}',
-                                })
-                              : 'download.on_device'.i18n.fill({
-                                  'done': '${summary.downloadedCount}',
-                                  'total': '${summary.episodes.length}',
-                                  'size': formatBytes(summary.savedBytes),
-                                }),
+                  ),
+                  const SizedBox(height: 2),
+                  Row(
+                    children: [
+                      Flexible(
+                        child: Text(
+                          summary.extLabel,
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
                           style: typography.body.xs2.copyWith(
                             color: colors.mutedForeground,
                           ),
                         ),
-                      ],
+                      ),
+                      const SizedBox(width: 6),
+                      SmallBadge(label: summary.formatLabel, dense: true),
+                    ],
+                  ),
+                  const SizedBox(height: 2),
+                  // WHERE TO RESUME: the reader's actual position, the
+                  // one question this card exists to answer. The old
+                  // line only counted episodes; it never said which
+                  // chapter to open next.
+                  if (summary.resumeTarget != null)
+                    Text(
+                      'download.resume_at'.i18n.fill({
+                        'ep': summary.resumeTarget!.num,
+                      }),
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: typography.body.xs2.copyWith(
+                        color: colors.primary,
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                  const SizedBox(height: 2),
+                  // The on-device line: what is saved, what is still
+                  // in flight, one line at 12px.
+                  Text(
+                    summary.inFlightCount > 0
+                        ? 'download.on_device_inflight'.i18n.fill({
+                            'done': '${summary.downloadedCount}',
+                            'total': '${summary.episodes.length}',
+                            'size': formatBytes(summary.savedBytes),
+                            'inflight': '${summary.inFlightCount}',
+                          })
+                        : 'download.on_device'.i18n.fill({
+                            'done': '${summary.downloadedCount}',
+                            'total': '${summary.episodes.length}',
+                            'size': formatBytes(summary.savedBytes),
+                          }),
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: typography.body.xs2.copyWith(
+                      color: colors.mutedForeground,
                     ),
                   ),
                 ],
@@ -445,7 +537,7 @@ class _SeriesSummaryActions extends StatelessWidget {
           const SizedBox(width: 8),
           // "Clean watched" is a MAINTENANCE action, not a peer of the
           // primary CTA: it collapses to an icon button so the primary
-          // label is never truncated (NLM review 2026-12-05, severe #3).
+          // label is never truncated.
           FButton.icon(
             variant: .ghost,
             size: .sm,
@@ -517,12 +609,17 @@ class _EpisodeBatchBar extends StatelessWidget {
   const _EpisodeBatchBar({
     required this.allSelected,
     required this.selectedCount,
+    required this.armed,
     required this.onSelectAll,
     required this.onRemove,
   });
 
   final bool allSelected;
   final int selectedCount;
+
+  /// The two-step confirm's second step: the button reads "Confirm (N)"
+  /// and one more tap performs the removal.
+  final bool armed;
   final VoidCallback onSelectAll;
   final VoidCallback onRemove;
 
@@ -564,7 +661,13 @@ class _EpisodeBatchBar extends StatelessWidget {
               variant: .destructive,
               size: .sm,
               onPress: selectedCount == 0 ? null : onRemove,
-              child: Text('common.remove'.i18n),
+              child: Text(
+                armed
+                    ? 'download.batch_remove_confirm'.i18n.fill({
+                        'count': '$selectedCount',
+                      })
+                    : 'common.remove'.i18n,
+              ),
             ),
           ],
         ),

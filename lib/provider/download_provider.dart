@@ -55,6 +55,20 @@ class DownloadNotifier extends _$DownloadNotifier {
   /// because that would cancel the ReorderableListView gesture.
   bool _dragInProgress = false;
 
+  /// The hold the network gate last ENFORCED, so a gate re-evaluation that
+  /// lands the same verdict (a flapping interface, a settings revision with
+  /// no policy change) does not pause/fill the queue again.
+  bool? _networkHeldEnforced;
+
+  /// The tasks the network hold STOPPED, so releasing the hold resumes
+  /// exactly those and nothing else.
+  ///
+  /// Without the set, the release filled every free slot with whatever was
+  /// paused — which at STARTUP started the queue the user had left
+  /// waiting. The app began downloading on its own. A launch must come
+  /// back held; only an explicit action starts the queue.
+  final Set<int> _parkedByNetworkHold = {};
+
   Timer? _pollTimer;
 
   /// Tracks previous status of each task to detect status transitions.
@@ -145,17 +159,20 @@ class DownloadNotifier extends _$DownloadNotifier {
         // down) — never touch state or streams on a dead ref.
         if (!ref.mounted) return;
         _startStream();
-        // The concurrency cap lives in TWO stores: this app's setting (the
-        // only UI for it) and the backend's own persisted copy. The slider
-        // pushes on change, but a push that fired while the core was down —
-        // or a setting written before the backend gained persistence —
-        // leaves the header showing one number while the scheduler runs
-        // another. The app's value wins by definition (it is what the user
-        // sees), so it is re-pushed on every connect — but connect PUSHES
-        // ONLY: a launch must never start transfers on its own, so the
-        // queue the user held comes back held and the entry they touch
-        // (a cap change, a row's play) is what re-plans it.
-        unawaited(_pushConcurrencyCap());
+        // The concurrency cap is NOT pushed on connect.
+        //
+        // It used to be, to reconcile the app's setting with the backend's
+        // copy — but the push is not a neutral write: the backend's
+        // SetMaxConcurrent ends in scheduleDownloads(), so pushing the cap
+        // on connect PROMOTED the waiting tasks and the app started
+        // downloading on launch. The user asked for the opposite: a launch
+        // must come back held, and only an explicit action (a cap change, a
+        // row's play) may start the queue.
+        //
+        // The reconcile is not lost: the backend loads its own persisted
+        // cap on Init (loadMaxConcurrent), and the slider pushes the app's
+        // value on every change, so the two stores agree again the moment
+        // the user touches the setting.
         return;
       } catch (e, stack) {
         if (!ref.mounted) return;
@@ -187,7 +204,9 @@ class DownloadNotifier extends _$DownloadNotifier {
     final allTasks = statusRes.downloadStatus.values;
 
     final activeTasks = filterActive(allTasks);
-    _userOrderedTaskIds = activeTasks.map((t) => t.taskId).toList();
+    // The wire is a protobuf MAP (no order), so the seed is deterministic:
+    // running entries first, then the rest, each by task id.
+    _userOrderedTaskIds = seedOrderFor(activeTasks);
 
     // Populate previous statuses to avoid showing toasts for tasks
     // that were already in a terminal state when the app started.
@@ -256,18 +275,99 @@ class DownloadNotifier extends _$DownloadNotifier {
     final waiting = !NetworkWatcher.allowedBy(type, policy);
     final current = state.value;
     if (current == null) return;
-    if (current.networkType == type && current.waitingForNetwork == waiting) {
-      return;
-    }
+    final changed =
+        current.networkType != type || current.waitingForNetwork != waiting;
     state = AsyncData(
       current.copyWith(networkType: type, waitingForNetwork: waiting),
     );
+    // The hold is enforced on EVERY transition of the verdict, not only
+    // when the strip's fields change: the network is the thing that moves,
+    // and a device that walks out of wifi must stop its transfers whether
+    // or not the reported type string happened to change.
+    if (changed || _networkHeldEnforced != waiting) {
+      _networkHeldEnforced = waiting;
+      await _enforceNetworkHold(waiting);
+    }
     if (waiting) {
       logger.info(
         'Downloads held: policy is ${policy.name} and the device '
         'is on ${type.name}',
       );
     }
+  }
+
+  /// Stops (or releases) the transfers the network policy allows.
+  ///
+  /// HELD: the running transfers the current interfaces forbid are stopped,
+  /// exactly the way a shrinking cap stops them — they land in Paused (held
+  /// work the user can resume), which is the state the hub already shows.
+  /// Without this the gate only ADVISORY (a strip and a refusal at enqueue
+  /// time), so a walk out of wifi kept downloading over mobile data until
+  /// the user noticed.
+  ///
+  /// RELEASED: only the work THIS hold parked takes the free slots back —
+  /// the same fill a cap raise performs, but for the entries the hold
+  /// stopped, and nothing else.
+  ///
+  /// The "nothing else" matters at STARTUP: the gate evaluates the policy
+  /// on every launch, and a release that filled the slots unconditionally
+  /// STARTED the queue the user had left waiting — the app began
+  /// downloading on its own. A launch must come back held; only an
+  /// explicit action (the row's play, a cap change) starts the queue.
+  Future<void> _enforceNetworkHold(bool waiting) async {
+    if (!ref.mounted) return;
+    if (waiting) {
+      Iterable<proto.DownloadProgress> live;
+      try {
+        final statusRes = await MiruGrpcClient.downloadClient.getDownloadStatus(
+          proto.GetDownloadStatusRequest(),
+        );
+        if (!ref.mounted) return;
+        live = statusRes.downloadStatus.values;
+      } catch (e) {
+        logger.warning(
+          'reading download status for the network hold failed: $e',
+        );
+        live = state.value?.active ?? const [];
+      }
+      final forbidden = runningTasksForbiddenByNetwork(
+        live,
+        state.value?.networkType ?? NetworkType.unknown,
+        downloadNetworkPolicy(),
+      );
+      for (final task in forbidden) {
+        try {
+          await MiruGrpcClient.downloadClient.pauseDownload(
+            proto.PauseDownloadRequest()..taskId = task.taskId,
+          );
+          _optimisticallyUpdateStatus(task.taskId, proto.DownloadStatus.PAUSED);
+          // Remember what this hold stopped: the release resumes exactly
+          // these, never the whole paused queue.
+          _parkedByNetworkHold.add(task.taskId);
+        } catch (e) {
+          logger.warning(
+            'network hold: pausing task ${task.taskId} failed: $e',
+          );
+        }
+      }
+      if (forbidden.isNotEmpty) {
+        logger.info(
+          'Network hold stopped ${forbidden.length} running transfer(s)',
+        );
+        Future.delayed(const Duration(seconds: 1), refreshActiveStatus);
+        Future.delayed(const Duration(seconds: 3), refreshActiveStatus);
+      }
+      return;
+    }
+    // The network is allowed again: the work the hold parked takes the free
+    // slots back, in the order the user left it — and ONLY that work.
+    //
+    // The general fill would also resume the entries the user had paused
+    // by hand, which at startup started a queue nobody asked to start.
+    if (_parkedByNetworkHold.isEmpty) return;
+    final parked = _parkedByNetworkHold.toSet();
+    _parkedByNetworkHold.clear();
+    await _fillFreeSlots(maxConcurrent, onlyTaskIds: parked);
   }
 
   void _startNetworkWatch() {
@@ -698,6 +798,20 @@ class DownloadNotifier extends _$DownloadNotifier {
     required List<proto.DownloadProgress> filtered,
   }) => helpers.globalOrderFromFiltered(full: full, filtered: filtered);
 
+  /// The BACKEND priority order for a start: the promoted batch first, then
+  /// the occupant it displaced, then the rest. The backend's scheduler
+  /// promotes the highest-priority QUEUED task into a free slot, so the
+  /// batch the user picked MUST lead this list.
+  static List<int> backendOrderAfterStart({
+    required List<proto.DownloadProgress> full,
+    required Iterable<int> promotedIds,
+    Iterable<int> displacedIds = const [],
+  }) => helpers.backendOrderAfterStart(
+    full: full,
+    promotedIds: promotedIds,
+    displacedIds: displacedIds,
+  );
+
   static Future<bool> downloadFileExists(String? savePath) =>
       helpers.downloadFileExists(savePath);
 
@@ -808,7 +922,12 @@ class DownloadNotifier extends _$DownloadNotifier {
   /// backend counts them (one running task per detail entry, capped
   /// globally), and a held entry whose entry already runs is skipped so
   /// the backend's own per-entry rule is never violated.
-  Future<void> _fillFreeSlots(int cap) async {
+  ///
+  /// [onlyTaskIds] narrows the fill to the given tasks — the network
+  /// hold's release uses it so it resumes what the hold stopped and not
+  /// the whole paused queue (a general fill at startup started a queue
+  /// the user had left waiting).
+  Future<void> _fillFreeSlots(int cap, {Set<int>? onlyTaskIds}) async {
     if (!ref.mounted) return;
     Iterable<proto.DownloadProgress> live;
     try {
@@ -829,11 +948,16 @@ class DownloadNotifier extends _$DownloadNotifier {
       }
     }
     var free = cap - busyEntries.length;
-    if (free <= 0) return;
     final held = [
       for (final task in live)
-        if (task.status == proto.DownloadStatus.PAUSED) task,
+        if (task.status == proto.DownloadStatus.PAUSED ||
+            // A task the network hold parked: the backend may still report
+            // it as running for a tick after the pause, but the hold KNOWS
+            // it stopped it — so it is the one entry this release resumes.
+            (onlyTaskIds?.contains(task.taskId) ?? false))
+          task,
     ];
+    if (free <= 0) return;
     for (final task in held) {
       if (free <= 0) return;
       if (busyEntries.contains(detailEntryKeyOf(task))) continue;
@@ -873,9 +997,15 @@ class DownloadNotifier extends _$DownloadNotifier {
 
   /// Sends a new desired order for the active tasks to the backend, which
   /// reassigns priorities (front = highest) and re-runs the scheduler.
+  ///
+  /// The local list is re-ordered HERE, in the same call: without it the
+  /// visible list kept the old order until the next stream tick, so the row
+  /// the user dropped snapped straight back to where it came from (and a
+  /// tick landing mid-drag cancelled the gesture outright).
   Future<void> reorderActive(List<int> orderedTaskIds) async {
     // Preserve locally so the next stream tick maintains this order.
     _userOrderedTaskIds = orderedTaskIds;
+    _optimisticallyReorder(orderedTaskIds);
     try {
       await MiruGrpcClient.downloadClient.reorderDownloads(
         proto.ReorderDownloadsRequest()..orderedTaskIds.addAll(orderedTaskIds),
@@ -883,6 +1013,22 @@ class DownloadNotifier extends _$DownloadNotifier {
     } catch (e) {
       logger.severe('Failed to reorder downloads: $e');
     }
+  }
+
+  /// Re-orders the local active list by [orderedTaskIds] (front = first),
+  /// appending anything the order does not name.
+  void _optimisticallyReorder(List<int> orderedTaskIds) {
+    state.whenData((currentState) {
+      if (currentState.active.isEmpty) return;
+      final rank = {for (final (i, id) in orderedTaskIds.indexed) id: i};
+      final sorted = [...currentState.active]
+        ..sort((a, b) {
+          final ra = rank[a.taskId] ?? orderedTaskIds.length;
+          final rb = rank[b.taskId] ?? orderedTaskIds.length;
+          return ra == rb ? a.taskId.compareTo(b.taskId) : ra.compareTo(rb);
+        });
+      state = AsyncData(currentState.copyWith(active: sorted));
+    });
   }
 
   /// Sets the priority of a single active task and re-runs the scheduler.

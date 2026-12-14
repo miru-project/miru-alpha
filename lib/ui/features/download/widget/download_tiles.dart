@@ -113,7 +113,10 @@ enum DownloadDeleteChoice { cancel, deleteFile, removeRecord }
 /// have very different consequences (one destroys media, the other only hides
 /// the entry), the user is always asked instead of a silent default being
 /// picked.
-Future<void> confirmDeleteDownload(
+///
+/// Returns whether the record was removed, so the caller stashes the row for
+/// undo only when the delete actually landed.
+Future<bool> confirmDeleteDownload(
   BuildContext context,
   WidgetRef ref,
   proto.Download download,
@@ -195,10 +198,10 @@ Future<void> confirmDeleteDownload(
     ),
   );
 
-  if (choice == null || choice == DownloadDeleteChoice.cancel) return;
-  if (!context.mounted) return;
+  if (choice == null || choice == DownloadDeleteChoice.cancel) return false;
+  if (!context.mounted) return false;
 
-  await ref
+  return ref
       .read(downloadProvider.notifier)
       .removeHistoryEntry(
         download,

@@ -586,10 +586,17 @@ void main() {
   });
 
   group('connect re-plan', () {
-    test('connecting pushes the cap but starts nothing', () async {
-      // A launch must never start transfers on its own: the connect pushes
-      // the stored cap (frontend and core agree) and leaves the held queue
-      // held — the user starts it with a cap change or a row's play.
+    test('connecting starts nothing', () async {
+      // A launch must never start transfers on its own: the held queue
+      // stays held — the user starts it with a cap change or a row's play.
+      //
+      // The connect does NOT push the cap any more: the push was not a
+      // neutral write (the backend's SetMaxConcurrent ends in
+      // scheduleDownloads()), so pushing it on connect PROMOTED the waiting
+      // tasks and the app began downloading on launch. The backend loads
+      // its own persisted cap on Init, and the slider pushes the app's
+      // value on every change, so the two stores agree again the moment
+      // the user touches the setting.
       final container = ProviderContainer();
       addTearDown(container.dispose);
       seedTasks(
@@ -605,11 +612,11 @@ void main() {
       // on the first build and its work is async, so wait for it.
       final subscription = container.listen(downloadProvider, (_, _) {});
       for (var i = 0; i < 60; i++) {
-        if (_FakeDownloadService.concurrentRequests.isNotEmpty) break;
         await Future<void>.delayed(const Duration(milliseconds: 50));
       }
       subscription.close();
-      expect(_FakeDownloadService.concurrentRequests, isNotEmpty);
+      // Nothing ran, and nothing was pushed.
+      expect(_FakeDownloadService.concurrentRequests, isEmpty);
       expect(_FakeDownloadService.pausedTaskIds, isEmpty);
       expect(_FakeDownloadService.resumedTaskIds, isEmpty);
     });

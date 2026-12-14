@@ -5,6 +5,8 @@ import 'package:miru_alpha/ui/core/index.dart';
 import 'package:miru_alpha/ui/core/widget/miru_card.dart';
 import 'package:miru_alpha/ui/features/download/downloads_models.dart';
 import 'package:miru_alpha/ui/features/download/widget/downloads_chrome.dart';
+import 'package:miru_alpha/ui/features/download/widget/downloads_hub_widgets.dart'
+    show HubGripIcon;
 import 'package:miru_alpha/utils/core/i18n.dart';
 import 'package:miru_alpha/utils/download/size_format.dart';
 import 'package:miru_alpha/utils/theme/download_colors.dart';
@@ -32,7 +34,7 @@ class DownloadBatchCard extends StatelessWidget {
     this.onRefreshSample,
     this.onCancelSample,
     this.queueBadgeCount,
-    this.dragHandle,
+    this.dragIndex,
   });
 
   final DownloadQueueBatch batch;
@@ -77,11 +79,39 @@ class DownloadBatchCard extends StatelessWidget {
   /// concurrency slot instead (a slotted card leads with the slot arrow).
   final int? queueBadgeCount;
 
-  /// The card's drag handle, leading the row (the same six-dot grip the
-  /// hub's Up Next rows carry). Null hides it and with it the only way to
-  /// start a reorder drag — the host passes null in select mode, where
-  /// the checkbox column leads instead.
-  final Widget? dragHandle;
+  /// The index this card holds in the owning ReorderableListView, or null
+  /// when the list is not drag-enabled for this card (select mode, where
+  /// the checkbox column leads instead). The card builds its OWN grab
+  /// band from it: the leading column — grip, rank badge and cover — is
+  /// one ReorderableDragStartListener, so the reorder starts anywhere
+  /// along the tile's front edge, not only on the 16px grip dots.
+  final int? dragIndex;
+
+  /// The card's leading mark: a slotted batch's down-arrow in a 28px
+  /// square (the design's \"holds a slot\" token), a waiting batch's queue
+  /// rank `#n`, or a placeholder keeping the mark's slot so the cover
+  /// column never shifts. Only ONE of the three ever shows.
+  Widget _leadingMark(BuildContext context) {
+    if (batch.slotNumber != null) {
+      return SizedBox(
+        width: 28,
+        height: 28,
+        child: Icon(
+          FLucideIcons.arrowDown,
+          size: 16,
+          color: context.theme.colors.foreground,
+        ),
+      );
+    }
+    if (queueBadgeCount != null) {
+      return SquareBadge(
+        label: '#$queueBadgeCount',
+        size: 28,
+        variant: .secondary,
+      );
+    }
+    return const SizedBox(width: 28);
+  }
 
   /// A batch at 100+ units stops being scannable as a flat list: the
   /// expanded sheet needs its range ladder (and the jump input) so the
@@ -108,40 +138,54 @@ class DownloadBatchCard extends StatelessWidget {
             padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 12),
             child: Row(
               children: [
-                // The grip leads the row — the card's grab zone and the
-                // only way a drag starts (the list runs with the
-                // framework's default handles off). Select mode passes
-                // null, so the checkbox leads there instead.
-                if (dragHandle != null) ...[
-                  dragHandle!,
-                  const SizedBox(width: 8),
-                ],
-                if (selectMode)
-                  _BatchCheckbox(selected: selected, onToggle: onToggleSelected)
-                else if (batch.slotNumber != null)
-                  // A slotted batch's leading mark is the down-arrow in a
-                  // 28px square (the design's "holds a slot" token); a
-                  // waiting batch's is its queue rank `#n`. Only ONE of
-                  // the two ever shows per card.
-                  SizedBox(
-                    width: 28,
-                    height: 28,
-                    child: Icon(
-                      FLucideIcons.arrowDown,
-                      size: 16,
-                      color: context.theme.colors.foreground,
+                // The tile's FRONT THUMB is the grab zone: the grip and
+                // the leading mark ride inside ONE
+                // ReorderableDragStartListener (the list runs with the
+                // framework's default handles off), so the drag starts
+                // anywhere along the tile's leading edge — pressing the
+                // 16px dots alone is a target nobody finds. The cover
+                // stays OUTSIDE the listener: its image widget carries
+                // its own pan/scale recognizers, which would win the
+                // gesture arena and the reorder would never start.
+                // Select mode drops the listener and the checkbox column
+                // leads instead: a drag while picking rows to delete is a
+                // gesture the user did not ask for.
+                if (dragIndex != null)
+                  ReorderableDragStartListener(
+                    index: dragIndex!,
+                    // OPAQUE: the listener's own hit area defers to its
+                    // children, so the band's gaps (the spacer between
+                    // the grip and the mark, and the mark's own margins)
+                    // delivered no pointer-down at all — a drag that
+                    // started on one of them looked like a dead control.
+                    // A GestureDetector with no callbacks adds no
+                    // recognizer; it only makes the band's whole box a
+                    // hit target.
+                    child: GestureDetector(
+                      behavior: HitTestBehavior.opaque,
+                      // A THUMB-SIZED band (the row is 64 tall): the grip
+                      // is 20px and the mark's 28px square follows, so the
+                      // tile's front edge is the grab zone on a touch
+                      // screen — not the 16px dots alone.
+                      child: Row(
+                        children: [
+                          const HubGripIcon(size: 20),
+                          const SizedBox(width: 8),
+                          _leadingMark(context),
+                        ],
+                      ),
                     ),
                   )
-                else if (queueBadgeCount != null)
-                  SquareBadge(
-                    label: '#$queueBadgeCount',
-                    size: 28,
-                    variant: .secondary,
-                  )
-                else
-                  const SizedBox(width: 28),
-                // The design's `gap-2` (8px) between the leading slot, the
-                // cover and the title.
+                else ...[
+                  if (selectMode)
+                    _BatchCheckbox(
+                      selected: selected,
+                      onToggle: onToggleSelected,
+                    ),
+                  _leadingMark(context),
+                ],
+                // The design's `gap-2` (8px) between the leading slot,
+                // the cover and the title.
                 const SizedBox(width: 8),
                 SizedBox(
                   width: 32,
@@ -224,9 +268,6 @@ class DownloadBatchCard extends StatelessWidget {
                                       fontSize: 11,
                                       height: 16 / 11,
                                       fontWeight: FontWeight.w500,
-                                      fontFeatures: const [
-                                        FontFeature.tabularFigures(),
-                                      ],
                                       color: colors.download.warning,
                                     ),
                                   ),
@@ -570,23 +611,13 @@ class _BatchCover extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    if (url.isEmpty) {
-      return DownloadCoverPlaceholder(
-        width: _width,
-        height: _height,
-        title: title,
-      );
-    }
-    return ImageWidget(
-      imageUrl: url,
+    // The cover SLOT: the placeholder under the network image, so the
+    // artwork column never reads as empty space.
+    return DownloadCover(
+      url: url,
+      title: title,
       width: _width,
       height: _height,
-      borderRadius: 4,
-      errChild: DownloadCoverPlaceholder(
-        width: _width,
-        height: _height,
-        title: title,
-      ),
     );
   }
 }
@@ -1055,7 +1086,6 @@ class _RangeChip extends StatelessWidget {
           // The design's range chip is weight 500 in BOTH states -- the
           // mock's selected chip is tinted, not bolder.
           fontWeight: FontWeight.w500,
-          fontFeatures: const [FontFeature.tabularFigures()],
           color: selected
               ? context.theme.colors.foreground
               : context.theme.colors.mutedForeground,
@@ -1384,7 +1414,6 @@ class _BatchSampleRow extends StatelessWidget {
                         style: typography.body.xs.copyWith(
                           fontSize: 11,
                           fontWeight: FontWeight.w500,
-                          fontFeatures: const [FontFeature.tabularFigures()],
                         ),
                       ),
                     ],
@@ -1410,7 +1439,6 @@ class _BatchSampleRow extends StatelessWidget {
                             fontWeight: FontWeight.w500,
                             height: 14 / 11,
                             color: colors.mutedForeground,
-                            fontFeatures: const [FontFeature.tabularFigures()],
                           ),
                         ),
                       ),

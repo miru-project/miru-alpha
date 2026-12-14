@@ -55,9 +55,7 @@ class DownloadSourceLine extends StatelessWidget {
             display,
             maxLines: 1,
             overflow: TextOverflow.ellipsis,
-            style: typography.body.xs2.copyWith(
-              color: colors.mutedForeground,
-            ),
+            style: typography.body.xs2.copyWith(color: colors.mutedForeground),
           ),
         ),
       ],

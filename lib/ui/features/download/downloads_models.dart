@@ -617,8 +617,6 @@ class DownloadsHubModel {
   /// hub previews — the header's `28.4 GB` figure. Zero falls back to the
   /// sum of the visible rows.
   final int libraryTotalBytes;
-
-  int get runningSlots => slots.where((s) => !s.paused).length;
 }
 
 class OfflineEpisodeItem {
@@ -636,6 +634,7 @@ class OfflineEpisodeItem {
     this.mediaType = proto.DownloadMediaType.mp4,
     this.pagesDone = 0,
     this.pagesTotal = 0,
+    this.paused = false,
   });
 
   final String id;
@@ -673,6 +672,13 @@ class OfflineEpisodeItem {
   /// bytes.
   final int pagesDone;
   final int pagesTotal;
+
+  /// A mid-download episode the user (or the network hold) stopped.
+  ///
+  /// Only a [state] of `downloading` carries it; the row then offers RESUME
+  /// instead of PAUSE. A paused transfer still occupies its series' entry
+  /// slot, so it is not queue work.
+  final bool paused;
 
   /// What the row's badge shows: the bare ordinal when the source has one,
   /// otherwise the full label.

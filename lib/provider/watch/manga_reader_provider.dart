@@ -520,8 +520,11 @@ class MangaReader extends _$MangaReader {
       final existingIndex = state.segments.indexWhere(
         (s) => s.episodeIndex == episodeIndex,
       );
-      final existing = existingIndex >= 0 ? state.segments[existingIndex] : null;
-      final loaded = existing != null &&
+      final existing = existingIndex >= 0
+          ? state.segments[existingIndex]
+          : null;
+      final loaded =
+          existing != null &&
           existing.items != null &&
           existing.items!.isNotEmpty;
       if (existingIndex >= 0 && loaded) {

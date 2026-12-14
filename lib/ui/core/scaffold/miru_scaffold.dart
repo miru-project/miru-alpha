@@ -334,28 +334,36 @@ class _MiruScaffoldState extends ConsumerState<MiruScaffold> {
     );
     final bottomInset = MediaQuery.of(context).viewInsets.bottom;
 
-    return PlatformWidget(
-      mobileWidget: Padding(
-        padding: .only(top: MediaQuery.of(context).padding.top),
-        child: PopScope(
-          canPop: bottomInset == 0,
-          onPopInvokedWithResult: (didPop, result) {
-            if (didPop) return;
-            if (bottomInset > 0) {
-              FocusManager.instance.primaryFocus?.unfocus();
-            }
-          },
-          child: FTheme(
-            data: ref.watch(applicationControllerProvider).themeData,
-            child: SizedBox.expand(
-              child: widget.snapSheet.isNotEmpty && !isMobileTitleOnTop
-                  ? _buildSnapSheetMode(isMobileTitleOnTop)
-                  : _buildNonSnapSheetMode(),
+    // The app's shell owns the TEXT STYLE: without a Material ancestor
+    // every Text inherits the framework's fallback style (red text with a
+    // YELLOW DOUBLE UNDERLINE) — forui's FButton/FCard set no
+    // DefaultTextStyle of their own, so a page built from them rendered
+    // with underlines under half its labels.
+    return Material(
+      type: MaterialType.transparency,
+      child: PlatformWidget(
+        mobileWidget: Padding(
+          padding: .only(top: MediaQuery.of(context).padding.top),
+          child: PopScope(
+            canPop: bottomInset == 0,
+            onPopInvokedWithResult: (didPop, result) {
+              if (didPop) return;
+              if (bottomInset > 0) {
+                FocusManager.instance.primaryFocus?.unfocus();
+              }
+            },
+            child: FTheme(
+              data: ref.watch(applicationControllerProvider).themeData,
+              child: SizedBox.expand(
+                child: widget.snapSheet.isNotEmpty && !isMobileTitleOnTop
+                    ? _buildSnapSheetMode(isMobileTitleOnTop)
+                    : _buildNonSnapSheetMode(),
+              ),
             ),
           ),
         ),
+        desktopWidget: _buildDesktopWidget(),
       ),
-      desktopWidget: _buildDesktopWidget(),
     );
   }
 

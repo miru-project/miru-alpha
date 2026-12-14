@@ -14,13 +14,16 @@ import 'package:miru_alpha/ui/features/download/widget/download_tiles.dart';
 import 'package:miru_alpha/ui/features/download/views/offline_series_view.dart';
 import 'package:miru_alpha/ui/features/history_favorite/shared/list_helpers.dart';
 import 'package:miru_alpha/utils/core/i18n.dart';
+import 'package:miru_alpha/utils/download/download_utils.dart';
 
 /// The mobile Offline Series Detail: every saved episode of one series, the
 /// ones still queued, and the failed ones needing a source switch.
 ///
 /// The rows come from the backend's per-series query, so the screen owns its
-/// fetch; deletes go through the shared confirm flow, which is where the
-/// delete-file / keep-record choice lives.
+/// fetch. A delete is state-aware: a row the queue still holds as a live task
+/// is CANCELLED (the record-only RPC leaves the task running and it re-writes
+/// its row), while a finished row goes through the shared confirm flow, which
+/// is where the delete-file / keep-record choice lives.
 class OfflineSeriesHost extends ConsumerStatefulWidget {
   const OfflineSeriesHost({
     super.key,
@@ -39,6 +42,10 @@ class OfflineSeriesHost extends ConsumerStatefulWidget {
 
 class _OfflineSeriesHostState extends ConsumerState<OfflineSeriesHost> {
   List<proto.Download>? _rows;
+
+  /// True while the user drags a queue row: the list reloads on every
+  /// provider tick, and a rebuild mid-gesture cancels the reorder outright.
+  bool _dragFrozen = false;
 
   @override
   void initState() {
@@ -59,7 +66,9 @@ class _OfflineSeriesHostState extends ConsumerState<OfflineSeriesHost> {
     // The series rows come from a one-shot fetch, so a queue tick that
     // changes one of them (a task finishing, a status moving) has to reload
     // the list — otherwise the screen shows a stale state until re-entry.
-    ref.listen(downloadProvider, (_, _) => _load());
+    ref.listen(downloadProvider, (_, _) {
+      if (!_dragFrozen) _load();
+    });
     final rows = _rows;
     if (rows == null) {
       return const Center(child: FCircularProgress());
@@ -81,7 +90,10 @@ class _OfflineSeriesHostState extends ConsumerState<OfflineSeriesHost> {
       entrySizes: sizes?.byRow ?? const {},
       coverUrl: coverUrl,
       extensionNames: sizes?.extensionNames ?? const {},
+      active: active,
     );
+
+    final notifier = ref.read(downloadProvider.notifier);
 
     proto.Download? rowForEpisode(OfflineEpisodeItem episode) {
       for (final row in rows) {
@@ -97,6 +109,43 @@ class _OfflineSeriesHostState extends ConsumerState<OfflineSeriesHost> {
         if (task.package == row.package && task.key == row.key) return task;
       }
       return null;
+    }
+
+    /// Cancels the live task behind [row], stashing the row for undo only
+    /// when the cancel actually landed — a failed cancel leaves the task
+    /// running, and a stash then would re-queue a DUPLICATE on undo.
+    Future<bool> cancelRow(proto.Download row) async {
+      final task = taskForRow(row);
+      if (task == null) return true;
+      await notifier.sendAction(
+        context,
+        '${task.taskId}',
+        proto.DownloadAction.CANCEL,
+      );
+      final stillActive =
+          ref.read(downloadProvider).value?.active.any(
+            (t) => t.taskId == task.taskId,
+          ) ??
+          false;
+      if (stillActive) return false;
+      notifier.stashRemovedRow(row);
+      return true;
+    }
+
+    Future<void> deleteEpisode(OfflineEpisodeItem episode) async {
+      final row = rowForEpisode(episode);
+      if (row == null) return;
+      if (taskForRow(row) != null) {
+        // Queue work: cancel it. The undo re-queues the same request.
+        await cancelRow(row);
+        await _load();
+        return;
+      }
+      // A finished row: the confirm flow owns the delete-file choice, and the
+      // stash happens only once the record is actually gone.
+      final removed = await confirmDeleteDownload(context, ref, row);
+      if (removed) notifier.stashRemovedRow(row);
+      await _load();
     }
 
     return OfflineSeriesView(
@@ -130,18 +179,46 @@ class _OfflineSeriesHostState extends ConsumerState<OfflineSeriesHost> {
         final row = rowForEpisode(episode);
         if (row != null) openDownloadDetail(context, ref, row);
       },
-      onPauseEpisode: (_) {},
-      onSwitchSource: (_) =>
-          showSimpleToast('download.switch_source_soon'.i18n),
-      onDeleteEpisode: (episode) async {
+      onPauseEpisode: (episode) {
         final row = rowForEpisode(episode);
         if (row == null) return;
-        ref.read(downloadProvider.notifier).stashRemovedRow(row);
-        await confirmDeleteDownload(context, ref, row);
+        final task = taskForRow(row);
+        if (task == null) return;
+        notifier.sendAction(
+          context,
+          '${task.taskId}',
+          episode.paused
+              ? proto.DownloadAction.RESUME
+              : proto.DownloadAction.PAUSE,
+        );
+      },
+      onSwitchSource: (_) =>
+          showSimpleToast('download.switch_source_soon'.i18n),
+      onDeleteEpisode: deleteEpisode,
+      onRemoveEpisodes: (removing) async {
+        // One armed confirm covers the selection: live tasks are cancelled,
+        // finished rows drop their file when there is one and their record
+        // either way. The per-row dialog stays the single-delete path.
+        for (final episode in removing) {
+          final row = rowForEpisode(episode);
+          if (row == null) continue;
+          final task = taskForRow(row);
+          if (task != null) {
+            await cancelRow(row);
+            continue;
+          }
+          final fileOnDisk =
+              row.savePath.isNotEmpty &&
+              DownloadUtils.existsOnDisk(row.savePath);
+          final removed = await notifier.removeHistoryEntry(
+            row,
+            deleteFile: fileOnDisk,
+          );
+          if (removed) notifier.stashRemovedRow(row);
+        }
         await _load();
       },
       onRestoreEpisodes: (removed) {
-        final notifier = ref.read(downloadProvider.notifier);
         for (final episode in removed) {
           notifier.restoreRemovedRow(episode.id);
         }
@@ -168,7 +245,14 @@ class _OfflineSeriesHostState extends ConsumerState<OfflineSeriesHost> {
         if (fromIndex == -1 || toIndex == -1) return;
         ordered.removeAt(fromIndex);
         ordered.insert(toIndex, fromTask.taskId);
-        ref.read(downloadProvider.notifier).reorderActive(ordered);
+        notifier.reorderActive(ordered);
+      },
+      // The reload on every provider tick is what cancels a drag, so the
+      // gesture freezes it and the drop reloads once at the end.
+      onReorderStart: () => setState(() => _dragFrozen = true),
+      onReorderEnd: () {
+        setState(() => _dragFrozen = false);
+        _load();
       },
     );
   }

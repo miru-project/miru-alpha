@@ -23,10 +23,7 @@ import 'package:miru_alpha/utils/core/i18n.dart';
 /// screen to this block: an icon, one headline, one line of guidance, and
 /// the one action that actually works.
 class DownloadsEmptyState extends StatelessWidget {
-  const DownloadsEmptyState({
-    super.key,
-    required this.onBrowseExtensions,
-  });
+  const DownloadsEmptyState({super.key, required this.onBrowseExtensions});
 
   /// Opens the extensions tab, which is where a download can be started.
   ///

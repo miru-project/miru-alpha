@@ -133,6 +133,11 @@ class FullQueueHost extends ConsumerWidget {
               ),
             );
           },
+          // Freeze stream updates for the duration of the drag: a progress
+          // tick rebuilding the list mid-gesture cancels it outright (the
+          // drop vanished, which reads as "the drag doesn't work").
+          onReorderStart: () => notifier.setDragging(true),
+          onReorderEnd: () => notifier.setDragging(false),
           onMoveTop: (batchId) {
             final topIds = tasksOfBatch(batchId).map((t) => t.taskId);
             final rest = state.active

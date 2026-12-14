@@ -37,6 +37,8 @@ class FullQueueView extends HookConsumerWidget {
     required this.onRetryAll,
     required this.onStartBatches,
     required this.onReorderBatches,
+    this.onReorderStart,
+    this.onReorderEnd,
     this.onPrioritizeSample,
     this.onRefreshSample,
     this.onCancelSample,
@@ -98,6 +100,11 @@ class FullQueueView extends HookConsumerWidget {
   /// view re-derives the id order and the host flattens it to the
   /// backend's task order). The host nulls the grip in select mode.
   final ValueChanged<List<String>> onReorderBatches;
+
+  /// Drag lifecycle: the host freezes stream updates while a drag runs, so
+  /// a progress tick cannot rebuild the list out from under the gesture.
+  final VoidCallback? onReorderStart;
+  final VoidCallback? onReorderEnd;
 
   /// How many downloads may run at once — the denominator for "N slots busy"
   /// in the start sheet and the number of free slots the start flow fills.
@@ -251,17 +258,11 @@ class FullQueueView extends HookConsumerWidget {
           if (ids.contains(b.id) && b.slotNumber == null) b.id,
       ];
       if (waiting.isEmpty) return;
-      final freeSlots = slotCapacity - slotted.length;
-      if (freeSlots > 0) {
-        onStartBatches(waiting);
-        return;
-      }
       final first = batches.firstWhere((b) => b.id == waiting.first);
       showStartSlotSheet(
         context,
         occupants: slotted,
         targetTitle: first.title,
-        extraTargets: waiting.length - 1,
         slotCapacity: slotCapacity,
         onSwapSlot: (displaceBatchId) =>
             onStartBatches(waiting, displaceBatchId: displaceBatchId),
@@ -466,9 +467,6 @@ class FullQueueView extends HookConsumerWidget {
                             style: TextStyle(
                               fontSize: 12,
                               fontWeight: FontWeight.w500,
-                              fontFeatures: const [
-                                FontFeature.tabularFigures(),
-                              ],
                               color: tab.value == entry.$1
                                   ? context.theme.colors.primaryForeground
                                   : entry.$1 == QueueTab.attention &&
@@ -566,6 +564,17 @@ class FullQueueView extends HookConsumerWidget {
                         // default's Material would put a second,
                         // differently-themed surface behind the card).
                         proxyDecorator: fullQueueCardDragProxy,
+                        onReorderStart: onReorderStart == null
+                            ? null
+                            : (_) => onReorderStart!(),
+                        // The freeze is released at the COMMIT, not at the
+                        // end callback: the framework plays the proxy's
+                        // reverse (the glide back into the slot) between
+                        // the two, and releasing the freeze at the end
+                        // callback let the next progress tick rebuild the
+                        // list mid-animation — the dropped card SNAPPED
+                        // into its slot instead of gliding back.
+                        onReorderEnd: null,
                         onReorderItem: (oldIndex, newIndex) {
                           // newIndex arrives already adjusted for the
                           // removed card, so the id list takes the same
@@ -575,6 +584,7 @@ class FullQueueView extends HookConsumerWidget {
                           final moved = ids.removeAt(oldIndex);
                           ids.insert(newIndex, moved);
                           onReorderBatches(ids);
+                          onReorderEnd?.call();
                         },
                         children: [
                           for (var i = 0; i < capped.length; i++)
@@ -604,16 +614,13 @@ class FullQueueView extends HookConsumerWidget {
                                 selected: selected.value.contains(capped[i].id),
                                 canMoveTop:
                                     (waitingRank[capped[i].id] ?? 0) > 1,
-                                // The grip leads the card. Select mode
-                                // swaps it for the checkbox column: a
-                                // drag while picking things to delete is
-                                // a gesture the user did not ask for.
-                                dragHandle: selectMode.value
-                                    ? null
-                                    : ReorderableDragStartListener(
-                                        index: i,
-                                        child: const HubGripIcon(),
-                                      ),
+                                // The card builds its own grab band from
+                                // this index (grip + rank + cover are one
+                                // drag listener). Select mode drops it for
+                                // the checkbox column: a drag while
+                                // picking things to delete is a gesture
+                                // the user did not ask for.
+                                dragIndex: selectMode.value ? null : i,
                                 onToggleExpanded: () {
                                   final next = {...expanded.value};
                                   if (!next.remove(capped[i].id)) {
@@ -831,7 +838,6 @@ class _QueueGuardrailStrip extends StatelessWidget {
                       // The design's `text-body-sm` is REGULAR (400).
                       fontWeight: FontWeight.w400,
                       color: colors.mutedForeground,
-                      fontFeatures: const [FontFeature.tabularFigures()],
                     ),
                   ),
                 ),
@@ -850,7 +856,6 @@ class _QueueGuardrailStrip extends StatelessWidget {
                   // The design's `text-body-sm` is REGULAR (400).
                   fontWeight: FontWeight.w400,
                   color: colors.download.warning,
-                  fontFeatures: const [FontFeature.tabularFigures()],
                 ),
               ),
             ],
@@ -1346,10 +1351,7 @@ class _MediaTypeRow extends StatelessWidget {
             const SizedBox(width: 12),
             Text(
               '$count',
-              style: typography.body.xs.copyWith(
-                color: colors.mutedForeground,
-                fontFeatures: const [FontFeature.tabularFigures()],
-              ),
+              style: typography.body.xs.copyWith(color: colors.mutedForeground),
             ),
           ],
         ),

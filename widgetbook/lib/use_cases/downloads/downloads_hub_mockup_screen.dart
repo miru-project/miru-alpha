@@ -214,45 +214,39 @@ class MockupDownloadsHub extends StatelessWidget {
         'download.undo_removed_batch'.i18n.fill({'title': batch.title}),
       ),
       onToggleBatch: null,
-      // TRUE LOGIC, not a toast: the Up Next row's play starts the batch
-      // through the same flow the app follows — a free slot promotes it
-      // directly, both slots busy opens the choose-which-slot-to-replace
-      // sheet over the hub, listing the story's own two occupants.
+      // TRUE LOGIC, not a toast: the Up Next row's play always opens the
+      // choose-which-slot-to-replace sheet over the hub, listing the
+      // story's own two occupants — the same flow the app follows.
       onStartBatch: (batch, {String? displaceBatchId}) {
-        final freeSlots = _mockupModel.maxSlots - _mockupSlots.length;
-        if (freeSlots > 0) {
-          toast(batch.title);
-          return;
-        }
         showStartSlotSheet(
           context,
-          // Only the RUNNING cards are swappable occupants — the same
-          // rule the live hub follows: a paused card holds no slot, and
-          // listing it numbered the options past the cap.
+          // EVERY card is a swappable occupant, the HELD (paused) ones
+          // too — the same rule the live hub follows: a paused card still
+          // holds its slot's identity, so the user chooses which one the
+          // started batch replaces.
           occupants: [
             for (var s = 0, slot = 0; s < _mockupSlots.length; s++)
-              if (!_mockupSlots[s].paused)
-                DownloadQueueBatch(
-                  id: _mockupSlots[s].id,
-                  title: _mockupSlots[s].title,
-                  count: _mockupSlots[s].batchTotal,
-                  sizeBytes: 0,
-                  extLabel: _mockupSlots[s].extLabel,
-                  formatLabel: _mockupSlots[s].formatLabel,
-                  paused: false,
-                  expanded: false,
-                  issues: 0,
-                  samples: const [],
-                  slotNumber: ++slot,
-                ),
+              DownloadQueueBatch(
+                id: _mockupSlots[s].id,
+                title: _mockupSlots[s].title,
+                count: _mockupSlots[s].batchTotal,
+                sizeBytes: 0,
+                extLabel: _mockupSlots[s].extLabel,
+                formatLabel: _mockupSlots[s].formatLabel,
+                paused: _mockupSlots[s].paused,
+                expanded: false,
+                issues: 0,
+                samples: const [],
+                slotNumber: ++slot,
+              ),
           ],
           targetTitle: batch.title,
-          extraTargets: 0,
           slotCapacity: _mockupModel.maxSlots,
           onSwapSlot: (displaceBatchId) => toast('pick: $displaceBatchId'),
           onQueueNext: () => toast('queue next'),
         );
       },
+      onQueueBatch: (batch) => toast('queue next'),
       onRestoreBatch: (batch) => toast(batch.title),
       onOpenPreferences: () => toast('download.open_preferences'.i18n),
       onBrowseExtensions: () => toast('download.empty_browse_extensions'.i18n),
@@ -315,28 +309,27 @@ class MockupDownloadsHubWithStartSheet extends HookWidget {
         if (!context.mounted) return;
         showStartSlotSheet(
           context,
-          // Only the RUNNING cards are swappable occupants — the same
-          // rule the live hub follows: a paused card holds no slot, and
-          // listing it numbered the options past the cap.
+          // EVERY card is a swappable occupant, the HELD (paused) ones
+          // too — the same rule the live hub follows: a paused card still
+          // holds its slot's identity, so the user chooses which one the
+          // started batch replaces.
           occupants: [
             for (var s = 0, slot = 0; s < _mockupSlots.length; s++)
-              if (!_mockupSlots[s].paused)
-                DownloadQueueBatch(
-                  id: _mockupSlots[s].id,
-                  title: _mockupSlots[s].title,
-                  count: _mockupSlots[s].batchTotal,
-                  sizeBytes: 0,
-                  extLabel: _mockupSlots[s].extLabel,
-                  formatLabel: _mockupSlots[s].formatLabel,
-                  paused: false,
-                  expanded: false,
-                  issues: 0,
-                  samples: const [],
-                  slotNumber: ++slot,
-                ),
+              DownloadQueueBatch(
+                id: _mockupSlots[s].id,
+                title: _mockupSlots[s].title,
+                count: _mockupSlots[s].batchTotal,
+                sizeBytes: 0,
+                extLabel: _mockupSlots[s].extLabel,
+                formatLabel: _mockupSlots[s].formatLabel,
+                paused: _mockupSlots[s].paused,
+                expanded: false,
+                issues: 0,
+                samples: const [],
+                slotNumber: ++slot,
+              ),
           ],
           targetTitle: _mockupQueue.first.title,
-          extraTargets: 0,
           slotCapacity: _mockupModel.maxSlots,
           onSwapSlot: (_) {},
           onQueueNext: () {},

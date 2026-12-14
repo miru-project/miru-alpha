@@ -1,6 +1,6 @@
 import 'package:forui/forui.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:miru_alpha/ui/core/widget/small_badge.dart';
+import 'package:miru_alpha/ui/core/index.dart';
 import 'package:miru_alpha/ui/features/download/downloads_adapters.dart';
 import 'package:miru_alpha/ui/features/download/downloads_models.dart';
 import 'package:miru_alpha/ui/features/download/widget/downloads_chrome.dart';
@@ -11,10 +11,13 @@ import 'package:miru_alpha/utils/download/size_format.dart';
 /// mid-download, waiting in the queue, or a link that expired and needs a
 /// source switch.
 ///
-/// The ROW is the tap target (the same convention as the mobile episode list's
-/// [MobileDetailTile]): tapping opens/plays the episode. The only trailing
-/// control is the destructive trash — a play button beside it was a second
-/// 44px target one mis-tap away from a delete.
+/// The ROW is the app's [MiruTile] (leading · title/subtitle · trailing) with
+/// the hairline as the row's OWN footer — the reorderable list gives every
+/// child the same extent, so a separate divider child is stretched into an
+/// empty band. The trailing slot carries the state's action plus the
+/// destructive trash, mirroring the design's row: play for a saved episode,
+/// pause/resume for a live one, the drag grip for a waiting one, Switch for an
+/// expired one.
 class OfflineEpisodeRow extends StatelessWidget {
   const OfflineEpisodeRow({
     super.key,
@@ -27,6 +30,8 @@ class OfflineEpisodeRow extends StatelessWidget {
     required this.onPause,
     required this.onSwitchSource,
     required this.onDelete,
+    this.dragEnabled = false,
+    this.showDivider = false,
   });
 
   /// Position inside the reorderable list; the drag handle binds to it.
@@ -36,203 +41,252 @@ class OfflineEpisodeRow extends StatelessWidget {
   final bool selected;
   final VoidCallback onSelect;
 
-  /// The row's tap action: open/play for a downloaded episode, switch source
-  /// for an expired one. A queued/downloading episode's tap is a no-op (its
-  /// state is managed from the queue controls, not from the row).
+  /// The row's play action: open/play for a downloaded episode, switch source
+  /// for an expired one.
   final VoidCallback onPlay;
   final VoidCallback onPause;
   final VoidCallback onSwitchSource;
   final VoidCallback onDelete;
 
-  /// The action a row tap performs, or null when the row has none.
+  /// Whether the queued rows may be dragged right now.
   ///
-  /// SELECT MODE OVERRIDES THE STATE ACTION: a tap must toggle the row's
-  /// selection, never play it — the checkbox is only 44px, and a tap on the
-  /// title playing the episode while the reader is in "delete several"
-  /// mode is exactly the mis-tap this mode exists to prevent.
-  VoidCallback? get _tapAction {
-    if (selectMode) return onSelect;
-    return switch (episode.state) {
-      OfflineEpisodeState.downloaded => onPlay,
-      OfflineEpisodeState.expired => onSwitchSource,
-      OfflineEpisodeState.downloading || OfflineEpisodeState.queued => null,
-    };
-  }
+  /// The design gates the grip to the Queue tab: outside it a waiting row
+  /// shows a muted clock instead, so the handle never promises a reorder the
+  /// list will not perform.
+  final bool dragEnabled;
+
+  /// Draws the hairline UNDER this row (the row's own footer, never a list
+  /// child — see the class doc).
+  final bool showDivider;
 
   @override
   Widget build(BuildContext context) {
     final typography = context.theme.typography;
     final colors = context.theme.colors;
     final expired = episode.state == OfflineEpisodeState.expired;
-    return tapWrapper(
-      Padding(
-        // Vertical only: the episodes card is full-bleed (no own horizontal
-        // padding), so the row content sits at the 16px page gutter instead
-        // of stacking 12 more on top of it.
-        padding: const EdgeInsets.symmetric(vertical: 10),
-        child: Row(
-          children: [
-            if (selectMode)
-              _EpisodeCheckbox(selected: selected, onToggle: onSelect)
-            else
-              // The episode badge leads every row, queued ones included: the
-              // design puts the drag handle on the right, next to the delete
-              // button, so the queued row still says which episode it is.
-              //
-              // The badge carries the bare ordinal ("01"), the same shape the
-              // mobile detail page uses in its prefix box. "Ep 01" spelled the
-              // unit out twice on a row whose title already sits next to it,
-              // and the detail page's convention is the app's convention.
-              _EpisodeNumBadge(num: episode.badgeLabel),
-            const SizedBox(width: 8),
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  // The TITLE outranks the specs line: this list's scan target
-                  // is the episode name, and title/specs at the same 12px
-                  // size read as one uniform grey column. body.sm + w600
-                  // gives the title the dominant ink; specs stay xs2 muted
-                  // below.
-                  Text(
-                    selectMode
-                        ? '${episode.badgeLabel} · ${episode.title}'
-                        : episode.title,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: typography.body.sm.copyWith(
-                      fontWeight: FontWeight.w600,
-                      color: expired
-                          ? colors.error
-                          : colors.foreground.withAlpha(216),
-                    ),
-                  ),
-                  if (episode.state == OfflineEpisodeState.downloading) ...[
-                    const SizedBox(height: 6),
-                    FDeterminateProgress(value: episode.progress),
-                  ],
-                  const SizedBox(height: 2),
-                  // Two tiers: the SPECS line carries the technical facts, and
-                  // the WATCHED state rides as a badge beside the title.
-                  // Appending "Watched" to the specs string buried the state
-                  // behind three separators of technical text, so a scanned
-                  // column of episode rows read as one uniform grey line.
-                  Row(
-                    children: [
-                      Expanded(
-                        child: Text(
-                          _specs(),
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: typography.body.xs2.copyWith(
-                            color: expired
-                                ? colors.error
-                                : colors.mutedForeground,
-                          ),
-                        ),
-                      ),
-                      if (episode.watched) ...[
-                        const SizedBox(width: 6),
-                        SmallBadge(
-                          dense: true,
-                          label: 'download.watched'.i18n,
-                          labelColor: colors.mutedForeground,
-                        ),
-                      ],
-                    ],
-                  ),
-                ],
-              ),
-            ),
-            // The destructive trash keeps a thumb-safe gap from the title.
-            const SizedBox(width: 8),
-            if (!selectMode) ...[
-              // The drag handle takes the trailing slot on a queued row: it has
-              // nothing to play or resume, and the design puts the grip beside
-              // the delete button.
-              if (episode.state == OfflineEpisodeState.queued)
-                ReorderableDragStartListener(
-                  index: index,
-                  child: SizedBox(
-                    width: 44,
-                    height: 44,
-                    child: Center(
-                      child: Icon(
-                        FLucideIcons.gripVertical,
-                        size: 16,
-                        color: colors.mutedForeground,
-                      ),
-                    ),
-                  ),
-                ),
-              FButton.icon(
-                variant: .ghost,
-                size: .sm,
-                style: downloadIconButtonStyle(context.theme.style),
-                onPress: onDelete,
-                semanticsLabel: 'download.delete_episode'.i18n.fill({
-                  'ep': episode.num,
-                }),
-                child: Icon(
-                  FLucideIcons.trash2,
-                  size: 16,
-                  color: colors.mutedForeground,
-                ),
-              ),
-            ],
-          ],
+    final content = MiruTile(
+      // Vertical only: the episodes card is full-bleed (no own horizontal
+      // padding), so the row content sits at the page gutter instead of
+      // stacking more on top of it.
+      padding: const EdgeInsets.symmetric(vertical: 10),
+      leading: selectMode
+          ? _EpisodeCheckbox(selected: selected, onToggle: onSelect)
+          // The episode badge leads every row, queued ones included: the
+          // design puts the drag handle on the right, next to the delete
+          // button, so a queued row still says which episode it is.
+          //
+          // The badge carries the bare ordinal ("01"), the same shape the
+          // mobile detail page uses in its prefix box.
+          : _EpisodeNumBadge(num: episode.badgeLabel),
+      title: Text(
+        selectMode
+            ? '${episode.badgeLabel} · ${episode.title}'
+            : episode.title,
+        maxLines: 1,
+        overflow: TextOverflow.ellipsis,
+        style: typography.body.sm.copyWith(
+          fontWeight: FontWeight.w600,
+          color: expired ? colors.error : colors.foreground.withAlpha(216),
         ),
+      ),
+      subtitle: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          if (episode.state == OfflineEpisodeState.downloading) ... [
+            const SizedBox(height: 6),
+            FDeterminateProgress(value: episode.progress),
+          ],
+          // Two tiers: the SPECS line carries the technical facts, and the
+          // WATCHED state rides as a badge beside the title.
+          Row(
+            children: [
+              Expanded(
+                child: Text(
+                  _specs(),
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: typography.body.xs2.copyWith(
+                    color: expired ? colors.error : colors.mutedForeground,
+                  ),
+                ),
+              ),
+              if (episode.watched) ... [
+                const SizedBox(width: 6),
+                SmallBadge(
+                  dense: true,
+                  label: 'download.watched'.i18n,
+                  labelColor: colors.mutedForeground,
+                ),
+              ],
+            ],
+          ),
+        ],
+      ),
+      // The hairline is the ROW's footer, inset to the text column: the
+      // reorderable list gives every child the same extent, so a divider as a
+      // list child is stretched into a full empty band.
+      below: showDivider
+          ? Padding(
+              padding: const EdgeInsets.only(left: 52, right: 16, top: 10),
+              child: Container(height: 1, color: colors.border),
+            )
+          : null,
+      trailing: selectMode ? null : _trailing(context),
+    );
+
+    final row = expired
+        // An expired link is the one row state that must be findable at a
+        // glance: a 2px error rule down its left edge, no fill.
+        ? DecoratedBox(
+            decoration: BoxDecoration(
+              border: Border(left: BorderSide(color: colors.error, width: 2)),
+            ),
+            child: content,
+          )
+        : content;
+
+    // A watched episode is done: the row dims to it without hiding its
+    // controls, the same read the design gives it.
+    final watched = episode.watched
+        ? Opacity(opacity: 0.75, child: row)
+        : row;
+
+    // SELECT MODE makes the whole row the tap target; outside it the trailing
+    // controls are the only affordances, so a stray tap never fires an action.
+    if (!selectMode) return watched;
+    return GestureDetector(
+      behavior: HitTestBehavior.opaque,
+      onTap: onSelect,
+      child: watched,
+    );
+  }
+
+  /// The state's action beside the trash: play, pause/resume, Switch, or the
+  /// drag grip a waiting row carries.
+  Widget _trailing(BuildContext context) {
+    final colors = context.theme.colors;
+    return Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        switch (episode.state) {
+          OfflineEpisodeState.downloaded => _iconButton(
+            context,
+            icon: FLucideIcons.play,
+            semanticsLabel: 'download.play_episode'.i18n.fill({
+              'ep': episode.num,
+            }),
+            onPress: onPlay,
+          ),
+          OfflineEpisodeState.downloading => _iconButton(
+            context,
+            icon: episode.paused ? FLucideIcons.play : FLucideIcons.pause,
+            semanticsLabel: episode.paused
+                ? 'download.resume_ep'.i18n.fill({'ep': episode.num})
+                : 'download.pause_episode'.i18n.fill({'ep': episode.num}),
+            onPress: onPause,
+            muted: episode.paused,
+          ),
+          OfflineEpisodeState.queued => dragEnabled
+              // The queued row's grab band, not just the glyph: the drag
+              // listener's hit area defers to its children, so the spacer
+              // around the icon delivered no pointer-down. An OPAQUE
+              // GestureDetector makes the whole THUMB-SIZED band the drag
+              // target (no callbacks, so no recognizer competes).
+              ? ReorderableDragStartListener(
+                  index: index,
+                  child: GestureDetector(
+                    behavior: HitTestBehavior.opaque,
+                    child: SizedBox(
+                      width: 56,
+                      height: 44,
+                      child: Center(
+                        child: Icon(
+                          FLucideIcons.gripVertical,
+                          size: 20,
+                          color: colors.mutedForeground,
+                        ),
+                      ),
+                    ),
+                  ),
+                )
+              : _clock(context),
+          OfflineEpisodeState.expired => FButton(
+            variant: .destructive,
+            size: .sm,
+            onPress: onSwitchSource,
+            child: Text('download.switch_source'.i18n),
+          ),
+        },
+        _iconButton(
+          context,
+          icon: FLucideIcons.trash2,
+          semanticsLabel: 'download.delete_episode'.i18n.fill({
+            'ep': episode.num,
+          }),
+          onPress: onDelete,
+          muted: true,
+        ),
+      ],
+    );
+  }
+
+  Widget _iconButton(
+    BuildContext context, {
+    required IconData icon,
+    required String semanticsLabel,
+    required VoidCallback onPress,
+    bool muted = false,
+  }) {
+    final colors = context.theme.colors;
+    return FButton.icon(
+      variant: .ghost,
+      size: .sm,
+      style: downloadIconButtonStyle(context.theme.style),
+      onPress: onPress,
+      semanticsLabel: semanticsLabel,
+      child: Icon(
+        icon,
+        size: 16,
+        color: muted ? colors.mutedForeground : colors.foreground,
       ),
     );
   }
 
-  /// The whole-row tap handler. Rows without a tap action (queued /
-  /// downloading) absorb the tap so it does not fall through.
-  ///
-  /// Wrapped in a GestureDetector rather than making the widget an FTile: the
-  /// reorderable list needs the row's existing shape, and the tap behaviour is
-  /// the only thing the episode-list convention contributes.
-  Widget tapWrapper(Widget child) {
-    final action = _tapAction;
-    if (action == null) return child;
-    return GestureDetector(
-      behavior: HitTestBehavior.opaque,
-      onTap: action,
-      child: child,
+  /// The waiting row's placeholder outside the Queue tab: the reorder lives
+  /// there, so here the slot says "waiting" instead of promising a drag.
+  Widget _clock(BuildContext context) {
+    final colors = context.theme.colors;
+    return ExcludeSemantics(
+      child: SizedBox(
+        width: 44,
+        height: 44,
+        child: Center(
+          child: Icon(
+            FLucideIcons.clock,
+            size: 16,
+            color: colors.mutedForeground.withAlpha(128),
+          ),
+        ),
+      ),
     );
   }
 
   /// The technical facts line. The WATCHED state is NOT part of it: it rides
   /// as a badge, so the two can be scanned independently.
   ///
-  /// The SOURCE is not repeated here either: the series header already names
-  /// it ("Miruro +1 source"), so every row spelling it again was pure
-  /// redundancy -- and it pushed the size off the end of the line, so the
-  /// number the reader actually wanted ("368 MB") got cut.
+  /// The unit is not a style choice: the backend counts a DIFFERENT thing per
+  /// media type (bytes for MP4, segments for HLS, pages for manga), and the
+  /// formatter reads the media type to pick the word.
   String _specs() {
-    // The format is NOT repeated here: every episode of a series shares
-    // the series' format, and the summary card above already carries it in
-    // its own badge. So a column of rows repeated "MP4" on every line,
-    // which was noise AND what pushed the size to the row's edge.
-    //
-    // A page-list chapter's progress is a PAGE count (the backend counts
-    // the pages it fetched), so the row prints that pair with its own unit
-    // instead of formatting it as bytes. A video row's progress is bytes.
-    final pageProgress = episode.pagesTotal > 0
-        ? formatDownloadProgress(
-            episode.pagesDone,
-            episode.pagesTotal,
-            episode.mediaType,
-          )
-        : null;
     return switch (episode.state) {
       OfflineEpisodeState.downloaded => formatBytes(episode.savedBytes),
       OfflineEpisodeState.downloading =>
-        '${pageProgress ?? formatProgressBytes(episode.savedBytes, episode.totalBytes)} · ${(episode.progress * 100).round()}%',
+        '${formatDownloadProgress(episode.savedBytes, episode.totalBytes, episode.mediaType)} · ${(episode.progress * 100).round()}%',
       OfflineEpisodeState.queued =>
-        '${'download.queued_waiting'.i18n} · ${pageProgress ?? formatBytes(episode.totalBytes)}',
+        '${'download.queued_waiting'.i18n} · ${formatDownloadTotal(episode.totalBytes, episode.mediaType)}',
       OfflineEpisodeState.expired =>
-        '${'download.link_expired'.i18n} · ${pageProgress ?? formatBytes(episode.totalBytes)}',
+        '${'download.link_expired'.i18n} · ${formatDownloadTotal(episode.totalBytes, episode.mediaType)}',
     };
   }
 }

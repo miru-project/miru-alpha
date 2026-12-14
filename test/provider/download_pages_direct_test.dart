@@ -146,60 +146,66 @@ void main() {
       expect(req.mediaType, proto.DownloadMediaType.media_type_manga);
     });
 
-    test('the declared default group/index wins over the first mirror', () async {
-      FakeExtensionService.watchResponse = pb.WatchResponse(
-        watch: pb_extension.ExtensionWatch(
-          defaultGroup: 'Server 2',
-          defaultIndex: 1,
-          groups: [
-            pb_extension.ExtensionMirrorGroup(
-              title: 'Server 1',
-              mirrors: [pb_extension.ExtensionMirror(url: 'mirror/1a')],
-            ),
-            pb_extension.ExtensionMirrorGroup(
-              title: 'Server 2',
-              mirrors: [
-                pb_extension.ExtensionMirror(url: 'mirror/2a'),
-                pb_extension.ExtensionMirror(url: 'mirror/2b'),
-              ],
-            ),
-          ],
-        ),
-      );
-      FakeExtensionService.mirrorResponse = pb.MirrorResponse(
-        manga: pb_extension.ExtensionMangaWatch(urls: ['p/1.jpg']),
-      );
+    test(
+      'the declared default group/index wins over the first mirror',
+      () async {
+        FakeExtensionService.watchResponse = pb.WatchResponse(
+          watch: pb_extension.ExtensionWatch(
+            defaultGroup: 'Server 2',
+            defaultIndex: 1,
+            groups: [
+              pb_extension.ExtensionMirrorGroup(
+                title: 'Server 1',
+                mirrors: [pb_extension.ExtensionMirror(url: 'mirror/1a')],
+              ),
+              pb_extension.ExtensionMirrorGroup(
+                title: 'Server 2',
+                mirrors: [
+                  pb_extension.ExtensionMirror(url: 'mirror/2a'),
+                  pb_extension.ExtensionMirror(url: 'mirror/2b'),
+                ],
+              ),
+            ],
+          ),
+        );
+        FakeExtensionService.mirrorResponse = pb.MirrorResponse(
+          manga: pb_extension.ExtensionMangaWatch(urls: ['p/1.jpg']),
+        );
 
-      await _queue(_mangaTarget());
+        await _queue(_mangaTarget());
 
-      // Server 2's SECOND mirror is the declared default.
-      expect(FakeExtensionService.mirrorCalls, ['mirror/2b']);
-    });
+        // Server 2's SECOND mirror is the declared default.
+        expect(FakeExtensionService.mirrorCalls, ['mirror/2b']);
+      },
+    );
 
-    test('novel chapters queue with the novel media type after resolve', () async {
-      FakeExtensionService.watchResponse = pb.WatchResponse(
-        watch: pb_extension.ExtensionWatch(
-          groups: [
-            pb_extension.ExtensionMirrorGroup(
-              mirrors: [pb_extension.ExtensionMirror(url: 'mirror/n1')],
-            ),
-          ],
-        ),
-      );
-      FakeExtensionService.mirrorResponse = pb.MirrorResponse(
-        fikushon: pb_extension.ExtensionFikushonWatch(
-          content: ['novel page 1', 'novel page 2'],
-        ),
-      );
+    test(
+      'novel chapters queue with the novel media type after resolve',
+      () async {
+        FakeExtensionService.watchResponse = pb.WatchResponse(
+          watch: pb_extension.ExtensionWatch(
+            groups: [
+              pb_extension.ExtensionMirrorGroup(
+                mirrors: [pb_extension.ExtensionMirror(url: 'mirror/n1')],
+              ),
+            ],
+          ),
+        );
+        FakeExtensionService.mirrorResponse = pb.MirrorResponse(
+          fikushon: pb_extension.ExtensionFikushonWatch(
+            content: ['novel page 1', 'novel page 2'],
+          ),
+        );
 
-      final taskId = await _queue(_novelTarget());
+        final taskId = await _queue(_novelTarget());
 
-      final req = FakeDownloadService.downloadRequests.single;
-      expect(req.url, 'novel page 1|novel page 2');
-      expect(req.mediaType, proto.DownloadMediaType.media_type_novel);
-      expect(req.category, proto.DownloadCategory.novel);
-      expect(taskId, 42);
-    });
+        final req = FakeDownloadService.downloadRequests.single;
+        expect(req.url, 'novel page 1|novel page 2');
+        expect(req.mediaType, proto.DownloadMediaType.media_type_novel);
+        expect(req.category, proto.DownloadCategory.novel);
+        expect(taskId, 42);
+      },
+    );
 
     test('an all-extension watch() carries the manga member pages', () async {
       FakeExtensionService.watchResponse = pb.WatchResponse(
@@ -326,17 +332,16 @@ class FakeExtensionService extends ExtensionServiceBase {
   ) async => watchResponse ?? pb.WatchResponse();
 
   @override
-  Future<pb.MirrorResponse> mirror(
-    ServiceCall call,
-    pb.MirrorRequest request,
-  ) {
+  Future<pb.MirrorResponse> mirror(ServiceCall call, pb.MirrorRequest request) {
     mirrorCalls.add(request.url);
     return Future.value(mirrorResponse ?? pb.MirrorResponse());
   }
 
   @override
-  Future<pb.SearchResponse> search(ServiceCall call, pb.SearchRequest request) =>
-      Future.value(pb.SearchResponse());
+  Future<pb.SearchResponse> search(
+    ServiceCall call,
+    pb.SearchRequest request,
+  ) => Future.value(pb.SearchResponse());
 
   @override
   Future<pb.CreateFilterResponse> createFilter(
@@ -345,12 +350,16 @@ class FakeExtensionService extends ExtensionServiceBase {
   ) => Future.value(pb.CreateFilterResponse());
 
   @override
-  Future<pb.LatestResponse> latest(ServiceCall call, pb.LatestRequest request) =>
-      Future.value(pb.LatestResponse());
+  Future<pb.LatestResponse> latest(
+    ServiceCall call,
+    pb.LatestRequest request,
+  ) => Future.value(pb.LatestResponse());
 
   @override
-  Future<pb.DetailResponse> detail(ServiceCall call, pb.DetailRequest request) =>
-      Future.value(pb.DetailResponse());
+  Future<pb.DetailResponse> detail(
+    ServiceCall call,
+    pb.DetailRequest request,
+  ) => Future.value(pb.DetailResponse());
 
   @override
   Future<pb.DownloadExtensionResponse> downloadExtension(
@@ -492,7 +501,8 @@ class FakeDownloadService extends DownloadServiceBase {
   getDownloadByPackageWatchUrlDetailUrl(
     ServiceCall call,
     pb_download.GetDownloadByPackageWatchUrlDetailUrlRequest request,
-  ) => Future.value(pb_download.GetDownloadByPackageWatchUrlDetailUrlResponse());
+  ) =>
+      Future.value(pb_download.GetDownloadByPackageWatchUrlDetailUrlResponse());
 
   @override
   Future<pb_common.ProbeMediaResponse> probeMedia(

@@ -39,11 +39,31 @@ class _FakePathProvider extends PathProviderPlatform {
 String _connectivityResult = 'mobile';
 
 class _FakeDownloadService extends DownloadServiceBase {
+  /// Task ids the client asked to pause — the safeguard's observable act.
+  final List<int> paused = [];
+
+  /// Task ids the client asked to resume.
+  final List<int> resumed = [];
+
   @override
   Future<proto.GetDownloadStatusResponse> getDownloadStatus(
     ServiceCall call,
     proto.GetDownloadStatusRequest request,
-  ) => Future.value(proto.GetDownloadStatusResponse());
+  ) => Future.value(
+    proto.GetDownloadStatusResponse()
+      ..downloadStatus[1] = (proto.DownloadProgress()
+        ..taskId = 1
+        ..title = 'Run A'
+        ..package = 'test.pkg'
+        ..status = proto.DownloadStatus.DOWNLOADING
+        ..detailUrl = 'd-1')
+      ..downloadStatus[2] = (proto.DownloadProgress()
+        ..taskId = 2
+        ..title = 'Run B'
+        ..package = 'test.pkg'
+        ..status = proto.DownloadStatus.PAUSED
+        ..detailUrl = 'd-2'),
+  );
 
   @override
   Future<proto.GetAllDownloadsResponse> getAllDownloads(
@@ -61,13 +81,19 @@ class _FakeDownloadService extends DownloadServiceBase {
   Future<proto.ResumeDownloadResponse> resumeDownload(
     ServiceCall call,
     proto.ResumeDownloadRequest request,
-  ) => Future.value(proto.ResumeDownloadResponse());
+  ) {
+    resumed.add(request.taskId);
+    return Future.value(proto.ResumeDownloadResponse());
+  }
 
   @override
   Future<proto.PauseDownloadResponse> pauseDownload(
     ServiceCall call,
     proto.PauseDownloadRequest request,
-  ) => Future.value(proto.PauseDownloadResponse());
+  ) {
+    paused.add(request.taskId);
+    return Future.value(proto.PauseDownloadResponse());
+  }
 
   @override
   Future<proto.SetDownloadConcurrentResponse> setDownloadConcurrent(
@@ -156,6 +182,8 @@ class _FakeDownloadService extends DownloadServiceBase {
   ) => Future.value(proto.DownloadResponse(taskId: 1));
 }
 
+late _FakeDownloadService _fake;
+
 void main() {
   setUpAll(() async {
     MiruSettings.seedDefaultsForTest();
@@ -168,7 +196,8 @@ void main() {
       'downloads': tmp.path,
     });
     await MiruDirectory.ensureInitialized();
-    final server = Server.create(services: [_FakeDownloadService()]);
+    _fake = _FakeDownloadService();
+    final server = Server.create(services: [_fake]);
     await server.serve(port: 0);
     MiruGrpcClient.testHost = '127.0.0.1';
     MiruGrpcClient.testPort = server.port!;
@@ -194,6 +223,10 @@ void main() {
   });
 
   setUp(() {
+    // The fake service is shared across the file; each test measures its own
+    // act, so the recorders start empty.
+    _fake.paused.clear();
+    _fake.resumed.clear();
     _connectivityResult = 'mobile';
     // The app's default policy is wifiOnly; a mobile-only device then HOLDS.
     MiruSettings.setSettingSync(SettingKey.downloadNetworkPolicy, 'wifiOnly');
@@ -261,5 +294,86 @@ void main() {
         );
     await Future<void>.delayed(const Duration(milliseconds: 150));
     expect(container.read(downloadProvider).value!.waitingForNetwork, isFalse);
+  });
+
+  test('a launch on an ALLOWED network starts nothing', () async {
+    // The launch must come back held: the gate evaluates the policy on
+    // every connect, and a release that filled the slots unconditionally
+    // started the queue the user had left waiting — the app began
+    // downloading on its own.
+    final container = ProviderContainer();
+    addTearDown(container.dispose);
+
+    // Startup on wifi under wifi-only: the hold is OFF, so there is
+    // nothing to release — and nothing may start.
+    _connectivityResult = 'wifi';
+    expect(await waitingForNetwork(container), isFalse);
+    await Future<void>.delayed(const Duration(milliseconds: 300));
+
+    // The waiting entry (task 2, PAUSED) was NOT resumed.
+    expect(_fake.resumed, isEmpty);
+  });
+
+  test('walking out of wifi STOPS the running transfers', () async {
+    final container = ProviderContainer();
+    addTearDown(container.dispose);
+
+    // Startup on wifi under wifi-only: the hold is off and the task runs.
+    _connectivityResult = 'wifi';
+    expect(await waitingForNetwork(container), isFalse);
+    await Future<void>.delayed(const Duration(milliseconds: 100));
+    // ignore: avoid_print
+    print('paused after wifi: ${_fake.paused}');
+
+    // The user walks out of wifi: the running transfer must be STOPPED, not
+    // merely flagged — the safeguard fires on the connectivity event with no
+    // settings change involved.
+    _connectivityResult = 'mobile';
+    await TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+        .handlePlatformMessage(
+          'dev.fluttercommunity.plus/connectivity_status',
+          const StandardMethodCodec().encodeSuccessEnvelope(['mobile']),
+          (_) {},
+        );
+    for (var i = 0; i < 20; i++) {
+      if (container.read(downloadProvider).value?.waitingForNetwork ?? false) {
+        break;
+      }
+      await Future<void>.delayed(const Duration(milliseconds: 50));
+    }
+    await Future<void>.delayed(const Duration(milliseconds: 200));
+    expect(container.read(downloadProvider).value!.waitingForNetwork, isTrue);
+    expect(_fake.paused, [1]);
+  });
+
+  test('coming back to wifi REFILLS the freed slots', () async {
+    final container = ProviderContainer();
+    addTearDown(container.dispose);
+
+    // Mobile under wifi-only: the hold parks the running transfer.
+    _connectivityResult = 'mobile';
+    expect(await waitingForNetwork(container), isTrue);
+    await Future<void>.delayed(const Duration(milliseconds: 200));
+    // ignore: avoid_print
+    print('paused on mobile: ${_fake.paused}');
+
+    // Back on wifi: the held work takes the free slots again.
+    _connectivityResult = 'wifi';
+    await TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+        .handlePlatformMessage(
+          'dev.fluttercommunity.plus/connectivity_status',
+          const StandardMethodCodec().encodeSuccessEnvelope(['wifi']),
+          (_) {},
+        );
+    for (var i = 0; i < 20; i++) {
+      if (!(container.read(downloadProvider).value?.waitingForNetwork ??
+          true)) {
+        break;
+      }
+      await Future<void>.delayed(const Duration(milliseconds: 50));
+    }
+    await Future<void>.delayed(const Duration(milliseconds: 300));
+    expect(container.read(downloadProvider).value!.waitingForNetwork, isFalse);
+    expect(_fake.resumed, isNotEmpty);
   });
 }

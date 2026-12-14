@@ -38,8 +38,7 @@ void main() {
     return c;
   }
 
-  test('an open session with a page-less anchor reports "needs re-open"',
-      () {
+  test('an open session with a page-less anchor reports "needs re-open"', () {
     final c = fresh();
     final reader = c.read(mangaReaderProvider.notifier);
 
@@ -57,8 +56,11 @@ void main() {
     );
 
     expect(reader.isOpenFor(0, 3), isTrue);
-    expect(reader.isOpenWithEmptyAnchorFor(0, 3), isTrue,
-        reason: 'the anchor has no pages, so the page list has not arrived');
+    expect(
+      reader.isOpenWithEmptyAnchorFor(0, 3),
+      isTrue,
+      reason: 'the anchor has no pages, so the page list has not arrived',
+    );
     expect(reader.tracksEpisode(3), isFalse);
   });
 
@@ -94,7 +96,11 @@ void main() {
     );
 
     final state = c.read(mangaReaderProvider);
-    expect(state.totalPage, 33, reason: 'the page list must replace the anchor');
+    expect(
+      state.totalPage,
+      33,
+      reason: 'the page list must replace the anchor',
+    );
     expect(state.segments.single.items!.length, 33);
     expect(reader.isOpenWithEmptyAnchorFor(0, 3), isFalse);
     expect(reader.tracksEpisode(3), isTrue);
@@ -118,8 +124,11 @@ void main() {
     );
 
     expect(reader.isOpenFor(0, 1), isTrue);
-    expect(reader.isOpenWithEmptyAnchorFor(0, 1), isFalse,
-        reason: 'a real page list must NOT re-open every effect run');
+    expect(
+      reader.isOpenWithEmptyAnchorFor(0, 1),
+      isFalse,
+      reason: 'a real page list must NOT re-open every effect run',
+    );
   });
 
   /// The shell's actual skip decision, inlined here so a regression in either
@@ -142,45 +151,47 @@ void main() {
     return false;
   }
 
-  test('NEGATIVE CONTROL: the shell skips re-open only for a NON-empty anchor',
-      () {
-    final c = fresh();
-    final reader = c.read(mangaReaderProvider.notifier);
-    final episodes = [
-      for (var e = 0; e < 5; e++)
-        ExtensionEpisode(name: 'C$e', url: 'https://e.com/c$e'),
-    ];
+  test(
+    'NEGATIVE CONTROL: the shell skips re-open only for a NON-empty anchor',
+    () {
+      final c = fresh();
+      final reader = c.read(mangaReaderProvider.notifier);
+      final episodes = [
+        for (var e = 0; e < 5; e++)
+          ExtensionEpisode(name: 'C$e', url: 'https://e.com/c$e'),
+      ];
 
-    // Page-less local anchor: the shell MUST re-open when pages land.
-    reader.open(
-      groupIndex: 0,
-      episodeIndex: 3,
-      totalPage: 0,
-      episodes: episodes,
-      meta: meta,
-      detailUrl: 'https://e.com/d',
-    );
-    expect(
-      shellSkipsReopen(reader, group: 0, episode: 3, resumePage: null),
-      isFalse,
-      reason: 'an empty anchor must let the refill re-open through',
-    );
+      // Page-less local anchor: the shell MUST re-open when pages land.
+      reader.open(
+        groupIndex: 0,
+        episodeIndex: 3,
+        totalPage: 0,
+        episodes: episodes,
+        meta: meta,
+        detailUrl: 'https://e.com/d',
+      );
+      expect(
+        shellSkipsReopen(reader, group: 0, episode: 3, resumePage: null),
+        isFalse,
+        reason: 'an empty anchor must let the refill re-open through',
+      );
 
-    // Same session, pages now present: the shell must NOT re-open again.
-    final pages = List<String>.generate(33, (i) => 'local:/x.cbz:$i');
-    reader.open(
-      groupIndex: 0,
-      episodeIndex: 3,
-      totalPage: pages.length,
-      urls: pages,
-      episodes: episodes,
-      meta: meta,
-      detailUrl: 'https://e.com/d',
-    );
-    expect(
-      shellSkipsReopen(reader, group: 0, episode: 3, resumePage: null),
-      isTrue,
-      reason: 'once filled, the session must not be torn down every run',
-    );
-  });
+      // Same session, pages now present: the shell must NOT re-open again.
+      final pages = List<String>.generate(33, (i) => 'local:/x.cbz:$i');
+      reader.open(
+        groupIndex: 0,
+        episodeIndex: 3,
+        totalPage: pages.length,
+        urls: pages,
+        episodes: episodes,
+        meta: meta,
+        detailUrl: 'https://e.com/d',
+      );
+      expect(
+        shellSkipsReopen(reader, group: 0, episode: 3, resumePage: null),
+        isTrue,
+        reason: 'once filled, the session must not be torn down every run',
+      );
+    },
+  );
 }

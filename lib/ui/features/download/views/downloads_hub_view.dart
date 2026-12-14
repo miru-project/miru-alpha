@@ -35,9 +35,12 @@ class DownloadsHubView extends HookConsumerWidget {
     required this.onToggleSlot,
     required this.onToggleBatch,
     required this.onStartBatch,
+    required this.onQueueBatch,
     required this.onCancelSlot,
     required this.onRestoreSlot,
     required this.onReorderQueue,
+    this.onReorderStart,
+    this.onReorderEnd,
     required this.onRemoveBatch,
     required this.onRestoreBatch,
     this.onOpenPreferences,
@@ -86,11 +89,20 @@ class DownloadsHubView extends HookConsumerWidget {
   final void Function(DownloadQueueBatch, {String? displaceBatchId})
   onStartBatch;
 
+  /// Moves a waiting batch to the FRONT of the order without starting it:
+  /// it starts when a slot frees up on its own.
+  final void Function(DownloadQueueBatch) onQueueBatch;
+
   /// Puts a cancelled active slot back (the undo path). Cancelling a running
   /// download throws away the bytes already fetched, so it goes through the
   /// same forgiving toast the queue rows use.
   final ValueChanged<DownloadSlotItem> onRestoreSlot;
   final void Function(int oldIndex, int newIndex) onReorderQueue;
+
+  /// Drag lifecycle: the host freezes stream updates while a drag runs, so
+  /// a progress tick cannot rebuild the list out from under the gesture.
+  final VoidCallback? onReorderStart;
+  final VoidCallback? onReorderEnd;
   final ValueChanged<DownloadQueueBatch> onRemoveBatch;
 
   /// Puts a removed batch back where it was (the undo path).
@@ -382,9 +394,12 @@ class DownloadsHubView extends HookConsumerWidget {
             expandedRowIds: expandedRowIds,
             onOpenQueue: onOpenQueue,
             onReorder: onReorderQueue,
+            onReorderStart: onReorderStart,
+            onReorderEnd: onReorderEnd,
             onRemove: removeBatch,
             onToggleBatch: onToggleBatch,
             onStartBatch: onStartBatch,
+            onQueueBatch: onQueueBatch,
           ),
           _sectionGap(),
           _recentOfflineSection(
@@ -565,13 +580,17 @@ class DownloadsHubView extends HookConsumerWidget {
     BuildContext context,
     List<DownloadQueueBatch> queue,
     int queuedUnits, {
+
     required ValueNotifier<Set<String>> expandedRowIds,
     required void Function([String? batchId]) onOpenQueue,
     required void Function(int oldIndex, int newIndex) onReorder,
+    VoidCallback? onReorderStart,
+    VoidCallback? onReorderEnd,
     required ValueChanged<DownloadQueueBatch> onRemove,
     required ValueChanged<DownloadQueueBatch>? onToggleBatch,
     required void Function(DownloadQueueBatch, {String? displaceBatchId})
     onStartBatch,
+    required void Function(DownloadQueueBatch) onQueueBatch,
   }) {
     // The header only shows when there is something queued. A "View all"
     // door over an empty queue is a control that cannot do anything.
@@ -606,34 +625,76 @@ class DownloadsHubView extends HookConsumerWidget {
             HubListCard(
               children: [
                 ReorderableListView(
+                  // The list's identity is STABLE — it does not follow the
+                  // row order.
+                  //
+                  // An order-following key rebuilt the WHOLE list the
+                  // moment the order landed, and a rebuilt list has no
+                  // animation: the row that was dragged SNAPPED into its
+                  // new slot while the rest of the list re-laid out around
+                  // it (the user saw the rows swap back and then the text
+                  // change again, without animation).
+                  //
+                  // The order-following key was a workaround for a drag
+                  // that "reported no index change" — the real cause was
+                  // the missing item extent (the dragged row's proxy was a
+                  // 1px box, so the drop never landed). With the fixed
+                  // extent the rows carry stable keys (the batch id) and
+                  // the framework's own keyed matching keeps the list's
+                  // state — and its animation — across the reorder.
+                  key: const ValueKey('up-next-queue'),
                   shrinkWrap: true,
                   physics: const NeverScrollableScrollPhysics(),
                   // The framework's DEFAULT trailing drag handles are OFF:
                   // material_ui's list defaults buildDefaultDragHandles to
                   // true, which wrapped every row in a SECOND drag handle at
                   // its right edge — the "=" glyph six rating rounds kept
-                  // finding beside the X. The rank badge's own
-                  // ReorderableDragStartListener is the single grab zone.
+                  // finding beside the X. Each row's front thumb (the grip
+                  // + rank chip inside one ReorderableDragStartListener) is
+                  // the single grab zone.
                   buildDefaultDragHandles: false,
                   // The lifted row keeps the list card's surface — the
                   // framework default would wrap it in a bare Material
                   // (a second surface in the Material default colour).
                   proxyDecorator: hubQueueDragProxy,
-                  onReorderItem: onReorder,
+                  // The COMMIT fires at the END of the recovery: the
+                  // framework plays the proxy's reverse (the glide back
+                  // into the slot) and only then hands over the new order.
+                  //
+                  // The stream freeze is released HERE rather than at
+                  // `onReorderEnd`: the end callback fires at the START of
+                  // the recovery, so releasing the freeze there let the
+                  // next progress tick rebuild the list mid-animation and
+                  // the dropped row SNAPPED into its slot instead of
+                  // gliding back (the reported "the tile does not
+                  // recover").
+                  onReorderItem: (oldIndex, newIndex) {
+                    onReorder(oldIndex, newIndex);
+                    onReorderEnd?.call();
+                  },
+                  // Freeze stream updates for the duration of the drag: a
+                  // progress tick rebuilding the list mid-gesture cancels
+                  // it outright — the drop vanished, which reads as "the
+                  // drag doesn't work".
+                  onReorderStart: onReorderStart == null
+                      ? null
+                      : (index) => onReorderStart(),
+                  onReorderEnd: null,
                   children: [
                     for (var i = 0; i < queue.length; i++) ...[
                       HubQueueRow(
                         key: ValueKey(queue[i].id),
-                        rank: model.queue.indexWhere(
-                          (b) => b.id == queue[i].id,
-                        ),
-                        grip: ReorderableDragStartListener(
-                          index: i,
-                          child: const HubGripIcon(),
-                        ),
+                        // The row builds its grab band from this index
+                        // (grip + rank are one drag listener), so the drag
+                        // starts on the tile's FRONT THUMB.
+                        dragIndex: i,
                         title: queue[i].title,
                         meta: queue[i].paused
-                            ? '${'download.batch_paused'.i18n} · ${queueMeta(queue[i])}'
+                            // "Next · Paused": with the `#n` rank chip gone,
+                            // the paused state needs the section's meaning
+                            // spelled out — a bare "Paused" read as a dead
+                            // row rather than held work.
+                            ? '${'download.next_paused'.i18n} · ${queueMeta(queue[i])}'
                             : queueMeta(queue[i]),
                         paused: queue[i].paused,
                         onOpen: () => onOpenQueue(queue[i].id),
@@ -644,23 +705,16 @@ class DownloadsHubView extends HookConsumerWidget {
                         onToggleStart: onToggleBatch == null
                             ? () {}
                             : () {
-                                // A paused overflow row resumes directly —
-                                // the row IS its own Resume button, that is
-                                // the whole point of it living here.
-                                if (queue[i].paused) {
-                                  onToggleBatch(queue[i]);
-                                  return;
-                                }
-                                // Free slots count the RUNNING cards only:
-                                // a paused card holds no slot, so it must
-                                // not eat the slot a waiting batch is about
-                                // to take.
-                                final freeSlots =
-                                    model.maxSlots - model.runningSlots;
-                                if (freeSlots > 0) {
-                                  onStartBatch(queue[i]);
-                                  return;
-                                }
+                                // The sheet ALWAYS opens — there is no
+                                // "a slot is free, so just start it"
+                                // shortcut, and no start-now option inside
+                                // it either. A shortcut replaced one of the
+                                // running downloads without asking (the
+                                // user pressed play on a waiting row and
+                                // a slot's occupant was displaced
+                                // silently), and the choice is the user's:
+                                // which slot, if any, the started batch
+                                // takes.
                                 showStartSlotSheet(
                                   context,
                                   // Only the RUNNING cards are swappable
@@ -669,54 +723,64 @@ class DownloadsHubView extends HookConsumerWidget {
                                   // displaced nothing and numbered the
                                   // options past the cap (3 options for a
                                   // cap of 2).
+                                  // EVERY card is a swappable occupant —
+                                  // the paused ones too. A held card still
+                                  // holds its slot's identity (it is the
+                                  // work that slot would run), so the user
+                                  // must be able to say WHICH one the
+                                  // started batch replaces. Listing only
+                                  // the running ones hid the held entries
+                                  // from the choice entirely.
                                   occupants: [
-                                    for (
-                                      var s = 0, slot = 0;
-                                      s < model.slots.length;
-                                      s++
-                                    )
-                                      if (!model.slots[s].paused)
-                                        DownloadQueueBatch(
-                                          // The BATCH id — the detail
-                                          // entry key the host's displace
-                                          // fan-out resolves tasks through.
-                                          // The task id never matches it.
-                                          id: model.slots[s].batchId,
-                                          title: model.slots[s].title,
-                                          count: model.slots[s].batchTotal,
-                                          sizeBytes: 0,
-                                          extLabel: model.slots[s].extLabel,
-                                          formatLabel:
-                                              model.slots[s].formatLabel,
-                                          paused: false,
-                                          expanded: false,
-                                          issues: 0,
-                                          samples: const [],
-                                          // Numbered by RUNNING slot, so a
-                                          // paused card never shifts or
-                                          // inflates the numbers.
-                                          slotNumber: ++slot,
-                                        ),
+                                    for (var s = 0, slot = 0;
+                                        s < model.slots.length;
+                                        s++)
+                                      DownloadQueueBatch(
+                                        // The BATCH id — the detail
+                                        // entry key the host's displace
+                                        // fan-out resolves tasks through.
+                                        // The task id never matches it.
+                                        id: model.slots[s].batchId,
+                                        title: model.slots[s].title,
+                                        count: model.slots[s].batchTotal,
+                                        sizeBytes: 0,
+                                        extLabel: model.slots[s].extLabel,
+                                        formatLabel:
+                                            model.slots[s].formatLabel,
+                                        paused: model.slots[s].paused,
+                                        expanded: false,
+                                        issues: 0,
+                                        samples: const [],
+                                        // Numbered over EVERY card, so the
+                                        // number matches the card's
+                                        // position in the Downloading
+                                        // section (running first, then the
+                                        // held ones).
+                                        slotNumber: ++slot,
+                                      ),
                                   ],
                                   targetTitle: queue[i].title,
-                                  extraTargets: 0,
                                   slotCapacity: model.maxSlots,
                                   onSwapSlot: (displaceBatchId) => onStartBatch(
                                     queue[i],
                                     displaceBatchId: displaceBatchId,
                                   ),
-                                  onQueueNext: () => onStartBatch(queue[i]),
+                                  // "Queue as #1 Next" does NOT start the
+                                  // batch: it only moves it to the front of
+                                  // the order, and it starts when a slot
+                                  // frees up on its own. A separate callback
+                                  // from the swap, which DOES start it.
+                                  onQueueNext: () => onQueueBatch(queue[i]),
                                 );
                               },
                         onRemove: () => onRemove(queue[i]),
+                        // The hairline is the ROW's own footer, not a list
+                        // child: the reorderable list gives every child the
+                        // same extent, so a 1px rule as a list child is
+                        // stretched into a full empty band between the
+                        // rows.
+                        showDivider: i != queue.length - 1,
                       ),
-                      // MiruTile's full-bleed hairline between the rows:
-                      // the card is one surface, so its tiles read as one
-                      // list instead of stacked cards.
-                      if (i != queue.length - 1)
-                        HubHairline(
-                          key: ValueKey('hub-queue-rule-${queue[i].id}'),
-                        ),
                     ],
                   ],
                 ),

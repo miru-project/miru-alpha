@@ -69,9 +69,7 @@ class _DownloadPrefsSheet extends HookWidget {
     // reading the persisted setting so the sheet can never show a value
     // the gate disagrees with.
     final wifiOnly = useState(
-      MiruSettings.getSettingSync<String>(
-            SettingKey.downloadNetworkPolicy,
-          ) ==
+      MiruSettings.getSettingSync<String>(SettingKey.downloadNetworkPolicy) ==
           'wifiOnly',
     );
 

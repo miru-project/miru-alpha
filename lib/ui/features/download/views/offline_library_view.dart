@@ -8,6 +8,8 @@ import 'package:miru_alpha/ui/features/download/downloads_models.dart';
 import 'package:miru_alpha/ui/features/download/widget/download_library_row.dart';
 import 'package:miru_alpha/ui/features/download/widget/download_media_chips.dart';
 import 'package:miru_alpha/ui/features/download/widget/downloads_chrome.dart';
+import 'package:miru_alpha/ui/features/download/widget/downloads_hub_widgets.dart'
+    show HubSheetScaffold;
 import 'package:miru_alpha/ui/features/download/widget/app_chip_rail.dart';
 import 'package:miru_alpha/ui/features/search/widget/search_field.dart';
 import 'package:miru_alpha/utils/core/i18n.dart';
@@ -170,8 +172,9 @@ class OfflineLibraryView extends HookConsumerWidget {
                 ),
                 const SizedBox(width: 8),
                 AppRailActionButton(
-                  onPress: () => sort.value = LibrarySort
-                      .values[(sort.value.index + 1) % LibrarySort.values.length],
+                  onPress: () => sort.value =
+                      LibrarySort.values[(sort.value.index + 1) %
+                          LibrarySort.values.length],
                   label: sort.value.label,
                   icon: FLucideIcons.arrowUpDown,
                 ),
@@ -190,19 +193,17 @@ class OfflineLibraryView extends HookConsumerWidget {
                       query.value = '';
                     },
                   )
-                : MiruCard(
-                    clipBehavior: Clip.antiAlias,
-                    child: Column(
-                      children: [
-                        for (var i = 0; i < visible.length; i++) ...[
-                          DownloadLibraryRow(
-                            entry: visible[i],
-                            onTap: () => onOpenEntry(visible[i]),
-                          ),
-                          if (i != visible.length - 1) const FDivider(),
-                        ],
-                      ],
-                    ),
+                : MiruTileGroup(
+                    // The tile group's hairline separates the rows (the
+                    // hub's list card draws its dividers the same way), so
+                    // the library reads as one surface.
+                    children: [
+                      for (final entry in visible)
+                        DownloadLibraryRow(
+                          entry: entry,
+                          onTap: () => onOpenEntry(entry),
+                        ),
+                    ],
                   ),
           ),
         ),
@@ -228,6 +229,9 @@ Future<String?> _showExtensionPicker(
 }) {
   return showFSheet<String?>(
     context: context,
+    // A BOTTOM sheet's ratio must cap the HEIGHT only (the same constraint
+    // the hub's sheets apply), so the picker stays full-bleed on desktop.
+    constraints: const BoxConstraints(maxWidth: double.infinity),
     side: .btt,
     builder: (context) =>
         _ExtensionPickerSheet(available: available, current: current),
@@ -254,48 +258,22 @@ class _ExtensionPickerSheet extends HookWidget {
         .where((r) => q.isEmpty || (r.ext ?? '').toLowerCase().contains(q))
         .toList();
 
-    return Container(
-      decoration: BoxDecoration(
-        color: colors.background,
-        border: Border(top: BorderSide(color: colors.border)),
-      ),
-      padding: const EdgeInsets.fromLTRB(8, 12, 8, 24),
+    // The hub's sheet chrome (grab bar, title row, close button) and the
+    // app's tile-group row list — the same pair every other download
+    // sheet draws from, so the picker reads as one of them.
+    return HubSheetScaffold(
+      title: 'download.filter_extension'.i18n.fill({
+        'count': '${available.length}',
+      }),
+      subtitle: 'download.search_extensions'.i18n.fill({
+        'count': '${available.length}',
+      }),
+      onClose: () => Navigator.of(context).pop(),
+      closeLabel: 'download.close_sheet'.i18n,
       child: Column(
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Center(
-            child: Container(
-              width: 40,
-              height: 4,
-              margin: const EdgeInsets.only(bottom: 12),
-              decoration: BoxDecoration(
-                color: colors.border,
-                borderRadius: BorderRadius.circular(4),
-              ),
-            ),
-          ),
-          Row(
-            children: [
-              Expanded(
-                child: Text(
-                  'download.filter_extension'.i18n.fill({
-                    'count': '${available.length}',
-                  }),
-                  style: context.theme.typography.body.sm,
-                ),
-              ),
-              FButton.icon(
-                variant: .ghost,
-                size: .sm,
-                onPress: () => Navigator.of(context).pop(),
-                // The glyph alone says nothing to a screen reader.
-                semanticsLabel: 'download.close_sheet'.i18n,
-                child: const Icon(FLucideIcons.x),
-              ),
-            ],
-          ),
-          const SizedBox(height: 12),
           _SheetSearchField(
             hint: 'download.search_extensions'.i18n.fill({
               'count': '${available.length}',
@@ -303,22 +281,32 @@ class _ExtensionPickerSheet extends HookWidget {
             onChanged: (value) => query.value = value,
           ),
           const SizedBox(height: 12),
-          Flexible(
-            child: SingleChildScrollView(
-              child: Column(
-                children: [
-                  for (final row in visible)
-                    FTile(
-                      selected: row.ext == current,
-                      prefix: const Icon(FLucideIcons.blocks, size: 18),
-                      title: Text(row.ext ?? 'download.all_extensions'.i18n),
-                      subtitle: Text('${row.count}'),
-                      onPress: () => Navigator.of(context).pop(row.ext),
+          MiruTileGroup(
+            children: [
+              for (final row in visible)
+                FTappable(
+                  onPress: () => Navigator.of(context).pop(row.ext),
+                  child: MiruTile(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 12,
+                      vertical: 12,
                     ),
-                ],
-              ),
-            ),
+                    leading: const Icon(FLucideIcons.blocks, size: 18),
+                    title: Text(row.ext ?? 'download.all_extensions'.i18n),
+                    subtitle: Text(
+                      '${row.count}',
+                      style: context.theme.typography.body.xs2.copyWith(
+                        color: colors.mutedForeground,
+                      ),
+                    ),
+                    trailing: row.ext == current
+                        ? const Icon(FLucideIcons.check, size: 16)
+                        : null,
+                  ),
+                ),
+            ],
           ),
+          const SizedBox(height: 20),
         ],
       ),
     );

@@ -110,14 +110,23 @@ class ImageWidget extends StatelessWidget {
     switch (state.extendedImageLoadState) {
       case LoadState.loading:
         final builder = loadingProgressBuilder;
-        if (builder == null) return loadingChild;
-        if (localPage) return builder(null);
+        // The load state REPLACES the image widget (the package returns it
+        // only when the callback claims it), so the replacement has to
+        // carry the image's OWN box: without the width and height the slot
+        // collapsed to the spinner's size and the row's artwork column
+        // vanished — a list of covers that showed NO covers while they
+        // loaded (and forever, if the load failed).
+        state.returnLoadStateChangedWidget = true;
+        if (builder == null) return _sized(loadingChild);
+        if (localPage) return _sized(builder(null));
         final event = state.loadingProgress;
         final expected = event?.expectedTotalBytes ?? 0;
-        return builder(
-          event == null || expected <= 0
-              ? null
-              : (event.cumulativeBytesLoaded / expected).clamp(0.0, 1.0),
+        return _sized(
+          builder(
+            event == null || expected <= 0
+                ? null
+                : (event.cumulativeBytesLoaded / expected).clamp(0.0, 1.0),
+          ),
         );
       case LoadState.completed:
         final pixels = state.extendedImageInfo?.image;
@@ -128,13 +137,20 @@ class ImageWidget extends StatelessWidget {
         }
         return null;
       case LoadState.failed:
-        return buildErrchild();
+        state.returnLoadStateChangedWidget = true;
+        return _sized(buildErrchild());
     }
+  }
+
+  /// The child in the image's own box (its width/height when given).
+  Widget _sized(Widget child) {
+    if (width == null && height == null) return child;
+    return SizedBox(width: width, height: height, child: child);
   }
 
   @override
   Widget build(BuildContext context) {
-    if (imageUrl?.isEmpty ?? true) return buildErrchild();
+    if (imageUrl?.isEmpty ?? true) return _sized(buildErrchild());
 
     // A downloaded chapter page is a memory image streamed out of the .cbz —
     // there is no file to point at, and it must not go through the proxy. It
@@ -143,19 +159,23 @@ class ImageWidget extends StatelessWidget {
     if (page != null) {
       final index = int.tryParse(page.group(2)!);
       if (index != null) {
-        return ExtendedImage(
-          image: LocalPageLoader.instance.pageProvider(page.group(1)!, index),
-          // The generic constructor defaults this to FALSE (unlike the
-          // network/file ones), which silences loadStateChanged entirely —
-          // no placeholder and a failed load painting black.
-          enableLoadState: true,
-          borderRadius: BorderRadius.circular(borderRadius),
-          clipBehavior: clipBehavior,
-          shape: BoxShape.rectangle,
+        return SizedBox(
           width: width,
           height: height,
-          fit: fit,
-          loadStateChanged: (state) => _loadState(state, localPage: true),
+          child: ExtendedImage(
+            image: LocalPageLoader.instance.pageProvider(page.group(1)!, index),
+            // The generic constructor defaults this to FALSE (unlike the
+            // network/file ones), which silences loadStateChanged entirely —
+            // no placeholder and a failed load painting black.
+            enableLoadState: true,
+            borderRadius: BorderRadius.circular(borderRadius),
+            clipBehavior: clipBehavior,
+            shape: BoxShape.rectangle,
+            width: width,
+            height: height,
+            fit: fit,
+            loadStateChanged: (state) => _loadState(state, localPage: true),
+          ),
         );
       }
       logger.warning(
@@ -163,19 +183,27 @@ class ImageWidget extends StatelessWidget {
       );
     }
 
-    return ExtendedImage.network(
-      MiruRequest.proxyUrl(imageUrl!).toString(),
-      retries: retries,
-      borderRadius: BorderRadius.circular(borderRadius),
-      clipBehavior: clipBehavior,
-      shape: BoxShape.rectangle,
+    // The BOX around the image: extended_image reserves the width/height
+    // only for its own painting, so a load-state replacement (the spinner,
+    // the error child) collapsed to nothing and the row's artwork column
+    // vanished. The SizedBox keeps the slot's footprint in every state.
+    return SizedBox(
       width: width,
       height: height,
-      fit: fit,
-      // Only listen for chunks when someone consumes them; the listener makes
-      // every chunk rebuild this widget.
-      handleLoadingProgress: loadingProgressBuilder != null,
-      loadStateChanged: (state) => _loadState(state),
+      child: ExtendedImage.network(
+        MiruRequest.proxyUrl(imageUrl!).toString(),
+        retries: retries,
+        borderRadius: BorderRadius.circular(borderRadius),
+        clipBehavior: clipBehavior,
+        shape: BoxShape.rectangle,
+        width: width,
+        height: height,
+        fit: fit,
+        // Only listen for chunks when someone consumes them; the listener makes
+        // every chunk rebuild this widget.
+        handleLoadingProgress: loadingProgressBuilder != null,
+        loadStateChanged: (state) => _loadState(state),
+      ),
     );
   }
 }

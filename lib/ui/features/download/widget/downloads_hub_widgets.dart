@@ -9,11 +9,10 @@
 import 'package:forui/forui.dart';
 import 'package:flutter/widgets.dart';
 import 'package:material_ui/material_ui.dart' show Material, Colors;
-import 'package:miru_alpha/ui/core/core/image_widget.dart';
 import 'package:miru_alpha/ui/core/widget/miru_tile.dart';
 import 'package:miru_alpha/ui/core/widget/miru_tile_group.dart';
 import 'package:miru_alpha/ui/features/download/widget/downloads_chrome.dart'
-    show DownloadCoverPlaceholder, downloadWarningColor;
+    show DownloadCover, downloadWarningColor;
 import 'package:miru_alpha/utils/core/i18n.dart';
 
 /// Border color role the design uses ("outline-variant"): forui's border
@@ -393,34 +392,6 @@ class HubGhostIconButton extends StatelessWidget {
   }
 }
 
-/// The design's square rank chip: 28x28, r4, secondary surface, 11/500.
-class HubRankChip extends StatelessWidget {
-  const HubRankChip({super.key, required this.label});
-
-  final String label;
-
-  @override
-  Widget build(BuildContext context) {
-    final colors = context.theme.colors;
-    return Container(
-      width: 28,
-      height: 28,
-      alignment: Alignment.center,
-      decoration: BoxDecoration(
-        color: colors.secondary,
-        borderRadius: BorderRadius.circular(4),
-      ),
-      child: Text(
-        label,
-        maxLines: 1,
-        style: context.theme.typography.body.xs.copyWith(
-          color: colors.foreground,
-        ),
-      ),
-    );
-  }
-}
-
 /// The design's format chip: r8 outlined (or filled secondary when [filled]),
 /// 11/500 label, `px-2.5` — used for HLS · 1080p / CBZ / EPUB.
 class HubFormatChip extends StatelessWidget {
@@ -585,16 +556,7 @@ class HubSectionHeader extends StatelessWidget {
               children: [
                 label,
                 const SizedBox(width: 8),
-                Text(
-                  doorLabel ?? '',
-                  style: context.theme.typography.body.sm,
-                  // hubMono(
-                  //   context,
-                  //   fontSize: 12,
-                  //   color: colors.foreground,
-                  //   height: 16 / 12,
-                  // ),
-                ),
+                Text(doorLabel ?? '', style: context.theme.typography.body.sm),
                 const SizedBox(width: 2),
                 Icon(
                   FLucideIcons.chevronRight,
@@ -842,7 +804,7 @@ class HubSheetScaffold extends StatelessWidget {
 /// trailing widget.
 ///
 /// [leading] is the cover (40x56 r2 + hairline) or a custom leading (the
-/// queue's grip + rank). [title], [line], [meta] map the design's three text
+/// queue's grip). [title], [line], [meta] map the design's three text
 /// slots; [trailing] the right-hand controls.
 /// The design's 40x56 cover with a hairline r2 frame.
 class HubCover extends StatelessWidget {
@@ -861,20 +823,15 @@ class HubCover extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final placeholder = DownloadCoverPlaceholder(
+    // The cover SLOT: the placeholder under the network image, so the
+    // artwork column never reads as empty space.
+    return DownloadCover(
+      url: url,
+      title: title,
       width: width,
       height: height,
-      title: title,
+      borderRadius: 2,
     );
-    return url.isEmpty
-        ? placeholder
-        : ImageWidget(
-            imageUrl: url,
-            width: width,
-            height: height,
-            borderRadius: 2,
-            errChild: placeholder,
-          );
   }
 }
 
@@ -1327,7 +1284,7 @@ class _HubSlotDetail extends StatelessWidget {
   }
 }
 
-/// The design's Up-Next row: grip (drag handle) + `#n` rank chip, the title
+/// The design's Up-Next row: grip (drag handle), the title
 /// and the `count unit · size · sources · format` line, then play / remove.
 String hubThousands(int n) {
   final s = n.abs().toString();
@@ -1342,20 +1299,18 @@ String hubThousands(int n) {
 class HubQueueRow extends StatelessWidget {
   const HubQueueRow({
     super.key,
-    required this.rank,
     required this.title,
     required this.meta,
     required this.onToggleStart,
     required this.onRemove,
     required this.onOpen,
     this.onMoveToTop,
-    this.grip,
+    this.dragIndex,
     this.dragging = false,
     this.paused = false,
+    this.showDivider = false,
   });
 
-  /// 0-based position in the *whole* queue (the chip shows rank + 1).
-  final int rank;
   final String title;
 
   /// `18 episodes · 6.4 GB · 2 sources · MP4 · 1080p` — mono, muted.
@@ -1368,14 +1323,28 @@ class HubQueueRow extends StatelessWidget {
   /// Null hides the chevrons-up button (it is only meaningful for rank > 0).
   final VoidCallback? onMoveToTop;
 
-  /// The drag handle. When null the row is not reorderable (read-only slice).
-  final Widget? grip;
+  /// The index this row holds in the owning ReorderableListView, or null
+  /// when the list is not drag-enabled for it. The row builds its OWN
+  /// grab band from it: the grip and the rank chip ride inside ONE
+  /// ReorderableDragStartListener, so the drag starts anywhere along the
+  /// tile's front edge — a 16px dots-only target is not a target anyone
+  /// finds.
+  final int? dragIndex;
 
   final bool dragging;
 
   /// A held entry that overflowed the Downloading cap: rendered with a
   /// muted "Paused" chip so the state survives the move out of the card.
   final bool paused;
+
+  /// Draws the hairline UNDER this row.
+  ///
+  /// The rule belongs to the ROW, not to the list: the list's children are
+  /// the rows alone, because the reorderable list gives every child the
+  /// same extent — a hairline as a list child is stretched into a full
+  /// empty row (the queue grew a blank band between every pair of rows).
+  /// As the row's own footer the rule stays a 1px line.
+  final bool showDivider;
 
   @override
   Widget build(BuildContext context) {
@@ -1389,81 +1358,104 @@ class HubQueueRow extends StatelessWidget {
     );
     return Material(
       color: dragging ? colors.secondary : Colors.transparent,
-      child: ConstrainedBox(
-        constraints: const BoxConstraints(minHeight: 64),
-        child: Padding(
-          padding: const EdgeInsets.fromLTRB(4, 8, 4, 8),
-          child: Row(
-            crossAxisAlignment: CrossAxisAlignment.center,
-            children: [
-              if (grip != null)
-                Semantics(
-                  button: true,
-                  label: 'accessibility.reorder'.i18n,
-                  child: SizedBox(
-                    width: 40,
-                    height: 44,
-                    child: Center(child: grip),
-                  ),
-                ),
-              const SizedBox(width: 4),
-              HubRankChip(label: '#${rank + 1}'),
-              const SizedBox(width: 10),
-              Expanded(
-                child: FTappable(
-                  onPress: onOpen,
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      Text(
-                        title,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: bodyStyle,
-                      ),
-                      const SizedBox(height: 2),
-                      Text(
-                        meta,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: context.theme.typography.body.xs2.copyWith(
-                          color: colors.mutedForeground,
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Padding(
+            padding: const EdgeInsets.fromLTRB(4, 8, 4, 8),
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.center,
+              children: [
+                // The row's FRONT THUMB: the grip, one drag listener (see
+                // [dragIndex]). The `#n` rank chip that used to lead beside
+                // it is GONE — the queue is the user's own order (which a
+                // drag sets), so a printed rank lied the moment anything
+                // moved; "Next · Paused" carries the state instead.
+                if (dragIndex != null)
+                  Semantics(
+                    button: true,
+                    label: 'accessibility.reorder'.i18n,
+                    child: ReorderableDragStartListener(
+                      index: dragIndex!,
+                      // OPAQUE: the listener's hit area defers to its
+                      // children, so the band's gaps delivered no
+                      // pointer-down at all — a drag started beside the dots
+                      // looked like a dead control. A GestureDetector with no
+                      // callbacks adds no recognizer; it only makes the
+                      // band's whole box a hit target.
+                      child: GestureDetector(
+                        behavior: HitTestBehavior.opaque,
+                        // A THUMB-SIZED band: 56x56 around a 20px grip. The
+                        // 16px dots alone is a mouse target; on a touch
+                        // screen the finger needs the whole leading edge.
+                        child: const SizedBox(
+                          width: 56,
+                          height: 56,
+                          child: Center(child: HubGripIcon(size: 20)),
                         ),
                       ),
-                    ],
+                    ),
+                  ),
+                const SizedBox(width: 10),
+                Expanded(
+                  child: FTappable(
+                    onPress: onOpen,
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Text(
+                          title,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: bodyStyle,
+                        ),
+                        const SizedBox(height: 2),
+                        Text(
+                          meta,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: context.theme.typography.body.xs2.copyWith(
+                            color: colors.mutedForeground,
+                          ),
+                        ),
+                      ],
+                    ),
                   ),
                 ),
-              ),
-              const SizedBox(width: 4),
-              if (onMoveToTop != null)
+                const SizedBox(width: 4),
+                if (onMoveToTop != null)
+                  HubGhostIconButton(
+                    icon: FLucideIcons.chevronsUp,
+                    onPress: onMoveToTop,
+                    semanticLabel: 'download.move_to_top'.i18n.fill({
+                      'title': title,
+                    }),
+                    iconColor: colors.mutedForeground,
+                  ),
                 HubGhostIconButton(
-                  icon: FLucideIcons.chevronsUp,
-                  onPress: onMoveToTop,
-                  semanticLabel: 'download.move_to_top'.i18n.fill({
+                  icon: FLucideIcons.play,
+                  onPress: onToggleStart,
+                  semanticLabel: paused
+                      ? 'download.resume_slot'.i18n.fill({'title': title})
+                      : 'download.start_batch'.i18n.fill({'title': title}),
+                  iconColor: colors.primary,
+                ),
+                HubGhostIconButton(
+                  icon: FLucideIcons.x,
+                  onPress: onRemove,
+                  semanticLabel: 'download.remove_from_queue'.i18n.fill({
                     'title': title,
                   }),
                   iconColor: colors.mutedForeground,
                 ),
-              HubGhostIconButton(
-                icon: FLucideIcons.play,
-                onPress: onToggleStart,
-                semanticLabel: paused
-                    ? 'download.resume_slot'.i18n.fill({'title': title})
-                    : 'download.start_batch'.i18n.fill({'title': title}),
-                iconColor: colors.primary,
-              ),
-              HubGhostIconButton(
-                icon: FLucideIcons.x,
-                onPress: onRemove,
-                semanticLabel: 'download.remove_from_queue'.i18n.fill({
-                  'title': title,
-                }),
-                iconColor: colors.mutedForeground,
-              ),
-            ],
+              ],
+            ),
           ),
-        ),
+          // The row's own hairline: the card is one surface, so its tiles
+          // read as one list instead of stacked cards.
+          if (showDivider) const HubHairline(),
+        ],
       ),
     );
   }

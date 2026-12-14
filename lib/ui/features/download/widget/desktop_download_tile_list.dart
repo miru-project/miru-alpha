@@ -268,11 +268,14 @@ class DesktopTileList extends ConsumerWidget {
                         videoUrl = watchResult.url;
                         videoHeaders = watchResult.headers;
                         videoType = watchResult.type;
-                      } else if (watchResult is pb_extension.ExtensionMangaWatch) {
+                      } else if (watchResult
+                          is pb_extension.ExtensionMangaWatch) {
                         pageUrls = watchResult.urls;
-                      } else if (watchResult is pb_extension.ExtensionFikushonWatch) {
+                      } else if (watchResult
+                          is pb_extension.ExtensionFikushonWatch) {
                         pageUrls = [for (final c in watchResult.content) c];
-                      } else if (watchResult is pb_extension.ExtensionAllWatch) {
+                      } else if (watchResult
+                          is pb_extension.ExtensionAllWatch) {
                         if (watchResult.hasManga()) {
                           pageUrls = watchResult.manga.urls;
                         } else if (watchResult.hasFikushon()) {
@@ -283,10 +286,10 @@ class DesktopTileList extends ConsumerWidget {
                       }
                       if (!context.mounted) return;
                       if (pageUrls.isNotEmpty) {
-                        final isManga = meta.type.category ==
-                            proto.DownloadCategory.manga;
-                        final tempDir = await MiruDirectory
-                            .getTempDownloadDirectory();
+                        final isManga =
+                            meta.type.category == proto.DownloadCategory.manga;
+                        final tempDir =
+                            await MiruDirectory.getTempDownloadDirectory();
                         await MiruGrpcClient.downloadClient.download(
                           proto.DownloadRequest(
                             url: pageUrls.join('|'),
@@ -296,13 +299,11 @@ class DesktopTileList extends ConsumerWidget {
                             ),
                             mediaType: isManga
                                 ? proto.DownloadMediaType.media_type_manga
-                                : proto.DownloadMediaType
-                                      .media_type_novel,
+                                : proto.DownloadMediaType.media_type_novel,
                             category: meta.type.category,
                             package: meta.packageName,
                             detailUrl: detailUrl,
-                            title:
-                                "${detail.title}-${group.title}-${url.name}",
+                            title: "${detail.title}-${group.title}-${url.name}",
                             key: key,
                             watchUrl: url.url,
                           ),

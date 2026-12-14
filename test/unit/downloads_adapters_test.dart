@@ -9,6 +9,7 @@ proto.DownloadProgress _task({
   String title = 'Series-EP 01',
   proto.DownloadStatus status = proto.DownloadStatus.QUEUED,
   int total = 400000000,
+  int progress = 0,
   String package = 'test.pkg',
   proto.DownloadMediaType mediaType = proto.DownloadMediaType.mp4,
   proto.DownloadCategory category = proto.DownloadCategory.video,
@@ -19,7 +20,7 @@ proto.DownloadProgress _task({
   ..title = title
   ..status = status
   ..total = total
-  ..progress = 0
+  ..progress = progress
   ..package = package
   ..key = 'ep$id'
   ..mediaType = mediaType
@@ -451,11 +452,8 @@ Future<void> main() async {
       expect(entries.length, 2);
       final series = entries.firstWhere((e) => e.title == 'Series');
       // The unit word follows the row's category: video rows count in
-      // episodes (NLM R2 — 'Ep' titles counted in 'chapters' read as a
-      // data mismatch).
-      // Video downloads count in CHAPTERS — the design's unit terms
-      // (download_chapter_terms_test pins the same value).
-      expect(series.countLabel, '2 chapters');
+      // episodes (download_chapter_terms_test pins the same value).
+      expect(series.countLabel, '2 episodes');
       expect(series.sizeBytes, 800000000);
       expect(series.formatLabel, 'MP4');
     });
@@ -603,6 +601,79 @@ Future<void> main() async {
       expect(first.savedBytes, 400000000);
       expect(summary.episodes[1].state, OfflineEpisodeState.expired);
       expect(summary.episodes[2].state, OfflineEpisodeState.queued);
+    });
+
+    test('a live task stamps the row with real progress and the '
+        'downloading state', () {
+      // The scheduler parks a task as QUEUED until a slot frees, so the
+      // stored row says "Queued" for a transfer that is running. The live
+      // task is what the row must render: its bar, its percent and its
+      // pause control all read from the task, not the DB row.
+      final summary = seriesFromGroup(
+        title: 'Series',
+        downloads: [
+          _row(
+            id: 3,
+            title: 'Series--Ep 03',
+            status: proto.DownloadStatus.QUEUED,
+          )..key = 'ep3',
+        ],
+        entrySizes: const {},
+        active: [
+          _task(
+            id: 7,
+            title: 'Series--Ep 03',
+            status: proto.DownloadStatus.DOWNLOADING,
+            progress: 120000000,
+          )..key = 'ep3',
+        ],
+      );
+      final ep = summary.episodes.single;
+      expect(ep.state, OfflineEpisodeState.downloading);
+      expect(ep.paused, false);
+      expect(ep.savedBytes, 120000000);
+      expect(ep.totalBytes, 400000000);
+      expect(ep.progress, closeTo(0.3, 0.0001));
+    });
+
+    test('a held row with no live task reads as paused work', () {
+      final summary = seriesFromGroup(
+        title: 'Series',
+        downloads: [
+          _row(
+            id: 4,
+            title: 'Series--Ep 04',
+            status: proto.DownloadStatus.PAUSED,
+          )..key = 'ep4',
+        ],
+        entrySizes: const {},
+      );
+      final ep = summary.episodes.single;
+      expect(ep.state, OfflineEpisodeState.downloading);
+      expect(ep.paused, true);
+    });
+
+    test('the live task status wins over the stored row', () {
+      // A row stored PAUSED whose task the scheduler has since re-queued is
+      // waiting, not held — the row must offer no resume for work that is
+      // already queued.
+      final summary = seriesFromGroup(
+        title: 'Series',
+        downloads: [
+          _row(
+            id: 5,
+            title: 'Series--Ep 05',
+            status: proto.DownloadStatus.PAUSED,
+          )..key = 'ep5',
+        ],
+        entrySizes: const {},
+        active: [
+          _task(id: 8, title: 'Series--Ep 05')..key = 'ep5',
+        ],
+      );
+      final ep = summary.episodes.single;
+      expect(ep.state, OfflineEpisodeState.queued);
+      expect(ep.paused, false);
     });
   });
 

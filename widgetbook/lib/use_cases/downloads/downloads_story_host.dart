@@ -9,7 +9,7 @@ import 'package:miru_alpha/ui/features/download/views/mobile_downloads_hub.dart'
 import 'package:miru_alpha/ui/features/download/views/full_queue_view.dart';
 import 'package:miru_alpha/ui/features/download/views/mobile_full_queue.dart';
 import 'package:miru_alpha/ui/features/download/views/mobile_offline_library.dart';
-import 'package:miru_alpha/ui/features/download/views/mobile_offline_series.dart';
+import 'package:miru_alpha/ui/features/download/views/offline_series_host.dart';
 import 'package:miru_alpha/utils/store/miru_settings.dart';
 
 import 'downloads_proto_fixtures.dart';
@@ -18,7 +18,7 @@ import '../use_case_harness.dart';
 /// The catalog mounts the app's REAL downloads screens.
 ///
 /// These are the shipping screen classes — `MobileDownloadsHub`,
-/// `MobileFullQueue`, `MobileOfflineLibrary`, `MobileOfflineSeries` — the
+/// `MobileFullQueue`, `MobileOfflineLibrary`, `OfflineSeriesHost` — the
 /// very ones the router mounts at `/home/download`, `/home/download/queue`,
 /// `/home/download/library` and `/home/download/library/series`.
 ///
@@ -78,6 +78,17 @@ class FakeDownloadNotifier extends DownloadNotifier {
     proto.Download download, {
     required bool deleteFile,
   }) async => true;
+
+  @override
+  Future<void> requeueDownload({
+    required String url,
+    required String package,
+    required String detailUrl,
+    required String key,
+    required String title,
+    required proto.DownloadMediaType mediaType,
+    required proto.DownloadCategory category,
+  }) async {}
 
   @override
   Future<void> refreshActiveStatus() async {}
@@ -207,7 +218,7 @@ class _DownloadsRouterScopeState extends State<_DownloadsRouterScope> {
         ),
         GoRoute(
           path: '/home/download/library/series',
-          builder: (context, state) => MobileOfflineSeries(
+          builder: (context, state) => OfflineSeriesHost(
             package: state.uri.queryParameters['package'] ?? '',
             detailUrl: state.uri.queryParameters['detailUrl'] ?? '',
             title: state.uri.queryParameters['title'] ?? '',
@@ -280,8 +291,8 @@ Widget fullQueueScreen() => const MobileFullQueue();
 /// The story for the offline library — the app's own `MobileOfflineLibrary`.
 Widget offlineLibraryScreen() => const MobileOfflineLibrary();
 
-/// The story for one offline series — the app's own `MobileOfflineSeries`.
-Widget offlineSeriesScreen() => const MobileOfflineSeries(
+/// The story for one offline series — the app's own `OfflineSeriesHost`.
+Widget offlineSeriesScreen() => const OfflineSeriesHost(
   package: 'Miruro',
   detailUrl: 'https://example.com/series/shangri-la-frontier',
   title: 'Shangri-La Frontier',

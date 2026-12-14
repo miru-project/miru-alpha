@@ -1,12 +1,16 @@
-// The "both slots are busy" sheet: the user asked to start a waiting
-// batch while every download slot is occupied.
+// The "which slot does this replace?" sheet: the user asked to start a
+// waiting batch and every slot's identity is taken.
 //
-// The design gives the choice three shapes, all honoured here: swap the
-// batch in for a running occupant (the occupant moves to the front of the
-// queue), queue the batch as next-in-line, or dismiss. Every option is a
-// full-width tappable row — the same shape the queue's batch cards use —
-// not a menu, because the choice is a commitment the user makes with a
-// visible target, not a keyboard action.
+// The design gives the choice two shapes, both honoured here: swap the
+// batch in for an occupant (the occupant moves to the front of the queue),
+// or queue the batch as next-in-line. Every option is a full-width
+// tappable row — the same shape the queue's batch cards use — not a menu,
+// because the choice is a commitment the user makes with a visible target,
+// not a keyboard action.
+//
+// EVERY occupant is listed, the HELD (paused) ones too: a paused card
+// still holds its slot's identity, so the user must be able to say which
+// one the started batch replaces.
 import 'package:forui/forui.dart';
 import 'package:flutter/widgets.dart';
 import 'package:miru_alpha/ui/features/download/downloads_models.dart';
@@ -17,7 +21,6 @@ Future<void> showStartSlotSheet(
   BuildContext context, {
   required List<DownloadQueueBatch> occupants,
   required String targetTitle,
-  required int extraTargets,
   required int slotCapacity,
   required void Function(String displaceBatchId) onSwapSlot,
   required VoidCallback onQueueNext,
@@ -37,7 +40,6 @@ Future<void> showStartSlotSheet(
     builder: (context) => _StartSlotSheet(
       occupants: occupants,
       targetTitle: targetTitle,
-      extraTargets: extraTargets,
       slotCapacity: slotCapacity,
       onSwapSlot: onSwapSlot,
       onQueueNext: onQueueNext,
@@ -49,7 +51,6 @@ class _StartSlotSheet extends StatelessWidget {
   const _StartSlotSheet({
     required this.occupants,
     required this.targetTitle,
-    required this.extraTargets,
     required this.slotCapacity,
     required this.onSwapSlot,
     required this.onQueueNext,
@@ -58,8 +59,6 @@ class _StartSlotSheet extends StatelessWidget {
   final List<DownloadQueueBatch> occupants;
   final String targetTitle;
 
-  /// How many ADDITIONAL selected batches ride along behind [targetTitle].
-  final int extraTargets;
   final int slotCapacity;
   final void Function(String displaceBatchId) onSwapSlot;
   final VoidCallback onQueueNext;
@@ -73,9 +72,14 @@ class _StartSlotSheet extends StatelessWidget {
       action();
     }
 
-    final title = slotCapacity == 2
-        ? 'download.slots_busy_two'.i18n
-        : 'download.slots_busy_many'.i18n.fill({'count': '$slotCapacity'});
+    // The title says what the sheet is actually about: every slot's
+    // identity is taken, so the choice is which occupant to displace.
+    final String title;
+    if (slotCapacity == 2) {
+      title = 'download.slots_busy_two'.i18n;
+    } else {
+      title = 'download.slots_busy_many'.i18n.fill({'count': '$slotCapacity'});
+    }
     final subtitle = 'download.swap_subtitle_one'.i18n.fill({
       'title': targetTitle,
     });
@@ -98,12 +102,17 @@ class _StartSlotSheet extends StatelessWidget {
           ),
         ),
         children: [
+          // Only the swap-slot and queue-next rows: every occupant the
+          // user could swap in for is listed, and queue-next displaces
+          // nobody at all.
           for (var i = 0; i < occupants.length; i++)
             FTile(
               prefix: Icon(
                 FLucideIcons.arrowLeftRight,
                 size: 18,
-                color: colors.mutedForeground,
+                color: occupants[i].paused
+                    ? hubWarning(context)
+                    : colors.mutedForeground,
               ),
               title: Text(
                 'download.swap_slot_option'.i18n.fill({
@@ -113,10 +122,16 @@ class _StartSlotSheet extends StatelessWidget {
                 maxLines: 1,
                 overflow: .ellipsis,
               ),
+              // A HELD occupant says so: the row is the same swap, but the
+              // work it names is paused, not transferring.
               subtitle: Text(
-                'download.swap_slot_hint'.i18n.fill({
-                  'title': occupants[i].title,
-                }),
+                occupants[i].paused
+                    ? 'download.swap_slot_hint_paused'.i18n.fill({
+                        'title': occupants[i].title,
+                      })
+                    : 'download.swap_slot_hint'.i18n.fill({
+                        'title': occupants[i].title,
+                      }),
                 maxLines: 1,
                 overflow: .ellipsis,
               ),
