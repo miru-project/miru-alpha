@@ -8,20 +8,16 @@ import 'package:hooks_riverpod/hooks_riverpod.dart';
 import 'package:miru_alpha/miru_core/grpc_client.dart';
 import 'package:miru_alpha/miru_core/proto/generate/proto/extension.pb.dart'
     as pb;
-import 'package:miru_alpha/miru_core/proto/generate/proto/extension.pbgrpc.dart';
 import 'package:miru_alpha/miru_core/proto/generate/proto/extension_model.pb.dart'
     as pb_extension;
-import 'package:miru_alpha/miru_core/proto/generate/proto/common.pb.dart'
-    as pb_common;
-import 'package:miru_alpha/miru_core/proto/generate/proto/download.pb.dart'
-    as pb_download;
-import 'package:miru_alpha/miru_core/proto/generate/proto/download.pbgrpc.dart';
 import 'package:miru_alpha/miru_core/proto/proto.dart' as proto;
 import 'package:miru_alpha/model/extension_meta_data.dart';
 import 'package:miru_alpha/model/index.dart';
 import 'package:miru_alpha/provider/download/download_sheet_provider.dart';
 import 'package:miru_alpha/utils/core/miru_directory.dart';
 import 'package:miru_alpha/utils/store/miru_settings.dart';
+
+import 'download_fakes.dart';
 
 /// The manga/novel DIRECT download path (`downloadPagesDirectly`): there is
 /// no mirror or quality to pick, so the tap resolves the page list and
@@ -56,12 +52,12 @@ void main() {
     final tmp = await Directory.systemTemp.createTemp('miru_dl_test');
     addTearDown(() => tmp.delete(recursive: true));
     final fakePaths = <String, String>{
-      'getTemporaryPath': tmp.path,
-      'getApplicationDocumentsPath': tmp.path,
-      'getApplicationSupportPath': tmp.path,
-      'getDownloadsPath': tmp.path,
+      'temp': tmp.path,
+      'docs': tmp.path,
+      'support': tmp.path,
+      'downloads': tmp.path,
     };
-    PathProviderPlatform.instance = _FakePathProvider(fakePaths);
+    PathProviderPlatform.instance = FakePathProvider(fakePaths);
     await MiruDirectory.ensureInitialized();
     final server = Server.create(
       services: [FakeExtensionService(), FakeDownloadService()],
@@ -74,10 +70,12 @@ void main() {
   });
 
   setUp(() {
-    FakeExtensionService.watchResponse = null;
-    FakeExtensionService.mirrorResponse = null;
-    FakeExtensionService.mirrorCalls.clear();
-    FakeDownloadService.downloadRequests.clear();
+    FakeExtensionService.reset();
+    FakeDownloadService.reset();
+    // The direct-path fake answers every enqueue with a fixed task id and
+    // must not promote on its own — the sheet drives the flow, not the core.
+    FakeDownloadService.nextTaskId = 42;
+    FakeDownloadService.autoPromote = false;
   });
 
   group('V1 — per-type watch() returns the pages directly', () {
@@ -314,219 +312,4 @@ Future<int> _queue(DownloadTarget target) async {
   return container
       .read(downloadSheetControllerProvider(target).notifier)
       .downloadPagesDirectly();
-}
-
-/// Serves canned watch/mirror responses and records mirror calls. Only the
-/// two methods the direct download path touches are implemented; every other
-/// RPC no-ops so a surprise dependency fails the test loudly (empty/missing
-/// oneof) rather than crashing the server.
-class FakeExtensionService extends ExtensionServiceBase {
-  static pb.WatchResponse? watchResponse;
-  static pb.MirrorResponse? mirrorResponse;
-  static final List<String> mirrorCalls = [];
-
-  @override
-  Future<pb.WatchResponse> watch(
-    ServiceCall call,
-    pb.WatchRequest request,
-  ) async => watchResponse ?? pb.WatchResponse();
-
-  @override
-  Future<pb.MirrorResponse> mirror(ServiceCall call, pb.MirrorRequest request) {
-    mirrorCalls.add(request.url);
-    return Future.value(mirrorResponse ?? pb.MirrorResponse());
-  }
-
-  @override
-  Future<pb.SearchResponse> search(
-    ServiceCall call,
-    pb.SearchRequest request,
-  ) => Future.value(pb.SearchResponse());
-
-  @override
-  Future<pb.CreateFilterResponse> createFilter(
-    ServiceCall call,
-    pb.CreateFilterRequest request,
-  ) => Future.value(pb.CreateFilterResponse());
-
-  @override
-  Future<pb.LatestResponse> latest(
-    ServiceCall call,
-    pb.LatestRequest request,
-  ) => Future.value(pb.LatestResponse());
-
-  @override
-  Future<pb.DetailResponse> detail(
-    ServiceCall call,
-    pb.DetailRequest request,
-  ) => Future.value(pb.DetailResponse());
-
-  @override
-  Future<pb.DownloadExtensionResponse> downloadExtension(
-    ServiceCall call,
-    pb.DownloadExtensionRequest request,
-  ) => Future.value(pb.DownloadExtensionResponse());
-
-  @override
-  Future<pb.RemoveExtensionResponse> removeExtension(
-    ServiceCall call,
-    pb.RemoveExtensionRequest request,
-  ) => Future.value(pb.RemoveExtensionResponse());
-
-  @override
-  Future<pb.GetExtensionSettingsResponse> getExtensionSettings(
-    ServiceCall call,
-    pb.GetExtensionSettingsRequest request,
-  ) => Future.value(pb.GetExtensionSettingsResponse());
-
-  @override
-  Future<pb.SaveExtensionSettingsResponse> saveExtensionSettings(
-    ServiceCall call,
-    pb.SaveExtensionSettingsRequest request,
-  ) => Future.value(pb.SaveExtensionSettingsResponse());
-}
-
-/// Records every queued DownloadRequest and answers with taskId 42.
-class FakeDownloadService extends DownloadServiceBase {
-  static final List<proto.DownloadRequest> downloadRequests = [];
-
-  @override
-  Future<proto.DownloadResponse> download(
-    ServiceCall call,
-    proto.DownloadRequest request,
-  ) {
-    downloadRequests.add(request);
-    return Future.value(proto.DownloadResponse(taskId: 42));
-  }
-
-  @override
-  Future<proto.GetDownloadStatusResponse> getDownloadStatus(
-    ServiceCall call,
-    proto.GetDownloadStatusRequest request,
-  ) => Future.value(proto.GetDownloadStatusResponse());
-
-  @override
-  Future<proto.CancelDownloadResponse> cancelDownload(
-    ServiceCall call,
-    proto.CancelDownloadRequest request,
-  ) => Future.value(proto.CancelDownloadResponse());
-
-  @override
-  Future<proto.ResumeDownloadResponse> resumeDownload(
-    ServiceCall call,
-    proto.ResumeDownloadRequest request,
-  ) => Future.value(proto.ResumeDownloadResponse());
-
-  @override
-  Future<proto.PauseDownloadResponse> pauseDownload(
-    ServiceCall call,
-    proto.PauseDownloadRequest request,
-  ) => Future.value(proto.PauseDownloadResponse());
-
-  @override
-  Future<proto.GetAllDownloadsResponse> getAllDownloads(
-    ServiceCall call,
-    proto.GetAllDownloadsRequest request,
-  ) => Future.value(proto.GetAllDownloadsResponse());
-
-  @override
-  Future<proto.DeleteDownloadResponse> deleteDownload(
-    ServiceCall call,
-    proto.DeleteDownloadRequest request,
-  ) => Future.value(proto.DeleteDownloadResponse());
-
-  @override
-  Future<proto.ListTorrentResponse> listTorrent(
-    ServiceCall call,
-    proto.ListTorrentRequest request,
-  ) => Future.value(proto.ListTorrentResponse());
-
-  @override
-  Future<proto.AddTorrentResponse> addTorrent(
-    ServiceCall call,
-    proto.AddTorrentRequest request,
-  ) => Future.value(proto.AddTorrentResponse());
-
-  @override
-  Future<proto.DeleteTorrentResponse> deleteTorrent(
-    ServiceCall call,
-    proto.DeleteTorrentRequest request,
-  ) => Future.value(proto.DeleteTorrentResponse());
-
-  @override
-  Future<proto.AddMagnetResponse> addMagnet(
-    ServiceCall call,
-    proto.AddMagnetRequest request,
-  ) => Future.value(proto.AddMagnetResponse());
-
-  @override
-  Future<proto.UpdateDownloadStatusResponse> updateDownloadStatus(
-    ServiceCall call,
-    proto.UpdateDownloadStatusRequest request,
-  ) => Future.value(proto.UpdateDownloadStatusResponse());
-
-  @override
-  Future<proto.SetDownloadPriorityResponse> setDownloadPriority(
-    ServiceCall call,
-    proto.SetDownloadPriorityRequest request,
-  ) => Future.value(proto.SetDownloadPriorityResponse());
-
-  @override
-  Future<proto.SetDownloadConcurrentResponse> setDownloadConcurrent(
-    ServiceCall call,
-    proto.SetDownloadConcurrentRequest request,
-  ) => Future.value(proto.SetDownloadConcurrentResponse());
-
-  @override
-  Future<proto.ReorderDownloadsResponse> reorderDownloads(
-    ServiceCall call,
-    proto.ReorderDownloadsRequest request,
-  ) => Future.value(proto.ReorderDownloadsResponse());
-
-  @override
-  Future<proto.GetStorageStatsResponse> getStorageStats(
-    ServiceCall call,
-    proto.GetStorageStatsRequest request,
-  ) => Future.value(proto.GetStorageStatsResponse());
-
-  @override
-  Future<pb_download.GetDownloadsByPackageAndDetailUrlResponse>
-  getDownloadsByPackageAndDetailUrl(
-    ServiceCall call,
-    pb_download.GetDownloadsByPackageAndDetailUrlRequest request,
-  ) => Future.value(pb_download.GetDownloadsByPackageAndDetailUrlResponse());
-
-  @override
-  Future<pb_download.GetDownloadByPackageWatchUrlDetailUrlResponse>
-  getDownloadByPackageWatchUrlDetailUrl(
-    ServiceCall call,
-    pb_download.GetDownloadByPackageWatchUrlDetailUrlRequest request,
-  ) =>
-      Future.value(pb_download.GetDownloadByPackageWatchUrlDetailUrlResponse());
-
-  @override
-  Future<pb_common.ProbeMediaResponse> probeMedia(
-    ServiceCall call,
-    pb_common.ProbeMediaRequest request,
-  ) => Future.value(pb_common.ProbeMediaResponse());
-}
-
-/// Answers every path_provider call with a throwaway temp directory.
-class _FakePathProvider extends PathProviderPlatform {
-  _FakePathProvider(this._paths);
-  final Map<String, String> _paths;
-
-  @override
-  Future<String?> getTemporaryPath() async => _paths['getTemporaryPath'];
-
-  @override
-  Future<String?> getApplicationDocumentsPath() async =>
-      _paths['getApplicationDocumentsPath'];
-
-  @override
-  Future<String?> getApplicationSupportPath() async =>
-      _paths['getApplicationSupportPath'];
-
-  @override
-  Future<String?> getDownloadsPath() async => _paths['getDownloadsPath'];
 }

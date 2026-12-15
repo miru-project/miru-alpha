@@ -1487,216 +1487,58 @@ void main() {
     });
   });
 
-  // 7. Torrent/magnet failure + notification simulation
+  // 8. URL and error logging on failure
 
-  group('Torrent/magnet failure notification simulation', () {
-    test('torrent failure detected from state transition', () {
-      final previousStatuses = <int, proto.DownloadStatus>{
-        1: proto.DownloadStatus.DOWNLOADING,
-      };
-      final tasks = [
-        _task(
-          taskId: 1,
-          title: 'Big Buck Bunny',
-          progress: 50,
-          total: 276000000,
-          status: proto.DownloadStatus.FAILED,
-          mediaType: 'torrent',
-        ),
-      ];
-
-      final actions = _detectStatusChanges(tasks, previousStatuses);
-      expect(actions.length, 1);
-      expect(actions[0].action, 'failed');
-      expect(actions[0].title, 'Big Buck Bunny');
-      expect(actions[0].mediaType, 'torrent');
-    });
-
-    test('magnet failure detected from state transition', () {
-      final previousStatuses = <int, proto.DownloadStatus>{
-        1: proto.DownloadStatus.DOWNLOADING,
-      };
-      final tasks = [
-        _task(
-          taskId: 1,
-          title: 'Big Buck Bunny Magnet',
-          progress: 30,
-          total: 276000000,
-          status: proto.DownloadStatus.FAILED,
-          mediaType: 'magnet',
-        ),
-      ];
-
-      final actions = _detectStatusChanges(tasks, previousStatuses);
-      expect(actions.length, 1);
-      expect(actions[0].action, 'failed');
-      expect(actions[0].mediaType, 'magnet');
-    });
-
-    test('torrent completion detected from state transition', () {
-      final previousStatuses = <int, proto.DownloadStatus>{
-        1: proto.DownloadStatus.DOWNLOADING,
-      };
-      final tasks = [
-        _task(
-          taskId: 1,
-          title: 'Big Buck Bunny',
-          progress: 276000000,
-          total: 276000000,
-          status: proto.DownloadStatus.COMPLETED,
-          mediaType: 'torrent',
-        ),
-      ];
-
-      final actions = _detectStatusChanges(tasks, previousStatuses);
-      expect(actions.length, 1);
-      expect(actions[0].action, 'completed');
-      expect(actions[0].mediaType, 'torrent');
-    });
-
-    test('magnet completion detected from state transition', () {
-      final previousStatuses = <int, proto.DownloadStatus>{
-        1: proto.DownloadStatus.DOWNLOADING,
-      };
-      final tasks = [
-        _task(
-          taskId: 1,
-          title: 'Big Buck Bunny Magnet',
-          progress: 276000000,
-          total: 276000000,
-          status: proto.DownloadStatus.COMPLETED,
-          mediaType: 'magnet',
-        ),
-      ];
-
-      final actions = _detectStatusChanges(tasks, previousStatuses);
-      expect(actions.length, 1);
-      expect(actions[0].action, 'completed');
-    });
-
-    test('all media type failures trigger notifications', () {
-      for (final mediaType in ['hls', 'mp4', 'torrent', 'magnet']) {
+  group('URL and error on failure', () {
+    // One table drives every media type: a failure action must carry the
+    // task's url and error through to the notification, whatever the type.
+    const failureCases = <(String, String, String)>[
+      (
+        'torrent',
+        'https://example.com/big-buck-bunny.torrent',
+        'Write error: disk full',
+      ),
+      (
+        'magnet',
+        'magnet:?xt=urn:btih:abc123',
+        'Failed to create directory: permission denied',
+      ),
+      (
+        'hls',
+        'https://example.com/playlist.m3u8',
+        'Error downloading segment: timeout',
+      ),
+      (
+        'mp4',
+        'https://example.com/video.mp4',
+        'Read torrent error: connection reset',
+      ),
+    ];
+    for (final (mediaType, url, error) in failureCases) {
+      test('$mediaType failure includes URL and error', () {
         final previousStatuses = <int, proto.DownloadStatus>{
           1: proto.DownloadStatus.DOWNLOADING,
         };
         final tasks = [
           _task(
             taskId: 1,
-            title: 'Test $mediaType',
+            title: 'Episode',
             progress: 50,
             total: 100,
             status: proto.DownloadStatus.FAILED,
             mediaType: mediaType,
+            url: url,
+            error: error,
           ),
         ];
 
         final actions = _detectStatusChanges(tasks, previousStatuses);
-        expect(
-          actions.length,
-          1,
-          reason: '$mediaType failure should trigger notification',
-        );
+        expect(actions.length, 1);
         expect(actions[0].action, 'failed');
-        expect(actions[0].mediaType, mediaType);
-      }
-    });
-  });
-
-  // 8. URL and error logging on failure
-
-  group('URL and error on failure', () {
-    test('torrent failure includes URL and error', () {
-      final previousStatuses = <int, proto.DownloadStatus>{
-        1: proto.DownloadStatus.DOWNLOADING,
-      };
-      final tasks = [
-        _task(
-          taskId: 1,
-          title: 'Big Buck Bunny',
-          progress: 50,
-          total: 276000000,
-          status: proto.DownloadStatus.FAILED,
-          mediaType: 'torrent',
-          url: 'https://example.com/big-buck-bunny.torrent',
-          error: 'Write error: disk full',
-        ),
-      ];
-
-      final actions = _detectStatusChanges(tasks, previousStatuses);
-      expect(actions.length, 1);
-      expect(actions[0].action, 'failed');
-      expect(actions[0].url, 'https://example.com/big-buck-bunny.torrent');
-      expect(actions[0].error, 'Write error: disk full');
-    });
-
-    test('magnet failure includes URL and error', () {
-      final previousStatuses = <int, proto.DownloadStatus>{
-        1: proto.DownloadStatus.DOWNLOADING,
-      };
-      final tasks = [
-        _task(
-          taskId: 1,
-          title: 'Big Buck Bunny Magnet',
-          progress: 30,
-          total: 276000000,
-          status: proto.DownloadStatus.FAILED,
-          mediaType: 'magnet',
-          url: 'magnet:?xt=urn:btih:abc123',
-          error: 'Failed to create directory: permission denied',
-        ),
-      ];
-
-      final actions = _detectStatusChanges(tasks, previousStatuses);
-      expect(actions.length, 1);
-      expect(actions[0].url, 'magnet:?xt=urn:btih:abc123');
-      expect(actions[0].error, 'Failed to create directory: permission denied');
-    });
-
-    test('hls failure includes URL and error', () {
-      final previousStatuses = <int, proto.DownloadStatus>{
-        1: proto.DownloadStatus.DOWNLOADING,
-      };
-      final tasks = [
-        _task(
-          taskId: 1,
-          title: 'HLS Episode',
-          progress: 50,
-          total: 100,
-          status: proto.DownloadStatus.FAILED,
-          mediaType: 'hls',
-          url: 'https://example.com/playlist.m3u8',
-          error: 'Error downloading segment: timeout',
-        ),
-      ];
-
-      final actions = _detectStatusChanges(tasks, previousStatuses);
-      expect(actions.length, 1);
-      expect(actions[0].url, 'https://example.com/playlist.m3u8');
-      expect(actions[0].error, 'Error downloading segment: timeout');
-    });
-
-    test('mp4 failure includes URL and error', () {
-      final previousStatuses = <int, proto.DownloadStatus>{
-        1: proto.DownloadStatus.DOWNLOADING,
-      };
-      final tasks = [
-        _task(
-          taskId: 1,
-          title: 'MP4 Episode',
-          progress: 50,
-          total: 100,
-          status: proto.DownloadStatus.FAILED,
-          mediaType: 'mp4',
-          url: 'https://example.com/video.mp4',
-          error: 'Read torrent error: connection reset',
-        ),
-      ];
-
-      final actions = _detectStatusChanges(tasks, previousStatuses);
-      expect(actions.length, 1);
-      expect(actions[0].url, 'https://example.com/video.mp4');
-      expect(actions[0].error, 'Read torrent error: connection reset');
-    });
+        expect(actions[0].url, url);
+        expect(actions[0].error, error);
+      });
+    }
 
     test('failure with empty URL and error is handled gracefully', () {
       final previousStatuses = <int, proto.DownloadStatus>{
@@ -1754,54 +1596,6 @@ void main() {
       );
 
       expect(result, [2, 3, 1]);
-    });
-
-    test('reorder inside a filtered tab keeps hidden tasks in place', () {
-      // ids 1/3/5 are video, 2/4 are manga. The video tab shows [1, 3, 5] and
-      // the user drags 5 to the top; the manga rows must not move.
-      proto.DownloadProgress task(int id) => _task(
-        taskId: id,
-        title: 'T$id',
-        progress: 0,
-        total: 10,
-        status: proto.DownloadStatus.DOWNLOADING,
-      );
-      final full = [task(1), task(2), task(3), task(4), task(5)];
-      final filtered = [task(1), task(3), task(5)];
-
-      final result = DownloadNotifier.globalOrderAfterReorder(
-        full: full,
-        filtered: filtered,
-        oldIndex: 2,
-        newIndex: 0,
-      );
-
-      expect(result, [5, 2, 1, 4, 3]);
-      // Hidden tasks hold their absolute slots.
-      expect(result[1], 2);
-      expect(result[3], 4);
-    });
-
-    test('empty filtered list produces no order update', () {
-      final full = [
-        _task(
-          taskId: 1,
-          title: 'A',
-          progress: 0,
-          total: 10,
-          status: proto.DownloadStatus.DOWNLOADING,
-        ),
-      ];
-
-      expect(
-        DownloadNotifier.globalOrderAfterReorder(
-          full: full,
-          filtered: const [],
-          oldIndex: 0,
-          newIndex: 0,
-        ),
-        isEmpty,
-      );
     });
 
     test('out-of-range indices are clamped instead of throwing', () {

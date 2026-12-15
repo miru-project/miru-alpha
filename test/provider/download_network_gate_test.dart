@@ -13,191 +13,31 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:grpc/grpc.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
 import 'package:miru_alpha/miru_core/grpc_client.dart';
-import 'package:miru_alpha/miru_core/proto/generate/proto/download.pbgrpc.dart';
 import 'package:miru_alpha/miru_core/proto/proto.dart' as proto;
 import 'package:miru_alpha/provider/download_provider.dart';
 import 'package:miru_alpha/utils/core/miru_directory.dart';
 import 'package:miru_alpha/utils/store/miru_settings.dart';
 import 'package:path_provider_platform_interface/path_provider_platform_interface.dart';
 
-class _FakePathProvider extends PathProviderPlatform {
-  _FakePathProvider(this.paths);
-  final Map<String, String> paths;
-
-  @override
-  Future<String?> getApplicationDocumentsPath() async => paths['docs'];
-  @override
-  Future<String?> getTemporaryPath() async => paths['temp'];
-  @override
-  Future<String?> getApplicationSupportPath() async => paths['support'];
-  @override
-  Future<String?> getDownloadsPath() async => paths['downloads'];
-}
+import 'download_fakes.dart';
 
 /// Records the network type the channel last reported so the mock can be
 /// flipped mid-test.
 String _connectivityResult = 'mobile';
-
-class _FakeDownloadService extends DownloadServiceBase {
-  /// Task ids the client asked to pause — the safeguard's observable act.
-  final List<int> paused = [];
-
-  /// Task ids the client asked to resume.
-  final List<int> resumed = [];
-
-  @override
-  Future<proto.GetDownloadStatusResponse> getDownloadStatus(
-    ServiceCall call,
-    proto.GetDownloadStatusRequest request,
-  ) => Future.value(
-    proto.GetDownloadStatusResponse()
-      ..downloadStatus[1] = (proto.DownloadProgress()
-        ..taskId = 1
-        ..title = 'Run A'
-        ..package = 'test.pkg'
-        ..status = proto.DownloadStatus.DOWNLOADING
-        ..detailUrl = 'd-1')
-      ..downloadStatus[2] = (proto.DownloadProgress()
-        ..taskId = 2
-        ..title = 'Run B'
-        ..package = 'test.pkg'
-        ..status = proto.DownloadStatus.PAUSED
-        ..detailUrl = 'd-2'),
-  );
-
-  @override
-  Future<proto.GetAllDownloadsResponse> getAllDownloads(
-    ServiceCall call,
-    proto.GetAllDownloadsRequest request,
-  ) => Future.value(proto.GetAllDownloadsResponse());
-
-  @override
-  Future<proto.CancelDownloadResponse> cancelDownload(
-    ServiceCall call,
-    proto.CancelDownloadRequest request,
-  ) => Future.value(proto.CancelDownloadResponse());
-
-  @override
-  Future<proto.ResumeDownloadResponse> resumeDownload(
-    ServiceCall call,
-    proto.ResumeDownloadRequest request,
-  ) {
-    resumed.add(request.taskId);
-    return Future.value(proto.ResumeDownloadResponse());
-  }
-
-  @override
-  Future<proto.PauseDownloadResponse> pauseDownload(
-    ServiceCall call,
-    proto.PauseDownloadRequest request,
-  ) {
-    paused.add(request.taskId);
-    return Future.value(proto.PauseDownloadResponse());
-  }
-
-  @override
-  Future<proto.SetDownloadConcurrentResponse> setDownloadConcurrent(
-    ServiceCall call,
-    proto.SetDownloadConcurrentRequest request,
-  ) => Future.value(proto.SetDownloadConcurrentResponse());
-
-  @override
-  Future<proto.ReorderDownloadsResponse> reorderDownloads(
-    ServiceCall call,
-    proto.ReorderDownloadsRequest request,
-  ) => Future.value(proto.ReorderDownloadsResponse());
-
-  @override
-  Future<proto.SetDownloadPriorityResponse> setDownloadPriority(
-    ServiceCall call,
-    proto.SetDownloadPriorityRequest request,
-  ) => Future.value(proto.SetDownloadPriorityResponse());
-
-  @override
-  Future<proto.DeleteDownloadResponse> deleteDownload(
-    ServiceCall call,
-    proto.DeleteDownloadRequest request,
-  ) => Future.value(proto.DeleteDownloadResponse());
-
-  @override
-  Future<proto.UpdateDownloadStatusResponse> updateDownloadStatus(
-    ServiceCall call,
-    proto.UpdateDownloadStatusRequest request,
-  ) => Future.value(proto.UpdateDownloadStatusResponse());
-
-  @override
-  Future<proto.GetStorageStatsResponse> getStorageStats(
-    ServiceCall call,
-    proto.GetStorageStatsRequest request,
-  ) => Future.value(proto.GetStorageStatsResponse());
-
-  @override
-  Future<proto.GetDownloadsByPackageAndDetailUrlResponse>
-  getDownloadsByPackageAndDetailUrl(
-    ServiceCall call,
-    proto.GetDownloadsByPackageAndDetailUrlRequest request,
-  ) => Future.value(proto.GetDownloadsByPackageAndDetailUrlResponse());
-
-  @override
-  Future<proto.ListTorrentResponse> listTorrent(
-    ServiceCall call,
-    proto.ListTorrentRequest request,
-  ) => Future.value(proto.ListTorrentResponse());
-
-  @override
-  Future<proto.AddTorrentResponse> addTorrent(
-    ServiceCall call,
-    proto.AddTorrentRequest request,
-  ) => Future.value(proto.AddTorrentResponse());
-
-  @override
-  Future<proto.DeleteTorrentResponse> deleteTorrent(
-    ServiceCall call,
-    proto.DeleteTorrentRequest request,
-  ) => Future.value(proto.DeleteTorrentResponse());
-
-  @override
-  Future<proto.AddMagnetResponse> addMagnet(
-    ServiceCall call,
-    proto.AddMagnetRequest request,
-  ) => Future.value(proto.AddMagnetResponse());
-
-  @override
-  Future<proto.ProbeMediaResponse> probeMedia(
-    ServiceCall call,
-    proto.ProbeMediaRequest request,
-  ) => Future.value(proto.ProbeMediaResponse());
-
-  @override
-  Future<proto.GetDownloadByPackageWatchUrlDetailUrlResponse>
-  getDownloadByPackageWatchUrlDetailUrl(
-    ServiceCall call,
-    proto.GetDownloadByPackageWatchUrlDetailUrlRequest request,
-  ) => Future.value(proto.GetDownloadByPackageWatchUrlDetailUrlResponse());
-
-  @override
-  Future<proto.DownloadResponse> download(
-    ServiceCall call,
-    proto.DownloadRequest request,
-  ) => Future.value(proto.DownloadResponse(taskId: 1));
-}
-
-late _FakeDownloadService _fake;
 
 void main() {
   setUpAll(() async {
     MiruSettings.seedDefaultsForTest();
     final tmp = await Directory.systemTemp.createTemp('miru_gate_test');
     addTearDown(() => tmp.delete(recursive: true));
-    PathProviderPlatform.instance = _FakePathProvider({
+    PathProviderPlatform.instance = FakePathProvider({
       'docs': tmp.path,
       'temp': tmp.path,
       'support': tmp.path,
       'downloads': tmp.path,
     });
     await MiruDirectory.ensureInitialized();
-    _fake = _FakeDownloadService();
-    final server = Server.create(services: [_fake]);
+    final server = Server.create(services: [FakeDownloadService()]);
     await server.serve(port: 0);
     MiruGrpcClient.testHost = '127.0.0.1';
     MiruGrpcClient.testPort = server.port!;
@@ -223,10 +63,22 @@ void main() {
   });
 
   setUp(() {
-    // The fake service is shared across the file; each test measures its own
-    // act, so the recorders start empty.
-    _fake.paused.clear();
-    _fake.resumed.clear();
+    // The fixed two-task fixture: one running, one held. reset() also clears
+    // the request recorders each test measures.
+    FakeDownloadService.reset();
+    FakeDownloadService.seedRow(
+      1,
+      title: 'Run A',
+      status: proto.DownloadStatus.DOWNLOADING,
+      detailUrl: 'd-1',
+    );
+    FakeDownloadService.seedRow(
+      2,
+      title: 'Run B',
+      status: proto.DownloadStatus.PAUSED,
+      detailUrl: 'd-2',
+    );
+    FakeDownloadService.autoPromote = false;
     _connectivityResult = 'mobile';
     // The app's default policy is wifiOnly; a mobile-only device then HOLDS.
     MiruSettings.setSettingSync(SettingKey.downloadNetworkPolicy, 'wifiOnly');
@@ -311,7 +163,7 @@ void main() {
     await Future<void>.delayed(const Duration(milliseconds: 300));
 
     // The waiting entry (task 2, PAUSED) was NOT resumed.
-    expect(_fake.resumed, isEmpty);
+    expect(FakeDownloadService.resumedTaskIds, isEmpty);
   });
 
   test('walking out of wifi STOPS the running transfers', () async {
@@ -323,7 +175,7 @@ void main() {
     expect(await waitingForNetwork(container), isFalse);
     await Future<void>.delayed(const Duration(milliseconds: 100));
     // ignore: avoid_print
-    print('paused after wifi: ${_fake.paused}');
+    print('paused after wifi: ${FakeDownloadService.pausedTaskIds}');
 
     // The user walks out of wifi: the running transfer must be STOPPED, not
     // merely flagged — the safeguard fires on the connectivity event with no
@@ -343,7 +195,7 @@ void main() {
     }
     await Future<void>.delayed(const Duration(milliseconds: 200));
     expect(container.read(downloadProvider).value!.waitingForNetwork, isTrue);
-    expect(_fake.paused, [1]);
+    expect(FakeDownloadService.pausedTaskIds, [1]);
   });
 
   test('coming back to wifi REFILLS the freed slots', () async {
@@ -355,7 +207,7 @@ void main() {
     expect(await waitingForNetwork(container), isTrue);
     await Future<void>.delayed(const Duration(milliseconds: 200));
     // ignore: avoid_print
-    print('paused on mobile: ${_fake.paused}');
+    print('paused on mobile: ${FakeDownloadService.pausedTaskIds}');
 
     // Back on wifi: the held work takes the free slots again.
     _connectivityResult = 'wifi';
@@ -374,6 +226,6 @@ void main() {
     }
     await Future<void>.delayed(const Duration(milliseconds: 300));
     expect(container.read(downloadProvider).value!.waitingForNetwork, isFalse);
-    expect(_fake.resumed, isNotEmpty);
+    expect(FakeDownloadService.resumedTaskIds, isNotEmpty);
   });
 }

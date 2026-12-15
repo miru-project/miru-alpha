@@ -71,6 +71,12 @@ class DownloadNotifier extends _$DownloadNotifier {
 
   Timer? _pollTimer;
 
+  /// The 1s/3s backend confirm reads scheduled after a state-changing
+  /// action. Tracked so [build]'s onDispose can cancel them: left pending,
+  /// they outlive the container, fire against a dead ref, and stall the
+  /// test runner's shutdown.
+  final List<Timer> _confirmRefreshTimers = [];
+
   /// Tracks previous status of each task to detect status transitions.
   /// Used to detect torrent/magnet download failures.
   final Map<int, proto.DownloadStatus> _previousStatuses = {};
@@ -97,6 +103,7 @@ class DownloadNotifier extends _$DownloadNotifier {
       _subscription?.cancel();
       _networkSubscription?.cancel();
       _pollTimer?.cancel();
+      _cancelConfirmRefreshes();
     });
 
     return const AsyncLoading();
@@ -354,8 +361,7 @@ class DownloadNotifier extends _$DownloadNotifier {
         logger.info(
           'Network hold stopped ${forbidden.length} running transfer(s)',
         );
-        Future.delayed(const Duration(seconds: 1), refreshActiveStatus);
-        Future.delayed(const Duration(seconds: 3), refreshActiveStatus);
+        _scheduleConfirmRefreshes();
       }
       return;
     }
@@ -907,8 +913,7 @@ class DownloadNotifier extends _$DownloadNotifier {
       }
     }
     if (excess.isNotEmpty) {
-      Future.delayed(const Duration(seconds: 1), refreshActiveStatus);
-      Future.delayed(const Duration(seconds: 3), refreshActiveStatus);
+      _scheduleConfirmRefreshes();
     }
   }
 
@@ -975,8 +980,7 @@ class DownloadNotifier extends _$DownloadNotifier {
         logger.warning('resume into a free slot failed for ${task.taskId}: $e');
       }
     }
-    Future.delayed(const Duration(seconds: 1), refreshActiveStatus);
-    Future.delayed(const Duration(seconds: 3), refreshActiveStatus);
+    _scheduleConfirmRefreshes();
   }
 
   /// Pushes the stored concurrency setting to the backend WITHOUT writing
@@ -1071,8 +1075,7 @@ class DownloadNotifier extends _$DownloadNotifier {
           }
           _optimisticallyUpdateStatus(taskId, proto.DownloadStatus.DOWNLOADING);
           // Refresh from backend after short delay to confirm real state.
-          Future.delayed(const Duration(seconds: 1), refreshActiveStatus);
-          Future.delayed(const Duration(seconds: 3), refreshActiveStatus);
+          _scheduleConfirmRefreshes();
         case proto.DownloadAction.CANCEL:
           // Capture the task before the backend drops it, so we can clean up
           // its temporary files even if the status-transition stream never
@@ -1263,6 +1266,21 @@ class DownloadNotifier extends _$DownloadNotifier {
   /// Re-fetch active download status from the backend. Used after resume to
   /// pick up the real state the backend settled on (handles cases where the
   /// event stream is delayed or the backend re-queued the task).
+  /// Schedules the 1s/3s backend confirm reads that follow a state-changing
+  /// action, tracking each timer so dispose can cancel it.
+  void _scheduleConfirmRefreshes() {
+    for (final delay in const [Duration(seconds: 1), Duration(seconds: 3)]) {
+      _confirmRefreshTimers.add(Timer(delay, refreshActiveStatus));
+    }
+  }
+
+  void _cancelConfirmRefreshes() {
+    for (final timer in _confirmRefreshTimers) {
+      timer.cancel();
+    }
+    _confirmRefreshTimers.clear();
+  }
+
   Future<void> refreshActiveStatus() async {
     try {
       final statusRes = await MiruGrpcClient.downloadClient.getDownloadStatus(

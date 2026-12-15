@@ -13,7 +13,6 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:grpc/grpc.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
 import 'package:miru_alpha/miru_core/grpc_client.dart';
-import 'package:miru_alpha/miru_core/proto/generate/proto/download.pbgrpc.dart';
 import 'package:miru_alpha/miru_core/proto/proto.dart' as proto;
 import 'package:miru_alpha/provider/download/download_provider_helpers.dart';
 import 'package:miru_alpha/provider/download_provider.dart';
@@ -21,201 +20,21 @@ import 'package:miru_alpha/utils/core/miru_directory.dart';
 import 'package:miru_alpha/utils/store/miru_settings.dart';
 import 'package:path_provider_platform_interface/path_provider_platform_interface.dart';
 
-/// The package id every fake task carries; the detail entry key is
-/// `package|detailUrl`, so tasks sharing a seeded detail url belong to the
-/// same entry.
-const kTestPackage = 'test.pkg';
-
-class _FakePathProvider extends PathProviderPlatform {
-  _FakePathProvider(this.paths);
-  final Map<String, String> paths;
-
-  @override
-  Future<String?> getApplicationDocumentsPath() async => paths['docs'];
-  @override
-  Future<String?> getTemporaryPath() async => paths['temp'];
-  @override
-  Future<String?> getApplicationSupportPath() async => paths['support'];
-  @override
-  Future<String?> getDownloadsPath() async => paths['downloads'];
-}
-
-class _FakeDownloadService extends DownloadServiceBase {
-  static final Map<int, proto.DownloadStatus> statuses = {};
-  static final List<int> pausedTaskIds = [];
-  static final List<int> resumedTaskIds = [];
-  static final List<int> concurrentRequests = [];
-
-  /// The detail entry each task belongs to (`package|detailUrl`), so the
-  /// provider's per-entry accounting groups them the way the core does.
-  static final Map<int, String> detailUrls = {};
-
-  static void reset() {
-    statuses.clear();
-    pausedTaskIds.clear();
-    resumedTaskIds.clear();
-    concurrentRequests.clear();
-    detailUrls.clear();
-  }
-
-  proto.GetDownloadStatusResponse get _statusResponse {
-    final res = proto.GetDownloadStatusResponse();
-    for (final entry in statuses.entries) {
-      res.downloadStatus[entry.key] = proto.DownloadProgress(
-        taskId: entry.key,
-        status: entry.value,
-        priority: _priorityOf(entry.key),
-        package: kTestPackage,
-        detailUrl: detailUrls[entry.key] ?? '',
-      );
-    }
-    return res;
-  }
-
-  static int _priorityOf(int taskId) => _priorities[taskId] ?? 0;
-  static final Map<int, int> _priorities = {};
-
-  @override
-  Future<proto.GetDownloadStatusResponse> getDownloadStatus(
-    ServiceCall call,
-    proto.GetDownloadStatusRequest request,
-  ) => Future.value(_statusResponse);
-
-  @override
-  Future<proto.PauseDownloadResponse> pauseDownload(
-    ServiceCall call,
-    proto.PauseDownloadRequest request,
-  ) async {
-    pausedTaskIds.add(request.taskId);
-    statuses[request.taskId] = proto.DownloadStatus.PAUSED;
-    return proto.PauseDownloadResponse();
-  }
-
-  @override
-  Future<proto.ResumeDownloadResponse> resumeDownload(
-    ServiceCall call,
-    proto.ResumeDownloadRequest request,
-  ) async {
-    resumedTaskIds.add(request.taskId);
-    statuses[request.taskId] = proto.DownloadStatus.DOWNLOADING;
-    return proto.ResumeDownloadResponse();
-  }
-
-  @override
-  Future<proto.SetDownloadConcurrentResponse> setDownloadConcurrent(
-    ServiceCall call,
-    proto.SetDownloadConcurrentRequest request,
-  ) async {
-    concurrentRequests.add(request.maxConcurrent);
-    return proto.SetDownloadConcurrentResponse();
-  }
-
-  @override
-  Future<proto.GetAllDownloadsResponse> getAllDownloads(
-    ServiceCall call,
-    proto.GetAllDownloadsRequest request,
-  ) => Future.value(proto.GetAllDownloadsResponse());
-
-  @override
-  Future<proto.CancelDownloadResponse> cancelDownload(
-    ServiceCall call,
-    proto.CancelDownloadRequest request,
-  ) => Future.value(proto.CancelDownloadResponse());
-
-  @override
-  Future<proto.ReorderDownloadsResponse> reorderDownloads(
-    ServiceCall call,
-    proto.ReorderDownloadsRequest request,
-  ) => Future.value(proto.ReorderDownloadsResponse());
-
-  @override
-  Future<proto.SetDownloadPriorityResponse> setDownloadPriority(
-    ServiceCall call,
-    proto.SetDownloadPriorityRequest request,
-  ) => Future.value(proto.SetDownloadPriorityResponse());
-
-  @override
-  Future<proto.DeleteDownloadResponse> deleteDownload(
-    ServiceCall call,
-    proto.DeleteDownloadRequest request,
-  ) => Future.value(proto.DeleteDownloadResponse());
-
-  @override
-  Future<proto.UpdateDownloadStatusResponse> updateDownloadStatus(
-    ServiceCall call,
-    proto.UpdateDownloadStatusRequest request,
-  ) => Future.value(proto.UpdateDownloadStatusResponse());
-
-  @override
-  Future<proto.GetStorageStatsResponse> getStorageStats(
-    ServiceCall call,
-    proto.GetStorageStatsRequest request,
-  ) => Future.value(proto.GetStorageStatsResponse());
-
-  @override
-  Future<proto.GetDownloadsByPackageAndDetailUrlResponse>
-  getDownloadsByPackageAndDetailUrl(
-    ServiceCall call,
-    proto.GetDownloadsByPackageAndDetailUrlRequest request,
-  ) => Future.value(proto.GetDownloadsByPackageAndDetailUrlResponse());
-
-  @override
-  Future<proto.ListTorrentResponse> listTorrent(
-    ServiceCall call,
-    proto.ListTorrentRequest request,
-  ) => Future.value(proto.ListTorrentResponse());
-
-  @override
-  Future<proto.AddTorrentResponse> addTorrent(
-    ServiceCall call,
-    proto.AddTorrentRequest request,
-  ) => Future.value(proto.AddTorrentResponse());
-
-  @override
-  Future<proto.DeleteTorrentResponse> deleteTorrent(
-    ServiceCall call,
-    proto.DeleteTorrentRequest request,
-  ) => Future.value(proto.DeleteTorrentResponse());
-
-  @override
-  Future<proto.AddMagnetResponse> addMagnet(
-    ServiceCall call,
-    proto.AddMagnetRequest request,
-  ) => Future.value(proto.AddMagnetResponse());
-
-  @override
-  Future<proto.ProbeMediaResponse> probeMedia(
-    ServiceCall call,
-    proto.ProbeMediaRequest request,
-  ) => Future.value(proto.ProbeMediaResponse());
-
-  @override
-  Future<proto.GetDownloadByPackageWatchUrlDetailUrlResponse>
-  getDownloadByPackageWatchUrlDetailUrl(
-    ServiceCall call,
-    proto.GetDownloadByPackageWatchUrlDetailUrlRequest request,
-  ) => Future.value(proto.GetDownloadByPackageWatchUrlDetailUrlResponse());
-
-  @override
-  Future<proto.DownloadResponse> download(
-    ServiceCall call,
-    proto.DownloadRequest request,
-  ) => Future.value(proto.DownloadResponse(taskId: 1));
-}
+import 'download_fakes.dart';
 
 void main() {
   setUpAll(() async {
     MiruSettings.seedDefaultsForTest();
     final tmp = await Directory.systemTemp.createTemp('miru_cap_test');
     addTearDown(() => tmp.delete(recursive: true));
-    PathProviderPlatform.instance = _FakePathProvider({
+    PathProviderPlatform.instance = FakePathProvider({
       'docs': tmp.path,
       'temp': tmp.path,
       'support': tmp.path,
       'downloads': tmp.path,
     });
     await MiruDirectory.ensureInitialized();
-    final server = Server.create(services: [_FakeDownloadService()]);
+    final server = Server.create(services: [FakeDownloadService()]);
     await server.serve(port: 0);
     MiruGrpcClient.testHost = '127.0.0.1';
     MiruGrpcClient.testPort = server.port!;
@@ -234,8 +53,9 @@ void main() {
   });
 
   setUp(() {
-    _FakeDownloadService.reset();
-    _FakeDownloadService._priorities.clear();
+    FakeDownloadService.reset();
+    // Cap arithmetic is driven through the provider; the fake only records.
+    FakeDownloadService.autoPromote = false;
     MiruSettings.setSettingSync(SettingKey.downloadNetworkPolicy, 'both');
     MiruSettings.setSettingSync(SettingKey.downloadConcurrent, '3');
   });
@@ -248,9 +68,15 @@ void main() {
     Map<int, int> priorities = const {},
     Map<int, String> detailUrls = const {},
   }) {
-    _FakeDownloadService.statuses.addAll(tasks);
-    _FakeDownloadService._priorities.addAll(priorities);
-    _FakeDownloadService.detailUrls.addAll(detailUrls);
+    for (final entry in tasks.entries) {
+      FakeDownloadService.seedRow(
+        entry.key,
+        title: 'Task ${entry.key}',
+        status: entry.value,
+        priority: priorities[entry.key] ?? 0,
+        detailUrl: detailUrls[entry.key] ?? '',
+      );
+    }
   }
 
   Future<void> waitForFirstData(ProviderContainer container) async {
@@ -446,10 +272,10 @@ void main() {
       // The cap itself was pushed to the backend scheduler (the notifier
       // also re-pushes the stored cap when it connects, so the new value is
       // asserted by membership, not as the only request).
-      expect(_FakeDownloadService.concurrentRequests, contains(2));
+      expect(FakeDownloadService.concurrentRequests, contains(2));
       // The lowest-priority running transfers stopped first, in victim
       // order — the converting task (no slot, frontend-driven) untouched.
-      expect(_FakeDownloadService.pausedTaskIds, [4, 2]);
+      expect(FakeDownloadService.pausedTaskIds, [4, 2]);
       // The setting is what the user sees, so it must already read 2.
       expect(
         MiruSettings.getSettingSync<int>(SettingKey.downloadConcurrent),
@@ -471,7 +297,7 @@ void main() {
       state = container.read(downloadProvider).value!;
       expect(taskById(state, 4)!.status, proto.DownloadStatus.PAUSED);
       expect(taskById(state, 2)!.status, proto.DownloadStatus.PAUSED);
-      expect(_FakeDownloadService.pausedTaskIds, [4, 2]);
+      expect(FakeDownloadService.pausedTaskIds, [4, 2]);
     });
 
     test('a cap with room for every running task pauses nothing', () async {
@@ -486,8 +312,8 @@ void main() {
 
       await container.read(downloadProvider.notifier).setMaxConcurrent(5);
 
-      expect(_FakeDownloadService.concurrentRequests, contains(5));
-      expect(_FakeDownloadService.pausedTaskIds, isEmpty);
+      expect(FakeDownloadService.concurrentRequests, contains(5));
+      expect(FakeDownloadService.pausedTaskIds, isEmpty);
       final state = container.read(downloadProvider).value!;
       expect(taskById(state, 1)!.status, proto.DownloadStatus.DOWNLOADING);
       expect(taskById(state, 2)!.status, proto.DownloadStatus.DOWNLOADING);
@@ -516,11 +342,11 @@ void main() {
 
       // Connect PUSHES the cap but starts nothing: a launch never starts
       // transfers on its own, so all four entries are still held.
-      expect(_FakeDownloadService.resumedTaskIds, isEmpty);
+      expect(FakeDownloadService.resumedTaskIds, isEmpty);
 
       await container.read(downloadProvider.notifier).setMaxConcurrent(3);
 
-      expect(_FakeDownloadService.resumedTaskIds, [1, 2, 3]);
+      expect(FakeDownloadService.resumedTaskIds, [1, 2, 3]);
       // The held fourth stays held — it is the one entry Up Next lists.
       final held = container.read(downloadProvider).value!;
       expect(taskById(held, 4)!.status, proto.DownloadStatus.PAUSED);
@@ -537,7 +363,7 @@ void main() {
           proto.DownloadStatus.DOWNLOADING,
         );
       }
-      expect(_FakeDownloadService.resumedTaskIds, [1, 2, 3]);
+      expect(FakeDownloadService.resumedTaskIds, [1, 2, 3]);
     });
 
     test('a held entry whose detail entry already runs is skipped', () async {
@@ -556,7 +382,7 @@ void main() {
 
       // One entry running and one free slot, but the free slot belongs to
       // a held entry whose entry is already running.
-      expect(_FakeDownloadService.resumedTaskIds, isEmpty);
+      expect(FakeDownloadService.resumedTaskIds, isEmpty);
     });
 
     test('a full queue resumes nothing', () async {
@@ -577,7 +403,7 @@ void main() {
 
       await container.read(downloadProvider.notifier).setMaxConcurrent(2);
 
-      expect(_FakeDownloadService.resumedTaskIds, isEmpty);
+      expect(FakeDownloadService.resumedTaskIds, isEmpty);
       expect(
         taskById(container.read(downloadProvider).value!, 3)!.status,
         proto.DownloadStatus.PAUSED,
@@ -616,9 +442,9 @@ void main() {
       }
       subscription.close();
       // Nothing ran, and nothing was pushed.
-      expect(_FakeDownloadService.concurrentRequests, isEmpty);
-      expect(_FakeDownloadService.pausedTaskIds, isEmpty);
-      expect(_FakeDownloadService.resumedTaskIds, isEmpty);
+      expect(FakeDownloadService.concurrentRequests, isEmpty);
+      expect(FakeDownloadService.pausedTaskIds, isEmpty);
+      expect(FakeDownloadService.resumedTaskIds, isEmpty);
     });
   });
 }
