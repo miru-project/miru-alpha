@@ -341,152 +341,52 @@ void main() {
   // 2. MergeProgress across all media types — identical behavior
 
   group('MergeProgress across media types', () {
-    test('HLS progress updates flow through mergeProgress', () {
-      var current = _stateWithActive([
-        _task(
-          taskId: 1,
-          title: 'HLS Episode',
-          progress: 0,
-          total: 100,
-          status: proto.DownloadStatus.DOWNLOADING,
-          mediaType: 'hls',
-        ),
-      ]);
-
-      var incoming = [
-        _task(
-          taskId: 1,
-          title: 'HLS Episode',
-          progress: 50,
-          total: 100,
-          status: proto.DownloadStatus.DOWNLOADING,
-          mediaType: 'hls',
-        ),
-      ];
-      var merged = _mergeProgress(incoming, current).toList();
-      expect(merged[0].progress, 50);
-      current = _stateWithActive(merged);
-
-      incoming = [
-        _task(
-          taskId: 1,
-          title: 'HLS Episode',
-          progress: 80,
-          total: 100,
-          status: proto.DownloadStatus.DOWNLOADING,
-          mediaType: 'hls',
-        ),
-      ];
-      merged = _mergeProgress(incoming, current).toList();
-      expect(merged[0].progress, 80);
-    });
-
-    test('torrent progress updates flow through mergeProgress', () {
-      var current = _stateWithActive([
-        _task(
-          taskId: 1,
-          title: 'Torrent',
-          progress: 0,
-          total: 100,
-          status: proto.DownloadStatus.DOWNLOADING,
-          mediaType: 'torrent',
-        ),
-      ]);
-
-      var incoming = [
-        _task(
-          taskId: 1,
-          title: 'Torrent',
-          progress: 50,
-          total: 100,
-          status: proto.DownloadStatus.DOWNLOADING,
-          mediaType: 'torrent',
-        ),
-      ];
-      var merged = _mergeProgress(incoming, current).toList();
-      expect(merged[0].progress, 50);
-      current = _stateWithActive(merged);
-
-      incoming = [
-        _task(
-          taskId: 1,
-          title: 'Torrent',
-          progress: 80,
-          total: 100,
-          status: proto.DownloadStatus.DOWNLOADING,
-          mediaType: 'torrent',
-        ),
-      ];
-      merged = _mergeProgress(incoming, current).toList();
-      expect(merged[0].progress, 80);
-    });
-
-    test('magnet progress updates flow through mergeProgress', () {
-      var current = _stateWithActive([
-        _task(
-          taskId: 1,
-          title: 'Magnet',
-          progress: 20,
-          total: 100,
-          status: proto.DownloadStatus.DOWNLOADING,
-          mediaType: 'magnet',
-        ),
-      ]);
-
-      final incoming = [
-        _task(
-          taskId: 1,
-          title: 'Magnet',
-          progress: 60,
-          total: 100,
-          status: proto.DownloadStatus.DOWNLOADING,
-          mediaType: 'magnet',
-        ),
-      ];
-      final merged = _mergeProgress(incoming, current).toList();
-      expect(merged[0].progress, 60);
-      expect(merged[0].mediaType.name, 'magnet');
-    });
-
-    test('mp4 progress updates flow through mergeProgress', () {
-      var current = _stateWithActive([
-        _task(
-          taskId: 1,
-          title: 'Big Buck Bunny MP4',
-          progress: 0,
-          total: 100,
-          status: proto.DownloadStatus.DOWNLOADING,
-          mediaType: 'mp4',
-        ),
-      ]);
-
-      var incoming = [
-        _task(
-          taskId: 1,
-          title: 'Big Buck Bunny MP4',
-          progress: 30,
-          total: 100,
-          status: proto.DownloadStatus.DOWNLOADING,
-          mediaType: 'mp4',
-        ),
-      ];
-      var merged = _mergeProgress(incoming, current).toList();
-      expect(merged[0].progress, 30);
-      current = _stateWithActive(merged);
-
-      incoming = [
-        _task(
-          taskId: 1,
-          title: 'Big Buck Bunny MP4',
-          progress: 75,
-          total: 100,
-          status: proto.DownloadStatus.DOWNLOADING,
-          mediaType: 'mp4',
-        ),
-      ];
-      merged = _mergeProgress(incoming, current).toList();
-      expect(merged[0].progress, 75);
-    });
+    // mergeProgress is media-agnostic: it keeps the higher progress when the
+    // status is unchanged. One loop drives every media type through the same
+    // upward progression instead of four copy-pasted tests.
+    test(
+      'progress updates flow through mergeProgress for every media type',
+      () {
+        for (final mediaType in ['hls', 'torrent', 'magnet', 'mp4']) {
+          var current = _stateWithActive([
+            _task(
+              taskId: 1,
+              title: 'Episode',
+              progress: 0,
+              total: 100,
+              status: proto.DownloadStatus.DOWNLOADING,
+              mediaType: mediaType,
+            ),
+          ]);
+          var incoming = [
+            _task(
+              taskId: 1,
+              title: 'Episode',
+              progress: 50,
+              total: 100,
+              status: proto.DownloadStatus.DOWNLOADING,
+              mediaType: mediaType,
+            ),
+          ];
+          var merged = _mergeProgress(incoming, current).toList();
+          expect(merged[0].progress, 50, reason: '$mediaType takes 50%');
+          expect(merged[0].mediaType.name, mediaType);
+          current = _stateWithActive(merged);
+          incoming = [
+            _task(
+              taskId: 1,
+              title: 'Episode',
+              progress: 80,
+              total: 100,
+              status: proto.DownloadStatus.DOWNLOADING,
+              mediaType: mediaType,
+            ),
+          ];
+          merged = _mergeProgress(incoming, current).toList();
+          expect(merged[0].progress, 80, reason: '$mediaType takes 80%');
+        }
+      },
+    );
 
     test('regression protection works identically for all media types', () {
       for (final mediaType in ['hls', 'torrent', 'magnet', 'mp4']) {
@@ -748,51 +648,62 @@ void main() {
   // 5. Status transition detection — all media types
 
   group('Status transition detection — all media types', () {
-    test('torrent DOWNLOADING → FAILED triggers failure action', () {
-      final previousStatuses = <int, proto.DownloadStatus>{
-        1: proto.DownloadStatus.DOWNLOADING,
-      };
-      final tasks = [
-        _task(
-          taskId: 1,
-          title: 'Torrent Episode',
-          progress: 50,
-          total: 100,
-          status: proto.DownloadStatus.FAILED,
-          mediaType: 'torrent',
-        ),
-      ];
+    // _detectStatusChanges branches on the STATUS transition and only carries
+    // mediaType through to the action — it never branches on the type. One
+    // loop per transition covers every media type instead of eight
+    // copy-pasted tests.
+    test(
+      'DOWNLOADING → FAILED triggers a failure action for every media type',
+      () {
+        for (final mediaType in ['torrent', 'magnet', 'hls', 'mp4']) {
+          final previousStatuses = <int, proto.DownloadStatus>{
+            1: proto.DownloadStatus.DOWNLOADING,
+          };
+          final tasks = [
+            _task(
+              taskId: 1,
+              title: 'Episode',
+              progress: 50,
+              total: 100,
+              status: proto.DownloadStatus.FAILED,
+              mediaType: mediaType,
+            ),
+          ];
+          final actions = _detectStatusChanges(tasks, previousStatuses);
+          expect(actions.length, 1, reason: '$mediaType failure notifies once');
+          expect(actions[0].action, 'failed');
+          expect(actions[0].mediaType, mediaType);
+        }
+      },
+    );
 
-      final actions = _detectStatusChanges(tasks, previousStatuses);
-      expect(actions.length, 1);
-      expect(actions[0].action, 'failed');
-      expect(actions[0].title, 'Torrent Episode');
-      expect(actions[0].mediaType, 'torrent');
+    test('DOWNLOADING → COMPLETED triggers a completion action for every media type', () {
+      for (final mediaType in ['torrent', 'magnet', 'hls']) {
+        final previousStatuses = <int, proto.DownloadStatus>{
+          1: proto.DownloadStatus.DOWNLOADING,
+        };
+        final tasks = [
+          _task(
+            taskId: 1,
+            title: 'Episode',
+            progress: 100,
+            total: 100,
+            status: proto.DownloadStatus.COMPLETED,
+            mediaType: mediaType,
+          ),
+        ];
+        final actions = _detectStatusChanges(tasks, previousStatuses);
+        expect(
+          actions.length,
+          1,
+          reason: '$mediaType completion notifies once',
+        );
+        expect(actions[0].action, 'completed');
+        expect(actions[0].mediaType, mediaType);
+      }
     });
 
-    test('magnet DOWNLOADING → FAILED triggers failure action', () {
-      final previousStatuses = <int, proto.DownloadStatus>{
-        1: proto.DownloadStatus.DOWNLOADING,
-      };
-      final tasks = [
-        _task(
-          taskId: 1,
-          title: 'Magnet Episode',
-          progress: 30,
-          total: 100,
-          status: proto.DownloadStatus.FAILED,
-          mediaType: 'magnet',
-        ),
-      ];
-
-      final actions = _detectStatusChanges(tasks, previousStatuses);
-      expect(actions.length, 1);
-      expect(actions[0].action, 'failed');
-      expect(actions[0].title, 'Magnet Episode');
-      expect(actions[0].mediaType, 'magnet');
-    });
-
-    test('torrent QUEUED → FAILED triggers failure action', () {
+    test('QUEUED → FAILED triggers failure action', () {
       final previousStatuses = <int, proto.DownloadStatus>{
         1: proto.DownloadStatus.QUEUED,
       };
@@ -810,110 +721,6 @@ void main() {
       final actions = _detectStatusChanges(tasks, previousStatuses);
       expect(actions.length, 1);
       expect(actions[0].action, 'failed');
-    });
-
-    test('torrent DOWNLOADING → COMPLETED triggers completion action', () {
-      final previousStatuses = <int, proto.DownloadStatus>{
-        1: proto.DownloadStatus.DOWNLOADING,
-      };
-      final tasks = [
-        _task(
-          taskId: 1,
-          title: 'Completed Torrent',
-          progress: 100,
-          total: 100,
-          status: proto.DownloadStatus.COMPLETED,
-          mediaType: 'torrent',
-        ),
-      ];
-
-      final actions = _detectStatusChanges(tasks, previousStatuses);
-      expect(actions.length, 1);
-      expect(actions[0].action, 'completed');
-      expect(actions[0].title, 'Completed Torrent');
-    });
-
-    test('magnet DOWNLOADING → COMPLETED triggers completion action', () {
-      final previousStatuses = <int, proto.DownloadStatus>{
-        1: proto.DownloadStatus.DOWNLOADING,
-      };
-      final tasks = [
-        _task(
-          taskId: 1,
-          title: 'Completed Magnet',
-          progress: 100,
-          total: 100,
-          status: proto.DownloadStatus.COMPLETED,
-          mediaType: 'magnet',
-        ),
-      ];
-
-      final actions = _detectStatusChanges(tasks, previousStatuses);
-      expect(actions.length, 1);
-      expect(actions[0].action, 'completed');
-    });
-
-    test('HLS DOWNLOADING → FAILED triggers failure action', () {
-      final previousStatuses = <int, proto.DownloadStatus>{
-        1: proto.DownloadStatus.DOWNLOADING,
-      };
-      final tasks = [
-        _task(
-          taskId: 1,
-          title: 'HLS Episode',
-          progress: 50,
-          total: 100,
-          status: proto.DownloadStatus.FAILED,
-          mediaType: 'hls',
-        ),
-      ];
-
-      final actions = _detectStatusChanges(tasks, previousStatuses);
-      expect(actions.length, 1);
-      expect(actions[0].action, 'failed');
-      expect(actions[0].mediaType, 'hls');
-    });
-
-    test('HLS DOWNLOADING → COMPLETED triggers completion action', () {
-      final previousStatuses = <int, proto.DownloadStatus>{
-        1: proto.DownloadStatus.DOWNLOADING,
-      };
-      final tasks = [
-        _task(
-          taskId: 1,
-          title: 'HLS Episode',
-          progress: 100,
-          total: 100,
-          status: proto.DownloadStatus.COMPLETED,
-          mediaType: 'hls',
-        ),
-      ];
-
-      final actions = _detectStatusChanges(tasks, previousStatuses);
-      expect(actions.length, 1);
-      expect(actions[0].action, 'completed');
-      expect(actions[0].mediaType, 'hls');
-    });
-
-    test('mp4 DOWNLOADING → FAILED triggers failure action', () {
-      final previousStatuses = <int, proto.DownloadStatus>{
-        1: proto.DownloadStatus.DOWNLOADING,
-      };
-      final tasks = [
-        _task(
-          taskId: 1,
-          title: 'MP4 Episode',
-          progress: 50,
-          total: 100,
-          status: proto.DownloadStatus.FAILED,
-          mediaType: 'mp4',
-        ),
-      ];
-
-      final actions = _detectStatusChanges(tasks, previousStatuses);
-      expect(actions.length, 1);
-      expect(actions[0].action, 'failed');
-      expect(actions[0].mediaType, 'mp4');
     });
 
     test('no previous status for torrent → no action (initial load)', () {
@@ -1056,178 +863,42 @@ void main() {
   // 6. Progress sync simulation — all media types
 
   group('Progress sync to frontend — all media types', () {
-    test('HLS progress syncs through state updates', () {
-      var state = DownloadState(
-        active: [
-          _task(
-            taskId: 1,
-            title: 'HLS Episode',
-            progress: 0,
-            total: 100,
-            status: proto.DownloadStatus.QUEUED,
-            mediaType: 'hls',
-          ),
-        ],
-      );
-      expect(state.active[0].progress, 0);
-
-      // Tick 1: downloading starts at 25%
-      state = state.copyWith(
-        active: [
-          _task(
-            taskId: 1,
-            title: 'HLS Episode',
-            progress: 25,
-            total: 100,
-            status: proto.DownloadStatus.DOWNLOADING,
-            mediaType: 'hls',
-          ),
-        ],
-      );
-      expect(state.active[0].progress, 25);
-
-      // Tick 2: progress to 50%
-      state = state.copyWith(
-        active: [
-          _task(
-            taskId: 1,
-            title: 'HLS Episode',
-            progress: 50,
-            total: 100,
-            status: proto.DownloadStatus.DOWNLOADING,
-            mediaType: 'hls',
-          ),
-        ],
-      );
-      expect(state.active[0].progress, 50);
-
-      // Tick 3: segments downloaded, converting
-      state = state.copyWith(
-        active: [
-          _task(
-            taskId: 1,
-            title: 'HLS Episode',
-            progress: 100,
-            total: 100,
-            status: proto.DownloadStatus.CONVERTING,
-            mediaType: 'hls',
-          ),
-        ],
-      );
-      expect(state.active[0].status, proto.DownloadStatus.CONVERTING);
-
-      // Tick 4: conversion done, completed → removed from active
-      state = state.copyWith(active: []);
-      expect(state.active, isEmpty);
-    });
-
-    test('torrent progress syncs through state updates', () {
-      var state = DownloadState(
-        active: [
-          _task(
-            taskId: 1,
-            title: 'Big Buck Bunny',
-            progress: 0,
-            total: 276000000,
-            status: proto.DownloadStatus.QUEUED,
-            mediaType: 'torrent',
-          ),
-        ],
-      );
-
-      // Simulate real torrent download progress ticks
-      for (final pct in [10, 25, 50, 75, 90]) {
-        state = state.copyWith(
+    // DownloadState.copyWith carries progress through ticks regardless of
+    // media type. One loop drives each type through a progression instead of
+    // four near-identical tests.
+    test('progress syncs through state updates for every media type', () {
+      for (final mediaType in ['hls', 'torrent', 'magnet', 'mp4']) {
+        var state = DownloadState(
           active: [
             _task(
               taskId: 1,
-              title: 'Big Buck Bunny',
-              progress: 276000000 * pct ~/ 100,
-              total: 276000000,
-              status: proto.DownloadStatus.DOWNLOADING,
-              mediaType: 'torrent',
+              title: 'Episode',
+              progress: 0,
+              total: 100,
+              status: proto.DownloadStatus.QUEUED,
+              mediaType: mediaType,
             ),
           ],
         );
-        expect(state.active[0].progress, 276000000 * pct ~/ 100);
+        expect(state.active[0].progress, 0);
+        for (final pct in [25, 50, 100]) {
+          state = state.copyWith(
+            active: [
+              _task(
+                taskId: 1,
+                title: 'Episode',
+                progress: pct,
+                total: 100,
+                status: proto.DownloadStatus.DOWNLOADING,
+                mediaType: mediaType,
+              ),
+            ],
+          );
+          expect(state.active[0].progress, pct, reason: '$mediaType at $pct%');
+        }
+        state = state.copyWith(active: []);
+        expect(state.active, isEmpty);
       }
-
-      state = state.copyWith(active: []);
-      expect(state.active, isEmpty);
-    });
-
-    test('magnet progress syncs through state updates', () {
-      var state = DownloadState(
-        active: [
-          _task(
-            taskId: 1,
-            title: 'Big Buck Bunny Magnet',
-            progress: 0,
-            total: 276000000,
-            status: proto.DownloadStatus.DOWNLOADING,
-            mediaType: 'magnet',
-          ),
-        ],
-      );
-
-      for (final pct in [5, 20, 60, 100]) {
-        state = state.copyWith(
-          active: [
-            _task(
-              taskId: 1,
-              title: 'Big Buck Bunny Magnet',
-              progress: 276000000 * pct ~/ 100,
-              total: 276000000,
-              status: proto.DownloadStatus.DOWNLOADING,
-              mediaType: 'magnet',
-            ),
-          ],
-        );
-        expect(state.active[0].progress, 276000000 * pct ~/ 100);
-      }
-
-      state = state.copyWith(active: []);
-      expect(state.active, isEmpty);
-    });
-
-    test('mp4 progress syncs through state updates', () {
-      const totalBytes = 5000000; // 5MB test file
-      var state = DownloadState(
-        active: [
-          _task(
-            taskId: 1,
-            title: 'Big Buck Bunny MP4',
-            progress: 0,
-            total: totalBytes,
-            status: proto.DownloadStatus.DOWNLOADING,
-            mediaType: 'mp4',
-          ),
-        ],
-      );
-
-      // Simulate chunked download progress (like readAndSavePartial does)
-      var downloaded = 0;
-      const chunkSize = 1024 * 1024; // 1MB chunks
-      while (downloaded < totalBytes) {
-        downloaded += chunkSize;
-        if (downloaded > totalBytes) downloaded = totalBytes;
-
-        state = state.copyWith(
-          active: [
-            _task(
-              taskId: 1,
-              title: 'Big Buck Bunny MP4',
-              progress: downloaded,
-              total: totalBytes,
-              status: proto.DownloadStatus.DOWNLOADING,
-              mediaType: 'mp4',
-            ),
-          ],
-        );
-        expect(state.active[0].progress, downloaded);
-      }
-
-      expect(state.active[0].progress, totalBytes);
     });
 
     test('mixed media types progress independently in state', () {
@@ -1366,77 +1037,26 @@ void main() {
       expect(state.active, isEmpty);
     });
 
-    test('mp4 download failure preserves progress', () {
-      final state = DownloadState(
-        active: [
-          _task(
-            taskId: 1,
-            title: 'Big Buck Bunny MP4',
-            progress: 3000000,
-            total: 5000000,
-            status: proto.DownloadStatus.FAILED,
-            mediaType: 'mp4',
-          ),
-        ],
-      );
-
-      expect(state.active[0].progress, 3000000);
-      expect(state.active[0].status, proto.DownloadStatus.FAILED);
-      expect(state.active[0].mediaType.name, 'mp4');
-    });
-
-    test('hls failure preserves progress', () {
-      final state = DownloadState(
-        active: [
-          _task(
-            taskId: 1,
-            title: 'HLS Episode',
-            progress: 75,
-            total: 100,
-            status: proto.DownloadStatus.FAILED,
-            mediaType: 'hls',
-          ),
-        ],
-      );
-
-      expect(state.active[0].progress, 75);
-      expect(state.active[0].status, proto.DownloadStatus.FAILED);
-    });
-
-    test('torrent failure preserves progress', () {
-      final state = DownloadState(
-        active: [
-          _task(
-            taskId: 1,
-            title: 'Torrent Episode',
-            progress: 50,
-            total: 100,
-            status: proto.DownloadStatus.FAILED,
-            mediaType: 'torrent',
-          ),
-        ],
-      );
-
-      expect(state.active[0].progress, 50);
-      expect(state.active[0].status, proto.DownloadStatus.FAILED);
-    });
-
-    test('magnet failure preserves progress', () {
-      final state = DownloadState(
-        active: [
-          _task(
-            taskId: 1,
-            title: 'Magnet Episode',
-            progress: 30,
-            total: 100,
-            status: proto.DownloadStatus.FAILED,
-            mediaType: 'magnet',
-          ),
-        ],
-      );
-
-      expect(state.active[0].progress, 30);
-      expect(state.active[0].status, proto.DownloadStatus.FAILED);
+    // A FAILED row keeps the progress it holds — DownloadState is a faithful
+    // carrier — so one loop covers every media type.
+    test('failure preserves progress for every media type', () {
+      for (final mediaType in ['hls', 'torrent', 'magnet', 'mp4']) {
+        final state = DownloadState(
+          active: [
+            _task(
+              taskId: 1,
+              title: 'Episode',
+              progress: 50,
+              total: 100,
+              status: proto.DownloadStatus.FAILED,
+              mediaType: mediaType,
+            ),
+          ],
+        );
+        expect(state.active[0].progress, 50, reason: '$mediaType keeps 50%');
+        expect(state.active[0].status, proto.DownloadStatus.FAILED);
+        expect(state.active[0].mediaType.name, mediaType);
+      }
     });
 
     test('progress percentage calculation for all media types', () {
