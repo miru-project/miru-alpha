@@ -873,10 +873,12 @@ class DownloadNotifier extends _$DownloadNotifier {
   Future<void> _replanConcurrency() async {
     final cap = maxConcurrent;
     await _pushConcurrencyCap();
-    // Shrink first (pause what the new cap cannot hold), then fill: a cap
-    // with room must start the work it made room for, in both directions.
+    // Shrink only. Growing is the backend's job: `SetMaxConcurrent` demotes
+    // the excess to QUEUED and its scheduler promotes QUEUED work into the
+    // freed slots. A PAUSED task is the USER's pause and is never resumed
+    // by a cap change -- the old `_fillFreeSlots(cap)` here resumed every
+    // paused download the moment the cap left room for it.
     await _pauseBeyondCap(cap);
-    await _fillFreeSlots(cap);
   }
 
   /// Stops the transfers the new cap has no room for, from HERE.
@@ -917,13 +919,11 @@ class DownloadNotifier extends _$DownloadNotifier {
     }
   }
 
-  /// Fills the slots a cap now leaves FREE with the entries the app is
-  /// holding (Paused), in the active list's priority order.
+  /// Resumes held (Paused) entries into free slots, in the active list's
+  /// priority order. Only the network hold's release calls it, always with
+  /// [onlyTaskIds] -- a cap change must NOT resume what the user paused.
   ///
-  /// A cap is a statement about how much work may run, so raising it — or
-  /// re-stating it over a held queue — must START the waiting work rather
-  /// than leave the slots empty: only then is "Up Next has content only
-  /// when the slots are full" true. Entries are counted the way the
+  /// Entries are counted the way the
   /// backend counts them (one running task per detail entry, capped
   /// globally), and a held entry whose entry already runs is skipped so
   /// the backend's own per-entry rule is never violated.

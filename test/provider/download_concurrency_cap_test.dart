@@ -321,11 +321,10 @@ void main() {
   });
 
   group('slot fill on cap change', () {
-    test('a cap with free slots starts the held entries, in order', () async {
-      // The reported case: four entries held and nothing running. The
-      // connect re-plan fills the two slots the stored cap (2) allows;
-      // raising the cap to 3 starts one more, and the fourth waits — so
-      // Up Next has content only because the slots are full.
+    test('raising the cap never resumes a paused download', () async {
+      // The reported bug: the user paused downloads, then raised the cap
+      // and every paused one started again. A PAUSED task is the user's
+      // pause; free slots are the backend's to fill from QUEUED work.
       final container = ProviderContainer();
       addTearDown(container.dispose);
       MiruSettings.setSettingSync(SettingKey.downloadConcurrent, '2');
@@ -339,31 +338,15 @@ void main() {
         detailUrls: {1: 'd-1', 2: 'd-2', 3: 'd-3', 4: 'd-4'},
       );
       await waitForFirstData(container);
-
-      // Connect PUSHES the cap but starts nothing: a launch never starts
-      // transfers on its own, so all four entries are still held.
       expect(FakeDownloadService.resumedTaskIds, isEmpty);
 
       await container.read(downloadProvider.notifier).setMaxConcurrent(3);
 
-      expect(FakeDownloadService.resumedTaskIds, [1, 2, 3]);
-      // The held fourth stays held — it is the one entry Up Next lists.
-      final held = container.read(downloadProvider).value!;
-      expect(taskById(held, 4)!.status, proto.DownloadStatus.PAUSED);
-      // The resumed three show as running on the optimistic write, and the
-      // refresh confirms it (the fake flips the status to Downloading).
-      for (final id in [1, 2, 3]) {
-        expect(taskById(held, id)!.status, proto.DownloadStatus.DOWNLOADING);
+      expect(FakeDownloadService.resumedTaskIds, isEmpty);
+      final state = container.read(downloadProvider).value!;
+      for (final id in [1, 2, 3, 4]) {
+        expect(taskById(state, id)!.status, proto.DownloadStatus.PAUSED);
       }
-      await Future<void>.delayed(const Duration(seconds: 4));
-      final refreshed = container.read(downloadProvider).value!;
-      for (final id in [1, 2, 3]) {
-        expect(
-          taskById(refreshed, id)!.status,
-          proto.DownloadStatus.DOWNLOADING,
-        );
-      }
-      expect(FakeDownloadService.resumedTaskIds, [1, 2, 3]);
     });
 
     test('a held entry whose detail entry already runs is skipped', () async {
