@@ -93,10 +93,10 @@ packages:
     dependency: transitive
     description:
       name: code_forge
-      sha256: "5f35ce2f9d703b49303086ec64d04a7217963494126f97d840f84139283a545a"
+      sha256: c709dba738ee1dfd8a109bb35cd3986c87ad7c5dff6b9613ecc45e2ba9b3abe7
       url: "https://pub.dev"
     source: hosted
-    version: "11.7.1"
+    version: "12.2.0"
   collection:
     dependency: transitive
     description:
@@ -105,6 +105,22 @@ packages:
       url: "https://pub.dev"
     source: hosted
     version: "1.19.1"
+  connectivity_plus:
+    dependency: transitive
+    description:
+      name: connectivity_plus
+      sha256: d7749fd36d8b404a4935612b94eca7c3ce3705377ab678e24ff2a4301436f741
+      url: "https://pub.dev"
+    source: hosted
+    version: "7.3.2"
+  connectivity_plus_platform_interface:
+    dependency: transitive
+    description:
+      name: connectivity_plus_platform_interface
+      sha256: "3c09627c536d22fd24691a905cdd8b14520de69da52c7a97499c8be5284a32ed"
+      url: "https://pub.dev"
+    source: hosted
+    version: "2.1.0"
   cross_file:
     dependency: transitive
     description:
@@ -788,6 +804,14 @@ packages:
       url: "https://pub.dev"
     source: hosted
     version: "1.0.0"
+  nm:
+    dependency: transitive
+    description:
+      name: nm
+      sha256: "2ae480aa3379716b8bb58dfebb168e2919394c92b629efaaa0baaa5d140786e6"
+      url: "https://pub.dev"
+    source: hosted
+    version: "0.6.0"
   objective_c:
     dependency: transitive
     description:
@@ -1577,5 +1601,5 @@ packages:
     source: hosted
     version: "3.1.4"
 sdks:
-  dart: ">=3.14.0 <4.0.0"
+  dart: ">=3.14.2 <4.0.0"
   flutter: ">=3.50.0"
