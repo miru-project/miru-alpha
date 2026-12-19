@@ -71,12 +71,7 @@ class DownloadsScreenHeader extends StatelessWidget {
       padding: const EdgeInsets.only(left: 8),
       child: Text(
         value,
-        style: typography.body.xs2.copyWith(
-          fontSize: 11,
-          height: 14 / 11,
-          fontWeight: FontWeight.w500,
-          color: colors.mutedForeground,
-        ),
+        style: typography.body.xs2.copyWith(color: colors.mutedForeground),
       ),
     );
 
@@ -120,10 +115,9 @@ class DownloadsScreenHeader extends StatelessWidget {
                             title,
                             maxLines: 1,
                             overflow: TextOverflow.ellipsis,
-                            style: const TextStyle(
+                            style: typography.body.lg.copyWith(
                               fontWeight: FontWeight.w600,
-                              fontSize: 20,
-                              height: 26 / 20,
+                              height: 1.3,
                             ),
                           ),
                         ),
@@ -134,9 +128,6 @@ class DownloadsScreenHeader extends StatelessWidget {
                             overflow: TextOverflow.ellipsis,
                             // The design's `text-label-sm`: 11px/500.
                             style: typography.body.xs2.copyWith(
-                              fontSize: 11,
-                              height: 14 / 11,
-                              fontWeight: FontWeight.w500,
                               color: colors.mutedForeground,
                             ),
                           ),
@@ -152,10 +143,9 @@ class DownloadsScreenHeader extends StatelessWidget {
                             // The design's page title is `title-lg`: 20px/600
                             // (26 line). The 24px/bold read heavier than every
                             // mock of the downloads area.
-                            style: const TextStyle(
+                            style: typography.body.lg.copyWith(
                               fontWeight: FontWeight.w600,
-                              fontSize: 20,
-                              height: 26 / 20,
+                              height: 1.3,
                             ),
                           ),
                         ),
@@ -299,11 +289,7 @@ FButtonContentBuilder downloadButtonLabel(String label) =>
         label,
         maxLines: 1,
         overflow: TextOverflow.ellipsis,
-        style: TextStyle(
-          fontSize: 12,
-          height: 16 / 12,
-          fontWeight: FontWeight.w500,
-        ),
+        style: textStyle,
       ),
     );
 
@@ -326,9 +312,6 @@ class FormatBadge extends StatelessWidget {
       child: Text(
         label,
         style: context.theme.typography.body.xs2.copyWith(
-          fontSize: 11,
-          height: 14 / 11,
-          fontWeight: FontWeight.w500,
           color: colors.mutedForeground,
         ),
       ),
@@ -383,8 +366,7 @@ class DownloadCoverPlaceholder extends StatelessWidget {
         initial,
         style: context.theme.typography.body.xs.copyWith(
           color: colors.mutedForeground,
-          fontWeight: FontWeight.bold,
-          fontSize: 13,
+          fontWeight: FontWeight.w600,
         ),
       ),
     );

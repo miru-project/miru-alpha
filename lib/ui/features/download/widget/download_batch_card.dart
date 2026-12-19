@@ -1,12 +1,13 @@
 import 'package:flutter_hooks/flutter_hooks.dart';
 import 'package:forui/forui.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:miru_alpha/ui/core/index.dart';
 import 'package:miru_alpha/ui/core/widget/miru_card.dart';
 import 'package:miru_alpha/ui/features/download/downloads_models.dart';
+import 'package:miru_alpha/ui/features/download/widget/app_chip_rail.dart';
 import 'package:miru_alpha/ui/features/download/widget/downloads_chrome.dart';
 import 'package:miru_alpha/ui/features/download/widget/downloads_hub_widgets.dart'
     show HubGripIcon;
+import 'package:miru_alpha/ui/features/history_favorite/shared/list_helpers.dart';
 import 'package:miru_alpha/utils/core/i18n.dart';
 import 'package:miru_alpha/utils/download/size_format.dart';
 import 'package:miru_alpha/utils/theme/download_colors.dart';
@@ -14,6 +15,12 @@ import 'package:miru_alpha/utils/theme/download_colors.dart';
 /// One series' worth of queued work on the Full Queue screen: the batch is
 /// the reorder, pause and remove unit, with its per-episode samples one tap
 /// deeper.
+///
+/// The collapsed row has ONE height in every state: grip · cover · title
+/// over one meta line · one state action · overflow. The whole tile is the
+/// primary target (tap shows the items, long-press opens every action);
+/// the state (issues, paused, downloading) rides in the meta line, never
+/// as a badge that squeezes the title.
 class DownloadBatchCard extends StatelessWidget {
   const DownloadBatchCard({
     super.key,
@@ -33,6 +40,7 @@ class DownloadBatchCard extends StatelessWidget {
     this.onPrioritizeSample,
     this.onRefreshSample,
     this.onCancelSample,
+    this.onEnterSelect,
     this.queueBadgeCount,
     this.dragIndex,
   });
@@ -41,9 +49,9 @@ class DownloadBatchCard extends StatelessWidget {
   final bool selectMode;
   final bool selected;
 
-  /// Whether the move-to-top affordance shows: only for a WAITING batch
-  /// that is not already the first waiting one. The view computes it —
-  /// the card can't rank itself within the list.
+  /// Whether "Move to top" is offered: only for a WAITING batch that is not
+  /// already the first waiting one. The view computes it — the card can't
+  /// rank itself within the list.
   final bool canMoveTop;
   final VoidCallback onToggleExpanded;
   final VoidCallback onToggleSelected;
@@ -51,531 +59,405 @@ class DownloadBatchCard extends StatelessWidget {
   final VoidCallback onTogglePaused;
 
   /// Start a waiting batch now — the slot frees up or the batch is queued
-  /// as the next to run. Only waiting batches show the affordance.
+  /// as the next to run.
   final VoidCallback onStart;
 
-  /// Re-queue every failed unit in this batch.
-  ///
-  /// A failed batch needs this: the pause/play control that every other
-  /// batch has is meaningless on a batch whose links have expired, and it
-  /// left the user with a global "Retry all" as the only way out.
+  /// Re-queue every failed unit in this batch. A batch with issues shows it
+  /// as the row's visible action.
   final VoidCallback onRetryBatch;
   final VoidCallback onRemoveBatch;
   final ValueChanged<DownloadQueueSample> onSwitchSource;
   final ValueChanged<DownloadQueueSample> onRemoveSample;
 
-  /// The NEW design's per-row affordances, one per sample state:
-  /// [First] jumps a queued unit to the front of its batch, [Refresh link]
-  /// re-resolves an expired unit's URL, [Cancel] stops a downloading one.
-  /// Null hides the button — a host whose backend lacks the RPC keeps the
-  /// design's shape without a dead tap (the same honesty rule the
-  /// switch-source sheet follows).
+  /// Per-sample affordances: [First] jumps a queued unit to the front of
+  /// its batch, [Refresh link] re-resolves an expired unit's URL, [Cancel]
+  /// stops a downloading one. Null hides the button.
   final ValueChanged<DownloadQueueSample>? onPrioritizeSample;
   final ValueChanged<DownloadQueueSample>? onRefreshSample;
   final ValueChanged<DownloadQueueSample>? onCancelSample;
 
-  /// The batch's queue position as the design prints it: the `#n` square
-  /// badge in the card's leading slot. Null when the batch holds a
-  /// concurrency slot instead (a slotted card leads with the slot arrow).
+  /// The actions sheet's "Select": enters select mode with this batch
+  /// picked (long-press-to-select). Null leaves the entry out.
+  final VoidCallback? onEnterSelect;
+
+  /// The batch's rank among the WAITING batches (1-based). Null when the
+  /// batch holds a concurrency slot. Rank 1 reads "Up next" in the meta.
   final int? queueBadgeCount;
 
   /// The index this card holds in the owning ReorderableListView, or null
-  /// when the list is not drag-enabled for this card (select mode, where
-  /// the checkbox column leads instead). The card builds its OWN grab
-  /// band from it: the leading column — grip, rank badge and cover — is
-  /// one ReorderableDragStartListener, so the reorder starts anywhere
-  /// along the tile's front edge, not only on the 16px grip dots.
+  /// when the list is not drag-enabled (select mode, where the checkbox
+  /// column leads instead).
   final int? dragIndex;
 
-  /// The card's leading mark: a slotted batch's down-arrow in a 28px
-  /// square (the design's \"holds a slot\" token), a waiting batch's queue
-  /// rank `#n`, or a placeholder keeping the mark's slot so the cover
-  /// column never shifts. Only ONE of the three ever shows.
-  Widget _leadingMark(BuildContext context) {
-    if (batch.slotNumber != null) {
-      return SizedBox(
-        width: 28,
-        height: 28,
-        child: Icon(
-          FLucideIcons.arrowDown,
-          size: 16,
-          color: context.theme.colors.foreground,
-        ),
+  /// A batch at 100+ units stops being scannable as a flat list: the
+  /// expanded sheet needs its range ladder.
+  bool get _hasRanges => batch.count >= 100;
+
+  bool get _slotted => batch.slotNumber != null;
+
+  /// The row's one visible action, by state: Retry fixes a batch with
+  /// issues, Pause/Resume drives a running one, Start begins a waiting one.
+  ({IconData icon, String label, VoidCallback onPress, bool warn})
+  _primaryAction() {
+    if (batch.issues > 0) {
+      return (
+        icon: FLucideIcons.refreshCw,
+        label: 'download.retry_batch'.i18n.fill({'title': batch.title}),
+        onPress: onRetryBatch,
+        warn: true,
       );
     }
-    if (queueBadgeCount != null) {
-      return SquareBadge(
-        label: '#$queueBadgeCount',
-        size: 28,
-        variant: .secondary,
+    if (_slotted) {
+      return (
+        icon: batch.paused ? FLucideIcons.play : FLucideIcons.pause,
+        label:
+            (batch.paused
+                    ? 'download.resume_batch'.i18n
+                    : 'download.pause_batch'.i18n)
+                .fill({'title': batch.title}),
+        onPress: onTogglePaused,
+        warn: batch.paused,
       );
     }
-    return const SizedBox(width: 28);
+    return (
+      icon: FLucideIcons.play,
+      label: 'download.start_batch'.i18n.fill({'title': batch.title}),
+      onPress: onStart,
+      warn: false,
+    );
   }
 
-  /// A batch at 100+ units stops being scannable as a flat list: the
-  /// expanded sheet needs its range ladder (and the jump input) so the
-  /// user can land on episode 800 without scrolling a thousand rows.
-  bool get _hasRanges => batch.count >= 100;
+  void _showActions(BuildContext context) {
+    showActionsSheet(
+      context: context,
+      title: batch.title,
+      actions: [
+        if (batch.issues > 0)
+          SheetAction(
+            label: 'common.retry'.i18n,
+            icon: FLucideIcons.refreshCw,
+            onPress: onRetryBatch,
+          ),
+        if (_slotted)
+          SheetAction(
+            label:
+                (batch.paused
+                        ? 'download.resume_batch'.i18n
+                        : 'download.pause_batch'.i18n)
+                    .fill({'title': batch.title}),
+            icon: batch.paused ? FLucideIcons.play : FLucideIcons.pause,
+            onPress: onTogglePaused,
+          )
+        else
+          SheetAction(
+            label: 'download.start'.i18n,
+            icon: FLucideIcons.play,
+            onPress: onStart,
+          ),
+        if (!_slotted && canMoveTop)
+          SheetAction(
+            label: 'download.move_to_top'.i18n.fill({'title': batch.title}),
+            icon: FLucideIcons.chevronsUp,
+            onPress: onMoveTop,
+          ),
+        if (batch.samples.isNotEmpty)
+          SheetAction(
+            label: batch.expanded
+                ? 'download.hide_items'.i18n
+                : 'download.show_items'.i18n,
+            icon: batch.expanded
+                ? FLucideIcons.chevronUp
+                : FLucideIcons.chevronDown,
+            onPress: onToggleExpanded,
+          ),
+        if (onEnterSelect != null)
+          SheetAction(
+            label: 'common.select'.i18n,
+            icon: FLucideIcons.squareCheck,
+            onPress: onEnterSelect!,
+          ),
+        SheetAction(
+          label: 'download.remove_from_queue'.i18n.fill({'title': batch.title}),
+          icon: FLucideIcons.trash2,
+          onPress: onRemoveBatch,
+          destructive: true,
+        ),
+      ],
+    );
+  }
+
+  /// The meta line: an optional state phrase (coloured), then the size
+  /// facts with their units ("2 eps · 1.2 GB"). The format joins only when
+  /// there is no state phrase, so the line stays at three items.
+  TextSpan _meta(BuildContext context) {
+    final colors = context.theme.colors;
+    final (String? state, Color? stateColor) = () {
+      if (batch.issues > 0) {
+        final cause = batch.samples
+            .where((s) => s.failed && (s.errorText ?? '').isNotEmpty)
+            .map((s) => s.errorText!)
+            .firstOrNull;
+        final count = batch.issues == 1
+            ? 'download.batch_issues_one'.i18n
+            : 'download.batch_issues'.i18n.fill({'count': '${batch.issues}'});
+        return (
+          '$count \u00b7 ${cause ?? 'download.link_expired'.i18n}',
+          colors.download.warning,
+        );
+      }
+      if (batch.paused) {
+        return ('download.batch_paused'.i18n, colors.download.warning);
+      }
+      if (_slotted) return ('download.downloading'.i18n, colors.foreground);
+      if (queueBadgeCount == 1) {
+        return ('download.next_in_slot'.i18n, colors.foreground);
+      }
+      return (null, null);
+    }();
+    final facts = [
+      _countLabel(batch),
+      batch.sizeLabel.isEmpty ? formatBytes(batch.sizeBytes) : batch.sizeLabel,
+      if (state == null && batch.formatLabel.isNotEmpty) batch.formatLabel,
+    ].join(' \u00b7 ');
+    return TextSpan(
+      children: [
+        if (state != null) ...[
+          TextSpan(
+            text: state,
+            style: TextStyle(color: stateColor),
+          ),
+          const TextSpan(text: ' \u00b7 '),
+        ],
+        TextSpan(text: facts),
+      ],
+    );
+  }
+
+  /// The count with its unit word: episodes for video, chapters for manga
+  /// and novels. Grouped digits ("1,000") so a four-digit batch reads right.
+  static String _countLabel(DownloadQueueBatch batch) {
+    final count = batch.count.toString().replaceAllMapped(
+      RegExp(r'\B(?=(\d{3})+(?!\d))'),
+      (_) => ',',
+    );
+    if (batch.category.name == 'video') {
+      return (batch.count == 1
+              ? 'download.eps_short_one'
+              : 'download.eps_short')
+          .i18n
+          .fill({'count': count});
+    }
+    return 'download.ch_short'.i18n.fill({'count': count});
+  }
 
   @override
   Widget build(BuildContext context) {
     final typography = context.theme.typography;
     final colors = context.theme.colors;
     final showSamples = batch.expanded;
-    return MiruCard(
-      clipBehavior: Clip.antiAlias,
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
+    final primary = _primaryAction();
+
+    // The leading column: the reorder grip (a 44px box — the one control
+    // that cannot be a tap), or the checkbox in select mode.
+    final Widget leading;
+    if (selectMode) {
+      leading = _BatchCheckbox(selected: selected, onToggle: onToggleSelected);
+    } else if (dragIndex != null) {
+      leading = Semantics(
+        label: 'accessibility.reorder'.i18n,
+        child: ReorderableDragStartListener(
+          index: dragIndex!,
+          // OPAQUE so the whole 44px box takes the pointer-down, not only
+          // the painted dots.
+          child: GestureDetector(
+            behavior: HitTestBehavior.opaque,
+            child: SizedBox(
+              width: 44,
+              height: 44,
+              child: Center(child: HubGripIcon(size: 20)),
+            ),
+          ),
+        ),
+      );
+    } else {
+      leading = const SizedBox(width: 12);
+    }
+
+    final header = Padding(
+      // The grip's 44px box supplies the left inset; the overflow button's
+      // box supplies the right one.
+      padding: const EdgeInsets.fromLTRB(0, 12, 4, 12),
+      child: Row(
         children: [
-          // The design's card row is `p-3` (12px on every side): the
-          // leading badge sits 12px inside the card, the cover follows it
-          // after an 8px gap, and the title follows the cover after
-          // another 8px. The app's header had NO horizontal padding, so
-          // its badge sat on the page gutter (16) and every element in
-          // the row was 8-12px left of the mock's.
-          Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 12),
-            child: Row(
+          leading,
+          DownloadCover(
+            url: batch.coverUrl,
+            title: batch.title,
+            width: 32,
+            height: 44,
+          ),
+          const SizedBox(width: 12),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              mainAxisSize: MainAxisSize.min,
               children: [
-                // The tile's FRONT THUMB is the grab zone: the grip and
-                // the leading mark ride inside ONE
-                // ReorderableDragStartListener (the list runs with the
-                // framework's default handles off), so the drag starts
-                // anywhere along the tile's leading edge — pressing the
-                // 16px dots alone is a target nobody finds. The cover
-                // stays OUTSIDE the listener: its image widget carries
-                // its own pan/scale recognizers, which would win the
-                // gesture arena and the reorder would never start.
-                // Select mode drops the listener and the checkbox column
-                // leads instead: a drag while picking rows to delete is a
-                // gesture the user did not ask for.
-                if (dragIndex != null)
-                  ReorderableDragStartListener(
-                    index: dragIndex!,
-                    // OPAQUE: the listener's own hit area defers to its
-                    // children, so the band's gaps (the spacer between
-                    // the grip and the mark, and the mark's own margins)
-                    // delivered no pointer-down at all — a drag that
-                    // started on one of them looked like a dead control.
-                    // A GestureDetector with no callbacks adds no
-                    // recognizer; it only makes the band's whole box a
-                    // hit target.
-                    child: GestureDetector(
-                      behavior: HitTestBehavior.opaque,
-                      // A THUMB-SIZED band (the row is 64 tall): the grip
-                      // is 20px and the mark's 28px square follows, so the
-                      // tile's front edge is the grab zone on a touch
-                      // screen — not the 16px dots alone.
-                      child: Row(
-                        children: [
-                          const HubGripIcon(size: 20),
-                          const SizedBox(width: 8),
-                          _leadingMark(context),
-                        ],
-                      ),
-                    ),
-                  )
-                else ...[
-                  if (selectMode)
-                    _BatchCheckbox(
-                      selected: selected,
-                      onToggle: onToggleSelected,
-                    ),
-                  _leadingMark(context),
-                ],
-                // The design's `gap-2` (8px) between the leading slot,
-                // the cover and the title.
-                const SizedBox(width: 8),
-                SizedBox(
-                  width: 32,
-                  height: 44,
-                  child: _BatchCover(url: batch.coverUrl, title: batch.title),
-                ),
-                const SizedBox(width: 8),
-                Expanded(
-                  child: GestureDetector(
-                    behavior: HitTestBehavior.opaque,
-                    onTap: selectMode ? onToggleSelected : onToggleExpanded,
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Row(
-                          children: [
-                            Flexible(
-                              child: Text(
-                                batch.title,
-                                // ONE line at the design's title-lg scale
-                                // (15px): the mock's queue rows keep the
-                                // whole series name on one line and lean on
-                                // the 390px width — two lines inflated every
-                                // card and broke the row rhythm the design
-                                // sets. The full name still ellipsises
-                                // gracefully; the expanded rows below carry
-                                // the detail.
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                                // The design's `text-label-lg` is 14px with a
-                                // 20px line box (its own type scale:
-                                // label-lg 14/20, label-md 12/16,
-                                // label-sm 11/14). The app's 15px read
-                                // heavier than every mock of this area.
-                                style: typography.body.sm.copyWith(
-                                  fontSize: 14,
-                                  height: 20 / 14,
-                                  // The design's `text-label-lg` is
-                                  // weight 500. The app inherited the
-                                  // body's regular (400), and the title
-                                  // rendered 12px narrower with 40% of
-                                  // the mock's ink.
-                                  fontWeight: FontWeight.w500,
-                                ),
-                              ),
-                            ),
-                            if (batch.issues > 0) ...[
-                              const SizedBox(width: 6),
-                              // The design's issue chip: a rounded-sm
-                              // WARNING-TINTED box carrying the bare COUNT —
-                              // `2 issues` on an amber wash (bg-warning/15,
-                              // text-warning), never a pill and never the
-                              // error red (the design reads expired links as
-                              // recoverable, not fatal). The count alone is
-                              // the design's contract: the REASON lives on
-                              // the expanded rows and the hub's banner, so
-                              // the collapsed row stays one quiet token.
-                              Flexible(
-                                child: Container(
-                                  padding: const EdgeInsets.symmetric(
-                                    horizontal: 6,
-                                    vertical: 2,
-                                  ),
-                                  decoration: BoxDecoration(
-                                    color: colors.download.warning.withAlpha(
-                                      38,
-                                    ), // 15% wash
-                                    borderRadius:
-                                        context.theme.style.borderRadius.xs2,
-                                  ),
-                                  child: Text(
-                                    batch.issues == 1
-                                        ? 'download.batch_issues_one'.i18n
-                                        : 'download.batch_issues'.i18n.fill({
-                                            'count': '${batch.issues}',
-                                          }),
-                                    maxLines: 1,
-                                    overflow: TextOverflow.ellipsis,
-                                    style: typography.body.xs2.copyWith(
-                                      fontSize: 11,
-                                      height: 16 / 11,
-                                      fontWeight: FontWeight.w500,
-                                      color: colors.download.warning,
-                                    ),
-                                  ),
-                                ),
-                              ),
-                            ],
-                            // A PAUSED batch needs its own badge. The play
-                            // glyph on the right said "paused", but a glyph
-                            // that far from the title is read last, and
-                            // until then a paused batch looked exactly like
-                            // a queued one — two states the user has to
-                            // tell apart at a glance.
-                            if (batch.paused && batch.issues == 0) ...[
-                              const SizedBox(width: 6),
-                              SmallBadge(
-                                dense: true,
-                                label: 'download.batch_paused'.i18n,
-                              ),
-                            ],
-                          ],
-                        ),
-                        // The design's card stacks the title and the
-                        // subtitle with a `gap-1` (4px) between the two
-                        // BLOCKS, and the subtitle's own line box is
-                        // 24px (the format chip's height) against the
-                        // title's 20 -- so the visible gap is 4 + the
-                        // 4px the chip's line box adds above the label.
-                        // The app's 2px left the card 4px short of the
-                        // mock's 76.
-                        const SizedBox(height: 4),
-                        // The subtitle takes ALL the row's slack (Expanded,
-                        // not a loose Flexible): a loose flex child splits
-                        // the slack with the badge's own width math and a
-                        // 3px remnant overflowed the row on the 1000-ep
-                        // fixture's long subtitle line.
-                        Row(
-                          children: [
-                            Expanded(
-                              child: Text(
-                                // The design's card line is the bare
-                                // "{count} · {size}" pair -- the source
-                                // does NOT ride here (the format chip and
-                                // the expanded rows carry it).
-                                _subtitle(batch),
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                                // The design's `text-label-sm`: 11px on a
-                                // 14px line. The app's body.xs rung is
-                                // 14px on touch — a step too big for a
-                                // figure the user only scans.
-                                style: typography.body.xs.copyWith(
-                                  fontSize: 11,
-                                  height: 14 / 11,
-                                  // The design's `text-label-sm` is
-                                  // weight 500 (the mock's code font at
-                                  // 500); the app inherited regular.
-                                  fontWeight: FontWeight.w500,
-                                  color: colors.mutedForeground,
-                                ),
-                              ),
-                            ),
-                            const SizedBox(width: 6),
-                            // The design's format chip is the bordered
-                            // SQUARE (FormatBadge — the same r4/1px/11-500
-                            // token the slot cards and the queue rows wear),
-                            // not the stadium SmallBadge pill: one chip
-                            // species across the downloads area. The chip
-                            // SHRINKS with the row (loose flex): a fixed
-                            // badge + a zero-slack row overflowed by its
-                            // own border, and a chip must never win a fight
-                            // against the card's edge.
-                            Flexible(
-                              child: FormatBadge(label: batch.formatLabel),
-                            ),
-                          ],
-                        ),
-                      ],
-                    ),
+                Text(
+                  batch.title,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: typography.body.sm.copyWith(
+                    fontWeight: FontWeight.w600,
+                    color: colors.foreground,
                   ),
                 ),
-                if (!selectMode) ...[
-                  // The design's trailing control group is THREE buttons:
-                  // [primary action] then [move-top (waiting only)] then
-                  // [expand chevron].
-                  //
-                  // The design's trailing group is `gap-1` (4px) between
-                  // its 44px buttons, not the 12px the app used: the mock
-                  // packs the start / move-top / chevron trio together,
-                  // and the 12px gap pushed the group's edge 8px past
-                  // the card's padding.
-                  //
-                  // WAITING batch: Start, then Move-to-top (the design's
-                  // arrow-up-to-line, only when the batch is not already
-                  // the first waiting one), then the chevron.
-                  const SizedBox(width: 4),
-                  // The design's trailing group branches on ONE thing:
-                  // whether the batch holds a concurrency SLOT. A waiting
-                  // batch (failed or not) gets the START button — the
-                  // mock draws the same play glyph on a card whose units
-                  // have expired, because the card's own action is to
-                  // (re)start the batch. The design has NO per-card retry
-                  // glyph: a failed unit is recovered from its own row
-                  // ("Refresh link" / "Switch source") or from the
-                  // Issues tab's "Retry all" bar.
-                  if (batch.slotNumber == null)
-                    FButton.icon(
-                      variant: .ghost,
-                      size: .sm,
-                      style: downloadIconButtonStyle(context.theme.style),
-                      onPress: onStart,
-                      semanticsLabel: 'download.start_batch'.i18n.fill({
-                        'title': batch.title,
-                      }),
-                      child: Icon(
-                        FLucideIcons.play,
-                        size: 16,
-                        color: colors.mutedForeground,
-                      ),
-                    )
-                  else if (batch.slotNumber != null)
-                    FButton.icon(
-                      variant: .ghost,
-                      size: .sm,
-                      style: downloadIconButtonStyle(context.theme.style),
-                      onPress: onTogglePaused,
-                      semanticsLabel:
-                          (batch.paused
-                                  ? 'download.resume_batch'.i18n
-                                  : 'download.pause_batch'.i18n)
-                              .fill({'title': batch.title}),
-                      // A paused batch's control takes the WARNING hue (the
-                      // design's text-warning on the pause button): the
-                      // theme extension's amber — a "wake this up" control
-                      // that must be found, without claiming error red.
-                      child: Icon(
-                        batch.paused ? FLucideIcons.play : FLucideIcons.pause,
-                        size: 16,
-                        color: batch.paused
-                            ? colors.download.warning
-                            : colors.mutedForeground,
-                      ),
-                    ),
-                  // The design's MOVE-TOP: waiting batches only, and only
-                  // when this is not the first waiting one (the view
-                  // computes [canMoveTop]).
-                  if (batch.slotNumber == null && canMoveTop) ...[
-                    const SizedBox(width: 4),
-                    FButton.icon(
-                      variant: .ghost,
-                      size: .sm,
-                      style: downloadIconButtonStyle(context.theme.style),
-                      onPress: onMoveTop,
-                      semanticsLabel: 'download.move_to_top'.i18n.fill({
-                        'title': batch.title,
-                      }),
-                      child: Icon(
-                        FLucideIcons.arrowUpToLine,
-                        size: 16,
-                        color: colors.mutedForeground,
-                      ),
-                    ),
-                  ],
-                  // The design's EXPAND CHEVRON is a real button in the
-                  // trailing group (chevron-down/up), not only the header
-                  // tap — it keeps the affordance findable when the title
-                  // ellipsises short of it.
-                  //
-                  // The design's group gap is 4px (`gap-1`), and the
-                  // chevron itself is pulled 6px right (`-mr-1.5`) so
-                  // the group's edge lands on the card's padding.
-                  const SizedBox(width: 4),
-                  FButton.icon(
-                    variant: .ghost,
-                    size: .sm,
-                    style: downloadIconButtonStyle(context.theme.style),
-                    onPress: onToggleExpanded,
-                    semanticsLabel: 'download.details_for'.i18n.fill({
-                      'title': batch.title,
-                    }),
-                    child: Icon(
-                      showSamples
-                          ? FLucideIcons.chevronUp
-                          : FLucideIcons.chevronDown,
-                      size: 16,
-                      color: colors.mutedForeground,
-                    ),
+                const SizedBox(height: 2),
+                Text.rich(
+                  _meta(context),
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: typography.body.xs2.copyWith(
+                    fontWeight: FontWeight.w400,
+                    color: colors.mutedForeground,
                   ),
-                ],
+                ),
               ],
             ),
           ),
-          if (showSamples && batch.samples.isNotEmpty)
-            Container(
-              decoration: BoxDecoration(
-                color: colors.background,
-                border: Border(top: BorderSide(color: colors.border)),
-              ),
-              child: Column(
-                children: [
-                  if (_hasRanges)
-                    _RangeNavigator(
-                      batch: batch,
-                      samples: batch.samples,
-                      selectMode: selectMode,
-                      // Select mode nulls the per-row destructive actions:
-                      // with a checkbox column up, one mis-tap on an X must
-                      // not cancel a queued unit.
-                      onSwitchSource: selectMode ? (_) {} : onSwitchSource,
-                      onRemoveSample: selectMode ? (_) {} : onRemoveSample,
-                      onPrioritizeSample: selectMode
-                          ? null
-                          : onPrioritizeSample,
-                      onRefreshSample: selectMode ? null : onRefreshSample,
-                      onCancelSample: selectMode ? null : onCancelSample,
-                    )
-                  else
-                    for (final sample in batch.samples)
-                      _BatchSampleRow(
-                        sample: sample,
-                        parentExtLabel: batch.extLabel,
-                        parentFormatLabel: batch.formatLabel,
-                        selectMode: selectMode,
-                        onSwitchSource: () {
-                          if (selectMode) return;
-                          onSwitchSource(sample);
-                        },
-                        onRemove: () {
-                          if (selectMode) return;
-                          onRemoveSample(sample);
-                        },
-                        onPrioritize: selectMode
-                            ? null
-                            : onPrioritizeSample == null
-                            ? null
-                            : () => onPrioritizeSample!(sample),
-                        onRefresh: selectMode
-                            ? null
-                            : onRefreshSample == null
-                            ? null
-                            : () => onRefreshSample!(sample),
-                        onCancel: selectMode
-                            ? null
-                            : onCancelSample == null
-                            ? null
-                            : () => onCancelSample!(sample),
-                      ),
-                  if (batch.count > batch.samples.length)
-                    Padding(
-                      // Vertical only: the footer's figures align to the same
-                      // page-gutter column as the rows above.
-                      padding: const EdgeInsets.fromLTRB(12, 8, 12, 8),
-                      child: Row(
-                        children: [
-                          Expanded(
-                            child: Text(
-                              _footerLine(batch),
-                              // The design's `text-label-sm`: 11px on a
-                              // 14px line, weight 500.
-                              style: typography.body.xs.copyWith(
-                                fontSize: 11,
-                                height: 14 / 11,
-                                fontWeight: FontWeight.w500,
-                                color: colors.mutedForeground,
-                              ),
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-                ],
+          const SizedBox(width: 4),
+          // Select mode keeps the trailing column's footprint so the row
+          // height and the title width never change with the mode.
+          if (selectMode)
+            const SizedBox(width: 96, height: 44)
+          else ...[
+            FButton.icon(
+              variant: .ghost,
+              style: downloadIconButtonStyle(context.theme.style),
+              onPress: primary.onPress,
+              semanticsLabel: primary.label,
+              child: Icon(
+                primary.icon,
+                size: 18,
+                color: primary.warn
+                    ? colors.download.warning
+                    : colors.foreground,
               ),
             ),
+            const SizedBox(width: 8),
+            FButton.icon(
+              variant: .ghost,
+              style: downloadIconButtonStyle(context.theme.style),
+              onPress: () => _showActions(context),
+              semanticsLabel: 'download.more_actions_for'.i18n.fill({
+                'title': batch.title,
+              }),
+              child: Icon(
+                FLucideIcons.ellipsisVertical,
+                size: 18,
+                color: colors.mutedForeground,
+              ),
+            ),
+          ],
         ],
       ),
     );
-  }
 
-  static String _subtitle(DownloadQueueBatch batch) {
-    // The size carries ITS OWN unit: a manga batch's total is a page
-    // count, so "240 B" would be wrong.
-    final size = batch.sizeLabel.isEmpty
-        ? formatBytes(batch.sizeBytes)
-        : batch.sizeLabel;
-    // The design's line is the bare pair — no unit word, no source
-    // (the source rides the format chip). The count is TABULAR ("1,000"
-    // for a four-digit batch), because the design's own code font groups
-    // the digits and an ungrouped "1000" reads as a different number.
-    final count = batch.count.toString().replaceAllMapped(
-      RegExp(r'\B(?=(\d{3})+(?!\d))'),
-      (_) => ',',
+    // The WHOLE header is the target: tap shows/hides the items (or picks
+    // the row in select mode), long-press opens every action. FTappable for
+    // forui's press feedback; no bounce, so a long list doesn't wobble.
+    final tappableHeader = FTappable(
+      style: .delta(motion: .delta(bounceTween: FTappableMotion.noBounceTween)),
+      semanticsLabel: batch.title,
+      selected: selectMode && selected,
+      onPress: selectMode ? onToggleSelected : onToggleExpanded,
+      onLongPress: selectMode ? null : () => _showActions(context),
+      child: header,
     );
-    return '$count \u00b7 $size';
+
+    final body = Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        tappableHeader,
+        if (showSamples && batch.samples.isNotEmpty)
+          // The inset detail: a tint step down from the card, no hairline.
+          ColoredBox(
+            color: colors.background,
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                if (_hasRanges)
+                  _RangeNavigator(
+                    batch: batch,
+                    samples: batch.samples,
+                    selectMode: selectMode,
+                    // Select mode nulls the per-row destructive actions:
+                    // with a checkbox column up, one mis-tap on an X must
+                    // not cancel a queued unit.
+                    onSwitchSource: selectMode ? (_) {} : onSwitchSource,
+                    onRemoveSample: selectMode ? (_) {} : onRemoveSample,
+                    onPrioritizeSample: selectMode ? null : onPrioritizeSample,
+                    onRefreshSample: selectMode ? null : onRefreshSample,
+                    onCancelSample: selectMode ? null : onCancelSample,
+                  )
+                else
+                  for (final sample in batch.samples)
+                    _BatchSampleRow(
+                      sample: sample,
+                      parentExtLabel: batch.extLabel,
+                      parentFormatLabel: batch.formatLabel,
+                      selectMode: selectMode,
+                      onSwitchSource: () {
+                        if (selectMode) return;
+                        onSwitchSource(sample);
+                      },
+                      onRemove: () {
+                        if (selectMode) return;
+                        onRemoveSample(sample);
+                      },
+                      onPrioritize: selectMode || onPrioritizeSample == null
+                          ? null
+                          : () => onPrioritizeSample!(sample),
+                      onRefresh: selectMode || onRefreshSample == null
+                          ? null
+                          : () => onRefreshSample!(sample),
+                      onCancel: selectMode || onCancelSample == null
+                          ? null
+                          : () => onCancelSample!(sample),
+                    ),
+                if (batch.count > batch.samples.length)
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(12, 8, 12, 12),
+                    child: Text(
+                      _footerLine(batch),
+                      style: typography.body.xs2.copyWith(
+                        color: colors.mutedForeground,
+                      ),
+                    ),
+                  ),
+              ],
+            ),
+          ),
+      ],
+    );
+
+    return MiruCard(
+      clipBehavior: Clip.antiAlias,
+      // Selected rows carry the secondary surface, not just a tick.
+      child: selectMode && selected
+          ? ColoredBox(color: colors.secondary, child: body)
+          : body,
+    );
   }
 
   /// The line under the expanded rows.
   ///
   /// On a range batch it states what the shown window IS — the queue's own
-  /// position within the batch — because "+900 more" under a window that
-  /// starts at episode 501 is a number the user cannot place. On a plain
-  /// batch the plain count is what the mock's footer says.
+  /// position within the batch. On a plain batch the plain count.
   static String _footerLine(DownloadQueueBatch batch) {
     final remaining = batch.count - batch.samples.length;
-    if (_hasRangesPrivate(batch)) {
+    if (batch.count >= 100) {
       final downloading = batch.downloadingCount;
       if (downloading > 0) {
-        // The mock's expanded-card footer for a SLOTTED batch reads
-        // "1 downloading · 999 queued · Active" — the trailing word marks
-        // the batch as occupying a concurrency slot right now.
         final base = 'download.one_downloading_rest_queued'.i18n.fill({
           'count': '${batch.count - downloading}',
         });
@@ -588,37 +470,6 @@ class DownloadBatchCard extends StatelessWidget {
       });
     }
     return 'download.more_in_batch'.i18n.fill({'count': '$remaining'});
-  }
-
-  static bool _hasRangesPrivate(DownloadQueueBatch batch) => batch.count >= 100;
-}
-
-/// The card's leading artwork: the series cover, the same poster the
-/// slot cards and the offline library lead with — a bare "Slot 1"/"Slot 2"
-/// badge named the slot and nothing else, while the cover says WHICH
-/// series is running. Falls back to the title-initial placeholder, like
-/// every other cover in the app.
-class _BatchCover extends StatelessWidget {
-  const _BatchCover({required this.url, required this.title});
-
-  final String url;
-  final String title;
-
-  // The design's full-queue card cover is 32x44 (a 44-tall row inside a
-  // 12-padded card); the slot card's cover is the larger 40x56 one.
-  static const _width = 32.0;
-  static const _height = 44.0;
-
-  @override
-  Widget build(BuildContext context) {
-    // The cover SLOT: the placeholder under the network image, so the
-    // artwork column never reads as empty space.
-    return DownloadCover(
-      url: url,
-      title: title,
-      width: _width,
-      height: _height,
-    );
   }
 }
 
@@ -659,7 +510,6 @@ class _RangeNavigator extends HookWidget {
 
   @override
   Widget build(BuildContext context) {
-    final colors = context.theme.colors;
     final start = useState<int>(1);
     final jumpText = useState('');
 
@@ -686,82 +536,45 @@ class _RangeNavigator extends HookWidget {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         Padding(
-          // Vertical only: the ladder sits flush at the page gutter, the
-          // same column the batch header and sample rows align to.
-          //
-          // The design's ladder band is 44px: the 28px chip row inside a
-          // `py-2` (8px) band. The app padded the band three times (8
-          // outer + 8 inner + 8 after), which made it 52px and pushed
-          // every sample row 8px lower than the mock's.
-          padding: const EdgeInsets.fromLTRB(0, 8, 0, 0),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
+          padding: const EdgeInsets.fromLTRB(12, 4, 12, 4),
+          // The range pills WRAP instead of scrolling sideways: a
+          // horizontal scroller inside a vertical reorderable list fights
+          // the page's own scroll. Same pill as the queue's tabs.
+          child: Wrap(
+            spacing: 8,
             children: [
-              // The NEW design's range ladder is a TWO-PART row: the fixed
-              // [Active] + [Start (1–100)] chips left, and an [All ranges]
-              // trigger right that opens the full-ladder sheet. The 28px
-              // squared chip is the same token the status tabs wear — one
-              // chip species.
-              Padding(
-                padding: const EdgeInsets.fromLTRB(0, 0, 0, 8),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    // The chip row SCROLLS horizontally (the design's own
-                    // `overflow-x-auto`): on a narrow surface the three
-                    // chips plus the trailing trigger can exceed the width,
-                    // and a hard overflow is worse than a scrollable rail.
-                    SingleChildScrollView(
-                      scrollDirection: Axis.horizontal,
-                      child: Row(
-                        children: [
-                          _RangeChip(
-                            label: 'download.range_active'.i18n,
-                            selected:
-                                start.value == 1 && jumpText.value.isEmpty,
-                            onTap: () => selectRange(1),
-                          ),
-                          const SizedBox(width: 8),
-                          _RangeChip(
-                            label: 'download.range_start'.i18n.fill({
-                              'count': '${batch.count.clamp(1, _windowSize)}',
-                            }),
-                            selected:
-                                start.value == 1 && jumpText.value.isNotEmpty,
-                            onTap: () => selectRange(1),
-                          ),
-                          const SizedBox(width: 8),
-                          _RangeChip(
-                            label: 'download.range_all'.i18n,
-                            selected: false,
-                            // The design's [All ranges] opens the RANGE
-                            // PICKER sheet (the jump input and the full
-                            // ladder live there, not inline on the card).
-                            onTap: () => _openRangeSheet(
-                              context,
-                              batch: batch,
-                              currentStart: start.value,
-                              onPick: (picked) {
-                                selectRange(picked.start);
-                                jumpText.value = picked.episode;
-                              },
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-                  ],
+              AppFilterPill(
+                label: 'download.range_active'.i18n,
+                selected: start.value == 1 && jumpText.value.isEmpty,
+                onTap: () => selectRange(1),
+              ),
+              AppFilterPill(
+                label: 'download.range_start'.i18n.fill({
+                  'count': '${batch.count.clamp(1, _windowSize)}',
+                }),
+                selected: start.value == 1 && jumpText.value.isNotEmpty,
+                onTap: () => selectRange(1),
+              ),
+              // [All ranges] opens the range picker sheet (the jump input
+              // and the full ladder live there).
+              AppFilterPill(
+                label: 'download.range_all'.i18n,
+                selected: false,
+                icon: FLucideIcons.chevronDown,
+                onTap: () => _openRangeSheet(
+                  context,
+                  batch: batch,
+                  currentStart: start.value,
+                  onPick: (picked) {
+                    selectRange(picked.start);
+                    jumpText.value = picked.episode;
+                  },
                 ),
               ),
             ],
           ),
         ),
         for (final entry in windowRows) ...[
-          Divider(
-            height: 1,
-            thickness: 0.5,
-            color: colors.border.withValues(alpha: 0.6),
-          ),
           _BatchSampleRow(
             sample: entry.sample,
             parentExtLabel: batch.extLabel,
@@ -798,10 +611,6 @@ class _RangeNavigator extends HookWidget {
   }
 }
 
-/// The range-ladder chip — the same 28px squared token the Full Queue's
-/// status tabs wear (forui `FButton` xs, filled secondary when selected).
-/// The design draws `Active` / `Start (1–100)` / `All ranges` as one row of
-/// these instead of a scrolling pill ladder.
 /// What the range picker sheet hands back: the window's first episode
 /// and the exact episode the user jumped to (empty when they only picked
 /// a window).
@@ -908,7 +717,7 @@ class _RangePickerSheetState extends State<_RangePickerSheet> {
               children: [
                 Expanded(
                   child: Text(
-                    '${widget.batch.title} \u00b7 Ranges',
+                    '${widget.batch.title} \u00b7 ${'download.range_all'.i18n}',
                     style: typography.body.sm.copyWith(
                       fontWeight: FontWeight.w600,
                     ),
@@ -948,7 +757,9 @@ class _RangePickerSheetState extends State<_RangePickerSheet> {
                               range ==
                                   '${widget.currentStart}\u2013${(widget.currentStart + _windowSize - 1).clamp(1, widget.batch.count)}';
                     return _RangeSheetButton(
-                      label: range,
+                      label: range == 'Active'
+                          ? 'download.range_active'.i18n
+                          : range,
                       active: active,
                       onTap: () => Navigator.of(context).pop(
                         _RangePick(
@@ -1041,56 +852,8 @@ class _RangeSheetButton extends StatelessWidget {
         maxLines: 1,
         overflow: TextOverflow.ellipsis,
         style: context.theme.typography.body.xs2.copyWith(
-          fontSize: 11,
-          fontWeight: FontWeight.w500,
+          fontWeight: FontWeight.w400,
         ),
-      ),
-    );
-  }
-}
-
-class _RangeChip extends StatelessWidget {
-  const _RangeChip({
-    required this.label,
-    required this.selected,
-    required this.onTap,
-  });
-
-  final String label;
-  final bool selected;
-  final VoidCallback onTap;
-
-  @override
-  Widget build(BuildContext context) {
-    return FButton(
-      variant: selected ? .secondary : .outline,
-      size: .xs,
-      style: FButtonStyleDelta.delta(
-        contentStyle: FButtonContentStyleDelta.delta(
-          // The design's range chip is a 28px-tall box (the mock's
-          // `h-7`) with an 11px label — forui's xs button is 24 on
-          // touch, and the ladder row's height is the chip's.
-          constraints: const BoxConstraints(minHeight: 28),
-          // The mock's `px-3` (12px) around the chip's label.
-          padding: const EdgeInsetsGeometryDelta.value(
-            EdgeInsets.symmetric(horizontal: 12),
-          ),
-        ),
-      ),
-      mainAxisSize: .min,
-      onPress: onTap,
-      child: DefaultTextStyle.merge(
-        style: TextStyle(
-          fontSize: 11,
-          height: 14 / 11,
-          // The design's range chip is weight 500 in BOTH states -- the
-          // mock's selected chip is tinted, not bolder.
-          fontWeight: FontWeight.w500,
-          color: selected
-              ? context.theme.colors.foreground
-              : context.theme.colors.mutedForeground,
-        ),
-        child: Text(label, maxLines: 1, overflow: TextOverflow.ellipsis),
       ),
     );
   }
@@ -1128,7 +891,6 @@ class _RowActionTextButton extends StatelessWidget {
     required this.onPress,
     this.icon,
     this.danger = false,
-    this.height = 44,
   });
 
   final String label;
@@ -1139,13 +901,6 @@ class _RowActionTextButton extends StatelessWidget {
   /// label; the other row actions are label-only.
   final IconData? icon;
   final bool danger;
-
-  /// The control's height, from the design: 44px for the row's
-  /// right-column action (the mock's `h-11`), 36px for the live row's
-  /// recovery pair (the mock's `h-9`). The right-column action SETS the
-  /// queued row's height -- a 36px button made the row 8px shorter than
-  /// the mock's.
-  final double height;
 
   @override
   Widget build(BuildContext context) {
@@ -1174,7 +929,7 @@ class _RowActionTextButton extends StatelessWidget {
           borderColor: danger
               ? context.theme.colors.error.withAlpha(60)
               : context.theme.colors.border,
-          minHeight: height,
+          minHeight: 44,
         ),
         onPress: onPress,
         semanticsLabel: semanticsLabel,
@@ -1206,8 +961,7 @@ class _RowActionTextButton extends StatelessWidget {
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
                   style: context.theme.typography.body.xs2.copyWith(
-                    fontSize: 11,
-                    fontWeight: FontWeight.w500,
+                    fontWeight: FontWeight.w400,
                     color: danger
                         ? context.theme.colors.error
                         : context.theme.colors.foreground,
@@ -1350,24 +1104,14 @@ class _BatchSampleRow extends StatelessWidget {
                                 titleText,
                                 maxLines: 1,
                                 overflow: TextOverflow.ellipsis,
-                                // The design's `text-label-md` is 12px on
-                                // a 16px line, and its line box is the
-                                // row's own outer measure — the Flutter
-                                // side has to carry the height, or the
-                                // row is two steps shorter than the mock.
+                                // The unit line is the nested row's
+                                // title: body.xs (14), w600.
                                 style: _isPlaceholder
-                                    ? typography.body.sm.copyWith(
+                                    ? typography.body.xs.copyWith(
                                         color: colors.mutedForeground,
-                                        fontSize: 12,
-                                        height: 16 / 12,
-                                        // The design's `text-label-md` is
-                                        // weight 500.
-                                        fontWeight: FontWeight.w500,
                                       )
-                                    : typography.body.sm.copyWith(
-                                        fontSize: 12,
-                                        height: 16 / 12,
-                                        fontWeight: FontWeight.w500,
+                                    : typography.body.xs.copyWith(
+                                        fontWeight: FontWeight.w600,
                                       ),
                               )
                             : Text.rich(
@@ -1385,10 +1129,12 @@ class _BatchSampleRow extends StatelessWidget {
                                 maxLines: 1,
                                 overflow: TextOverflow.ellipsis,
                                 style: _isPlaceholder
-                                    ? typography.body.sm.copyWith(
+                                    ? typography.body.xs.copyWith(
                                         color: colors.mutedForeground,
                                       )
-                                    : typography.body.sm,
+                                    : typography.body.xs.copyWith(
+                                        fontWeight: FontWeight.w600,
+                                      ),
                               );
                       }(),
                     ),
@@ -1399,10 +1145,8 @@ class _BatchSampleRow extends StatelessWidget {
                         _sourceLine,
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
-                        style: typography.body.xs.copyWith(
-                          fontSize: 11,
-                          fontWeight: FontWeight.w500,
-                          height: 14 / 11,
+                        style: typography.body.xs2.copyWith(
+                          fontWeight: FontWeight.w400,
                           color: colors.mutedForeground,
                         ),
                       ),
@@ -1411,9 +1155,8 @@ class _BatchSampleRow extends StatelessWidget {
                       const SizedBox(width: 8),
                       Text(
                         '${(sample.progress * 100).round()}%',
-                        style: typography.body.xs.copyWith(
-                          fontSize: 11,
-                          fontWeight: FontWeight.w500,
+                        style: typography.body.xs2.copyWith(
+                          fontWeight: FontWeight.w400,
                         ),
                       ),
                     ],
@@ -1434,10 +1177,8 @@ class _BatchSampleRow extends StatelessWidget {
                           sample.transferLabel,
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
-                          style: typography.body.xs.copyWith(
-                            fontSize: 11,
-                            fontWeight: FontWeight.w500,
-                            height: 14 / 11,
+                          style: typography.body.xs2.copyWith(
+                            fontWeight: FontWeight.w400,
                             color: colors.mutedForeground,
                           ),
                         ),
@@ -1450,10 +1191,8 @@ class _BatchSampleRow extends StatelessWidget {
                           // line, weight 500. The app made the speed a
                           // 16px headline — the mock's rate is the same
                           // size as its other figures.
-                          style: typography.body.xs.copyWith(
-                            fontSize: 11,
-                            height: 14 / 11,
-                            fontWeight: FontWeight.w500,
+                          style: typography.body.xs2.copyWith(
+                            fontWeight: FontWeight.w400,
                           ),
                         ),
                       ],
@@ -1474,10 +1213,8 @@ class _BatchSampleRow extends StatelessWidget {
                             sample.transferDetail,
                             maxLines: 1,
                             overflow: TextOverflow.ellipsis,
-                            style: typography.body.xs.copyWith(
-                              fontSize: 11,
-                              fontWeight: FontWeight.w500,
-                              height: 14 / 11,
+                            style: typography.body.xs2.copyWith(
+                              fontWeight: FontWeight.w400,
                               color: colors.mutedForeground,
                             ),
                           ),
@@ -1488,7 +1225,6 @@ class _BatchSampleRow extends StatelessWidget {
                           semanticsLabel: 'download.switch_source'.i18n,
                           // The mock's live-row recovery pair is `h-9`
                           // (36px), not the right-column action's 44.
-                          height: 36,
                           onPress: onSwitchSource,
                         ),
                         const SizedBox(width: 8),
@@ -1498,7 +1234,6 @@ class _BatchSampleRow extends StatelessWidget {
                             'title': sample.unit,
                           }),
                           danger: true,
-                          height: 36,
                           onPress: onCancel!,
                         ),
                       ],
@@ -1516,10 +1251,8 @@ class _BatchSampleRow extends StatelessWidget {
                         : 'download.queued_waiting'.i18n,
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
-                    style: typography.body.xs.copyWith(
-                      fontSize: 11,
-                      fontWeight: FontWeight.w500,
-                      height: 14 / 11,
+                    style: typography.body.xs2.copyWith(
+                      fontWeight: FontWeight.w400,
                       color: failed ? colors.error : colors.mutedForeground,
                     ),
                   ),

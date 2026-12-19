@@ -5,6 +5,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:miru_alpha/ui/core/index.dart';
 import 'package:miru_alpha/ui/core/widget/miru_card.dart';
 import 'package:miru_alpha/ui/features/download/downloads_models.dart';
+import 'package:miru_alpha/ui/features/download/downloads_spacing.dart';
 import 'package:miru_alpha/ui/features/download/widget/download_library_row.dart';
 import 'package:miru_alpha/ui/features/download/widget/download_media_chips.dart';
 import 'package:miru_alpha/ui/features/download/widget/downloads_chrome.dart';
@@ -104,15 +105,17 @@ class OfflineLibraryView extends HookConsumerWidget {
             title: 'download.offline_library'.i18n,
             // The header count follows the same filtered list the rows come from, so a
             // filter can never make it contradict the summary strip.
-            count: '${visible.length}',
             // The title bar holds the title, its count and ONE compact
-            // action group — the same shape as the Favorites tab. The sort
-            // control lives on the chip row's right end instead, so the
-            // bar never crowds the title into an ellipsis.
-            trailing: _ExtensionFilterButton(
-              available: availableExts,
-              current: extFilter.value,
-              onChanged: (value) => extFilter.value = value,
+            // action: the sort order (the design's "⇅ Newest"). It is about
+            // the whole list, so it sits with the title; the extension
+            // FILTER lives on the summary row next to what it filters.
+            trailing: FButton(
+              variant: .outline,
+              mainAxisSize: .min,
+              prefix: const Icon(FLucideIcons.arrowUpDown),
+              onPress: () => sort.value = LibrarySort
+                  .values[(sort.value.index + 1) % LibrarySort.values.length],
+              child: Text(sort.value.label),
             ),
           ),
         ),
@@ -120,7 +123,12 @@ class OfflineLibraryView extends HookConsumerWidget {
       slivers: [
         SliverToBoxAdapter(
           child: Padding(
-            padding: const EdgeInsets.fromLTRB(8, 8, 8, 0),
+            padding: const EdgeInsets.fromLTRB(
+              kDownloadPageGutter,
+              8,
+              kDownloadPageGutter,
+              0,
+            ),
             // The search field spans the FULL row. The extension filter
             // moved up into the title bar's trailing slot, so nothing
             // shares this row and the field matches the one on the
@@ -132,7 +140,12 @@ class OfflineLibraryView extends HookConsumerWidget {
         ),
         SliverToBoxAdapter(
           child: Padding(
-            padding: const EdgeInsets.fromLTRB(8, 8, 8, 0),
+            padding: const EdgeInsets.fromLTRB(
+              kDownloadPageGutter,
+              8,
+              kDownloadPageGutter,
+              0,
+            ),
             // The app's shared chip rail — the Favorites tab's own shape:
             // scrolling pills. The SORT control used to sit at this row's
             // right end, but a sort selector is not a filter chip: putting
@@ -147,44 +160,57 @@ class OfflineLibraryView extends HookConsumerWidget {
                     selected: filter.value == facet,
                     onTap: () => filter.value = facet,
                   ),
-              ],
-            ),
-          ),
-        ),
-        // The summary bar: what the list holds on the left, how it is
-        // ordered on the right. The sort control is a ghost button here —
-        // a secondary control about the list below, not a filter on it.
-        SliverToBoxAdapter(
-          child: Padding(
-            padding: const EdgeInsets.fromLTRB(16, 8, 8, 0),
-            child: Row(
-              children: [
-                Expanded(
-                  child: Text(
-                    'download.library_summary'.i18n.fill({
-                      'count': '${visible.length}',
-                      'size': formatBytes(_totalBytes(visible)),
-                    }),
-                    style: context.theme.typography.body.xs2.copyWith(
-                      color: context.theme.colors.mutedForeground,
-                    ),
-                  ),
-                ),
-                const SizedBox(width: 8),
-                AppRailActionButton(
-                  onPress: () => sort.value =
-                      LibrarySort.values[(sort.value.index + 1) %
-                          LibrarySort.values.length],
-                  label: sort.value.label,
-                  icon: FLucideIcons.arrowUpDown,
+                // The extension filter is a filter too, so it lives in the
+                // filter rail: a dropdown pill (chevron) that opens the
+                // searchable picker, selected while a source is picked.
+                AppFilterPill(
+                  label: extFilter.value ?? 'download.all_extensions'.i18n,
+                  selected: extFilter.value != null,
+                  icon: FLucideIcons.chevronDown,
+                  onTap: () async {
+                    final picked = await _showExtensionPicker(
+                      context,
+                      available: availableExts,
+                      current: extFilter.value,
+                    );
+                    // Null = the sheet was dismissed (X, scrim, back):
+                    // keep the current filter. A pick is wrapped so that
+                    // choosing "All extensions" (ext: null) still counts.
+                    if (picked != null) extFilter.value = picked.ext;
+                  },
                 ),
               ],
             ),
           ),
         ),
+        // A list caption, not a control row: what the filtered list holds.
         SliverToBoxAdapter(
           child: Padding(
-            padding: const EdgeInsets.fromLTRB(8, 8, 8, 0),
+            padding: const EdgeInsets.fromLTRB(
+              kDownloadPageGutter,
+              16,
+              kDownloadPageGutter,
+              0,
+            ),
+            child: Text(
+              'download.library_summary'.i18n.fill({
+                'count': '${visible.length}',
+                'size': formatBytes(_totalBytes(visible)),
+              }),
+              style: context.theme.typography.body.xs.copyWith(
+                color: context.theme.colors.mutedForeground,
+              ),
+            ),
+          ),
+        ),
+        SliverToBoxAdapter(
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(
+              kDownloadPageGutter,
+              8,
+              kDownloadPageGutter,
+              0,
+            ),
             child: visible.isEmpty
                 ? _EmptyLibrary(
                     onReset: () {
@@ -222,12 +248,12 @@ int _totalBytes(List<DownloadLibraryEntry> entries) {
   return entries.fold<int>(0, (sum, entry) => sum + entry.sizeBytes);
 }
 
-Future<String?> _showExtensionPicker(
+Future<({String? ext})?> _showExtensionPicker(
   BuildContext context, {
   required Map<String, int> available,
   required String? current,
 }) {
-  return showFSheet<String?>(
+  return showFSheet<({String? ext})>(
     context: context,
     // A BOTTOM sheet's ratio must cap the HEIGHT only (the same constraint
     // the hub's sheets apply), so the picker stays full-bleed on desktop.
@@ -285,22 +311,43 @@ class _ExtensionPickerSheet extends HookWidget {
             children: [
               for (final row in visible)
                 FTappable(
-                  onPress: () => Navigator.of(context).pop(row.ext),
+                  onPress: () => Navigator.of(context).pop((ext: row.ext)),
                   child: MiruTile(
                     padding: const EdgeInsets.symmetric(
                       horizontal: 12,
                       vertical: 12,
                     ),
-                    leading: const Icon(FLucideIcons.blocks, size: 18),
-                    title: Text(row.ext ?? 'download.all_extensions'.i18n),
+                    // The sheet is pushed above the page's DefaultTextStyle,
+                    // so every colour here is explicit -- inherited text
+                    // and icons resolved to ~1.1:1 on the sheet surface.
+                    leading: Icon(
+                      FLucideIcons.blocks,
+                      size: 18,
+                      color: colors.mutedForeground,
+                    ),
+                    title: Text(
+                      row.ext ?? 'download.all_extensions'.i18n,
+                      style: context.theme.typography.body.sm.copyWith(
+                        color: colors.foreground,
+                        fontWeight: row.ext == current
+                            ? FontWeight.w600
+                            : FontWeight.w400,
+                      ),
+                    ),
                     subtitle: Text(
-                      '${row.count}',
+                      'download.series_count'.i18n.fill({
+                        'count': '${row.count}',
+                      }),
                       style: context.theme.typography.body.xs2.copyWith(
                         color: colors.mutedForeground,
                       ),
                     ),
                     trailing: row.ext == current
-                        ? const Icon(FLucideIcons.check, size: 16)
+                        ? Icon(
+                            FLucideIcons.check,
+                            size: 18,
+                            color: colors.foreground,
+                          )
                         : null,
                   ),
                 ),
@@ -348,61 +395,6 @@ class _LibrarySearchField extends HookWidget {
   }
 }
 
-/// The extension filter as a trailing button on the search row.
-///
-/// It replaces what used to be a whole row of its own. The button shows the
-/// active extension when one is picked and the plain blocks icon otherwise,
-/// so the row stays one line tall. An active filter also tints the button,
-/// because a filter the user cannot see is a filter they forget is on.
-class _ExtensionFilterButton extends StatelessWidget {
-  const _ExtensionFilterButton({
-    required this.available,
-    required this.current,
-    required this.onChanged,
-  });
-
-  final Map<String, int> available;
-  final String? current;
-  final ValueChanged<String?> onChanged;
-
-  @override
-  Widget build(BuildContext context) {
-    final active = current != null;
-    return FButton(
-      variant: active ? .secondary : .outline,
-      size: .sm,
-      onPress: () async {
-        final picked = await _showExtensionPicker(
-          context,
-          available: available,
-          current: current,
-        );
-        onChanged(picked);
-      },
-      semanticsLabel: 'download.filter_extension'.i18n.fill({
-        'count': '${available.length}',
-      }),
-      child: active
-          ? Row(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                const Icon(FLucideIcons.blocks, size: 14),
-                const SizedBox(width: 4),
-                ConstrainedBox(
-                  constraints: const BoxConstraints(maxWidth: 56),
-                  child: Text(
-                    current!,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                  ),
-                ),
-              ],
-            )
-          : const Icon(FLucideIcons.blocks, size: 16),
-    );
-  }
-}
-
 class _EmptyLibrary extends StatelessWidget {
   const _EmptyLibrary({required this.onReset});
 
@@ -416,22 +408,27 @@ class _EmptyLibrary extends StatelessWidget {
         padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 32),
         child: Column(
           children: [
+            Icon(FLucideIcons.searchX, size: 28, color: colors.mutedForeground),
+            const SizedBox(height: 12),
             Text(
               'download.library_empty_title'.i18n,
-              style: context.theme.typography.body.xs2,
+              style: context.theme.typography.body.sm.copyWith(
+                color: colors.foreground,
+                fontWeight: FontWeight.w600,
+              ),
             ),
             const SizedBox(height: 4),
             Text(
               'download.library_empty_hint'.i18n,
               textAlign: TextAlign.center,
-              style: context.theme.typography.body.xs2.copyWith(
+              style: context.theme.typography.body.xs.copyWith(
                 color: colors.mutedForeground,
               ),
             ),
             const SizedBox(height: 12),
             FButton(
               variant: .outline,
-              size: .sm,
+              mainAxisSize: .min,
               onPress: onReset,
               child: Text('download.reset_filters'.i18n),
             ),

@@ -12,6 +12,7 @@ import 'package:miru_alpha/ui/features/download/widget/downloads_hub_widgets.dar
 import 'package:miru_alpha/ui/features/download/widget/start_slot_sheet.dart';
 import 'package:miru_alpha/ui/features/search/widget/search_field.dart';
 import 'package:miru_alpha/utils/core/i18n.dart';
+import 'package:miru_alpha/ui/features/download/widget/app_chip_rail.dart';
 import 'package:miru_alpha/utils/theme/download_colors.dart';
 
 /// Status facet the Full Queue tabs filter on.
@@ -143,6 +144,8 @@ class FullQueueView extends HookConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final tab = useState(initialTab);
     final query = useState('');
+    // Lifted here so "Reset filters" can clear the field it filters by.
+    final searchController = useTextEditingController();
     // The design's media-type filter: a facet over the batches' own media
     // type, All first. It rides the same filtered pipeline as the tabs and
     // the search: the counts on the picker's rows are the design's own.
@@ -233,6 +236,22 @@ class FullQueueView extends HookConsumerWidget {
           : anchorIndex + 1;
     }
     final capped = filtering ? visible : visible.take(renderLimit).toList();
+    final anyFilter =
+        query.value.trim().isNotEmpty ||
+        tab.value != QueueTab.all ||
+        mediaType.value != _QueueMediaType.all;
+    void resetFilters() {
+      searchController.clear();
+      query.value = '';
+      tab.value = QueueTab.all;
+      mediaType.value = _QueueMediaType.all;
+    }
+
+    void leaveSelectMode() {
+      selectMode.value = false;
+      selected.value = <String>{};
+    }
+
     final hiddenCount = visible.length - capped.length;
 
     // Ranks are assigned over the WHOLE filtered list, so capping the
@@ -282,8 +301,7 @@ class FullQueueView extends HookConsumerWidget {
         icon: FLucideIcons.trash2,
         onUndo: () => onRestoreBatches(removed),
       );
-      selected.value = <String>{};
-      selectMode.value = false;
+      leaveSelectMode();
     }
 
     // Deep-link: once the target row is mounted, put the viewport on it —
@@ -302,64 +320,59 @@ class FullQueueView extends HookConsumerWidget {
           Scrollable.ensureVisible(
             ctx,
             alignment: 0.15,
-            duration: const Duration(milliseconds: 350),
+            // Reduce motion: jump instead of animating the scroll.
+            duration: MediaQuery.disableAnimationsOf(ctx)
+                ? Duration.zero
+                : const Duration(milliseconds: 350),
             curve: Curves.easeOutCubic,
           );
         }
       });
     }
 
-    return Stack(
-      children: [
-        MiruScaffold.mobile(
-          childPad: false,
-          sliverHeaders: [
-            StaticSliverHeaderDelegate(
-              maxExtent: 56,
-              minExtent: 56,
-              child: DownloadsScreenHeader(
-                title: 'download.full_queue'.i18n,
-                count: _tabular(total),
-                // The design's header line reads "28 series · 1,456 items"
-                // -- the SERIES count is the scan target (how many shows
-                // are queued), the item count is the depth.
-                subtitle: 'download.series_items_summary'.i18n.fill({
-                  'series': '${batches.length}',
-                  'items': _tabular(total),
-                }),
-                // The design stacks the summary UNDER the page title.
-                subtitleBelow: true,
-                trailing: FButton(
-                  // The mock draws this bordered — a MODE entry point the
-                  // user must be able to FIND from a still list, unlike the
-                  // hub's per-section trailing actions. An outline box is
-                  // forui's own secondary-weight entry surface.
-                  variant: .outline,
-                  size: .sm,
-                  // The design's control is a 44px-tall box (the mock's
-                  // `h-11 px-3`) whose LABEL starts at the box's left
-                  // edge in the mock's own dump (its content box, not
-                  // the painted box). forui's sm button is 40 tall with
-                  // its own 10px inset, so the label landed 10px right
-                  // and 4px low.
-                  style: downloadTextButtonStyle(
-                    context.theme.style,
-                    minHeight: 44,
-                    horizontalPadding: 12,
-                  ),
-                  mainAxisSize: .min,
-                  onPress: () {
-                    selectMode.value = !selectMode.value;
-                    if (!selectMode.value) selected.value = <String>{};
-                  },
-                  child: DefaultTextStyle.merge(
-                    // The design's `text-label-md`: 12px on a 16px line,
-                    // weight 500.
-                    style: TextStyle(
-                      fontSize: 12,
-                      height: 16 / 12,
-                      fontWeight: FontWeight.w500,
-                    ),
+    return PopScope(
+      // System Back leaves select mode before it leaves the page.
+      canPop: !selectMode.value,
+      onPopInvokedWithResult: (didPop, _) {
+        if (!didPop) leaveSelectMode();
+      },
+      child: Stack(
+        children: [
+          MiruScaffold.mobile(
+            childPad: false,
+            sliverHeaders: [
+              StaticSliverHeaderDelegate(
+                maxExtent: 56,
+                minExtent: 56,
+                child: DownloadsScreenHeader(
+                  // Select mode says what it is: "3 selected" + Done; the back
+                  // chevron steps aside (Done / system Back leave the mode).
+                  title: selectMode.value
+                      ? 'download.selected_count'.i18n.fill({
+                          'count': '${selected.value.length}',
+                        })
+                      : 'download.full_queue'.i18n,
+                  showBack: !selectMode.value,
+                  subtitle: selectMode.value
+                      ? null
+                      : 'download.series_items_summary'.i18n.fill({
+                          'series': '${batches.length}',
+                          'items': _tabular(total),
+                        }),
+                  subtitleBelow: true,
+                  trailing: FButton(
+                    variant: .ghost,
+                    mainAxisSize: .min,
+                    // Nothing to select in an empty queue.
+                    onPress: batches.isEmpty && !selectMode.value
+                        ? null
+                        : () {
+                            if (selectMode.value) {
+                              leaveSelectMode();
+                            } else {
+                              selectMode.value = true;
+                            }
+                          },
                     child: Text(
                       selectMode.value
                           ? 'common.done'.i18n
@@ -368,379 +381,363 @@ class FullQueueView extends HookConsumerWidget {
                   ),
                 ),
               ),
-            ),
-          ],
-          slivers: [
-            // The overnight guardrail, one screen deeper than the hub's own:
-            // the user is ABOUT to commit a large batch here, so the
-            // constraint this screen acts under is repeated where they act.
-            // Null passthroughs (fixtures, older callers) render nothing —
-            // an empty strip is noise, not information.
-            if (guardrailSummary != null || freeSpaceText != null)
+            ],
+            slivers: [
+              // The overnight guardrail, one screen deeper than the hub's own:
+              // the user is ABOUT to commit a large batch here, so the
+              // constraint this screen acts under is repeated where they act.
+              // Null passthroughs (fixtures, older callers) render nothing —
+              // an empty strip is noise, not information.
+              if (guardrailSummary != null || freeSpaceText != null)
+                SliverToBoxAdapter(
+                  child: Padding(
+                    // The design's strip starts 16px under the header's
+                    // border (the mock's `py-gutter-md` + `gap-gutter-sm`).
+                    padding: const EdgeInsets.fromLTRB(
+                      kDownloadPageGutter,
+                      16,
+                      kDownloadPageGutter,
+                      0,
+                    ),
+                    child: _QueueGuardrailStrip(
+                      summary: guardrailSummary ?? '',
+                      freeSpace: freeSpaceText ?? '',
+                      neededText: guardrailNeededText,
+                    ),
+                  ),
+                ),
               SliverToBoxAdapter(
                 child: Padding(
-                  // The design's strip starts 16px under the header's
-                  // border (the mock's `py-gutter-md` + `gap-gutter-sm`).
                   padding: const EdgeInsets.fromLTRB(
                     kDownloadPageGutter,
-                    16,
+                    8,
                     kDownloadPageGutter,
                     0,
                   ),
-                  child: _QueueGuardrailStrip(
-                    summary: guardrailSummary ?? '',
-                    freeSpace: freeSpaceText ?? '',
-                    neededText: guardrailNeededText,
+                  child: _QueueSearchField(
+                    controller: searchController,
+                    onChanged: (v) => query.value = v,
                   ),
                 ),
               ),
-            SliverToBoxAdapter(
-              child: Padding(
-                padding: const EdgeInsets.fromLTRB(
-                  kDownloadPageGutter,
-                  8,
-                  kDownloadPageGutter,
-                  0,
-                ),
-                // The design's SEARCH + MEDIA-TYPE row: the shared search
-                // field the hub leads with, with the "Type: All" trigger
-                // beside it. The trigger opens the design's media-type
-                // picker sheet; hiding it when every batch is the same type
-                // keeps the row from offering a filter with one choice.
-                child: Row(
-                  children: [
-                    Expanded(
-                      child: _QueueSearchField(
-                        onChanged: (v) => query.value = v,
-                      ),
-                    ),
-                    const SizedBox(width: 8),
-                    _MediaTypeTrigger(
-                      label: mediaType.value.label,
-                      shownTypes: shownTypes,
-                      onPress: () async {
-                        final picked = await _showMediaTypePickerSheet(
-                          context,
-                          current: mediaType.value,
-                          types: shownTypes,
-                          batches: batches,
-                        );
-                        if (picked != null) mediaType.value = picked;
-                      },
-                    ),
-                  ],
-                ),
-              ),
-            ),
-            SliverToBoxAdapter(
-              child: Padding(
-                padding: const EdgeInsets.fromLTRB(
-                  kDownloadPageGutter,
-                  8,
-                  kDownloadPageGutter,
-                  0,
-                ),
-                // The NEW design's status tabs: 28px SQUARED-ANGLE chips
-                // (h-7 rounded-lg, filled primary when selected) instead of
-                // the 44px stadium pills — a denser filter row. The third
-                // tab is a bare "Issues". The row SCROLLS horizontally (the
-                // design's own `overflow-x-auto`): three counted chips can
-                // exceed a narrow card, and the row is a filter rail, not
-                // wrapped content.
-                child: SingleChildScrollView(
-                  scrollDirection: Axis.horizontal,
-                  child: Row(
+              SliverToBoxAdapter(
+                child: Padding(
+                  padding: const EdgeInsets.fromLTRB(
+                    kDownloadPageGutter,
+                    8,
+                    kDownloadPageGutter,
+                    0,
+                  ),
+                  // Status tabs scroll; the media-type pill is pinned at the
+                  // rail's end (hidden when the queue holds one type only —
+                  // a picker with one choice changes nothing).
+                  child: AppChipRail(
                     children: [
                       for (final entry in [
                         (QueueTab.all, 'download.tab_all', total),
                         (QueueTab.queued, 'download.tab_queued', queued),
                         (QueueTab.attention, 'download.tab_issues', attention),
-                      ]) ...[
-                        FButton(
-                          variant: tab.value == entry.$1
-                              ? .primary
-                              : .secondary,
-                          size: .xs,
-                          mainAxisSize: .min,
-                          onPress: () => tab.value = entry.$1,
-                          child: DefaultTextStyle.merge(
-                            style: TextStyle(
-                              fontSize: 12,
-                              fontWeight: FontWeight.w500,
-                              color: tab.value == entry.$1
-                                  ? context.theme.colors.primaryForeground
-                                  : entry.$1 == QueueTab.attention &&
-                                        attention > 0
-                                  ? context.theme.colors.download.warning
-                                  : context.theme.colors.mutedForeground,
-                            ),
-                            child: Text(
-                              entry.$2.i18n.fill({'count': _tabular(entry.$3)}),
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                            ),
-                          ),
+                      ])
+                        AppFilterPill(
+                          label: entry.$2.i18n.fill({
+                            'count': _tabular(entry.$3),
+                          }),
+                          selected: tab.value == entry.$1,
+                          warning:
+                              entry.$1 == QueueTab.attention && attention > 0,
+                          onTap: () => tab.value = entry.$1,
                         ),
-                        const SizedBox(width: 8),
+                    ],
+                  ),
+                ),
+              ),
+              if (tab.value == QueueTab.attention && attention > 1)
+                SliverToBoxAdapter(
+                  child: Padding(
+                    padding: const EdgeInsets.fromLTRB(
+                      kDownloadPageGutter,
+                      16,
+                      kDownloadPageGutter,
+                      0,
+                    ),
+                    child: _AttentionRetryBar(onRetryAll: onRetryAll),
+                  ),
+                ),
+              // The list's caption: what it is, and the one list-wide toggle.
+              SliverToBoxAdapter(
+                child: Padding(
+                  padding: const EdgeInsets.fromLTRB(
+                    kDownloadPageGutter,
+                    8,
+                    kDownloadPageGutter - 8,
+                    0,
+                  ),
+                  child: _QueueSummaryRow(
+                    // The media-type pill (hidden when the queue holds one
+                    // type only — a picker with one choice changes nothing).
+                    typeFilter: shownTypes.length <= 1
+                        ? null
+                        : AppFilterPill(
+                            label: mediaType.value.label,
+                            selected: mediaType.value != _QueueMediaType.all,
+                            icon: FLucideIcons.chevronDown,
+                            onTap: () async {
+                              final picked = await _showMediaTypePickerSheet(
+                                context,
+                                current: mediaType.value,
+                                types: shownTypes,
+                                batches: batches,
+                              );
+                              if (picked != null) mediaType.value = picked;
+                            },
+                          ),
+                    anyExpanded: expanded.value.isNotEmpty,
+                    // Expanding only opens SLOTTED batches; with none in the
+                    // list (and nothing open to collapse) the toggle would do
+                    // nothing, so it is disabled.
+                    onToggleAll:
+                        expanded.value.isEmpty &&
+                            !capped.any((b) => b.slotNumber != null)
+                        ? null
+                        : () {
+                            expanded.value = expanded.value.isNotEmpty
+                                ? <String>{}
+                                : {
+                                    for (final b in batches)
+                                      if (b.slotNumber != null) b.id,
+                                  };
+                          },
+                  ),
+                ),
+              ),
+              SliverToBoxAdapter(
+                child: Padding(
+                  padding: const EdgeInsets.fromLTRB(
+                    kDownloadPageGutter,
+                    4,
+                    kDownloadPageGutter,
+                    0,
+                  ),
+                  child: Column(
+                    children: [
+                      if (capped.isEmpty)
+                        _QueueEmptyNotice(
+                          onReset: anyFilter ? resetFilters : null,
+                        )
+                      // The batch list is a REORDERABLE list: the six-dot
+                      // grip each card leads with drags the batch up or
+                      // down, the same affordance the hub's Up Next rows
+                      // use. The list owns the drag mechanics — the grab,
+                      // the feedback and the space — so no card has to
+                      // carry any of it.
+                      // buildDefaultDragHandles is OFF: the fork's default
+                      // wraps every row in a SECOND drag handle at its
+                      // right edge, and the card's leading grip is the
+                      // single grab zone (the same note the hub carries).
+                      else
+                        ReorderableListView(
+                          shrinkWrap: true,
+                          physics: const NeverScrollableScrollPhysics(),
+                          buildDefaultDragHandles: false,
+                          // The card paints its own surface, so the drag
+                          // adds the lift and nothing else (the framework
+                          // default's Material would put a second,
+                          // differently-themed surface behind the card).
+                          proxyDecorator: fullQueueCardDragProxy,
+                          onReorderStart: onReorderStart == null
+                              ? null
+                              : (_) => onReorderStart!(),
+                          // The freeze is released at the COMMIT, not at the
+                          // end callback: the framework plays the proxy's
+                          // reverse (the glide back into the slot) between
+                          // the two, and releasing the freeze at the end
+                          // callback let the next progress tick rebuild the
+                          // list mid-animation — the dropped card SNAPPED
+                          // into its slot instead of gliding back.
+                          onReorderEnd: null,
+                          onReorderItem: (oldIndex, newIndex) {
+                            // newIndex arrives already adjusted for the
+                            // removed card, so the id list takes the same
+                            // remove-then-insert the backend's global order
+                            // does — the host turns the ids into tasks.
+                            final ids = [for (final b in capped) b.id];
+                            final moved = ids.removeAt(oldIndex);
+                            ids.insert(newIndex, moved);
+                            onReorderBatches(ids);
+                            onReorderEnd?.call();
+                          },
+                          children: [
+                            for (var i = 0; i < capped.length; i++)
+                              Padding(
+                                // The 8px rung between the cards rides on
+                                // the card, so the reorderable list stays a
+                                // list of cards and nothing else — a
+                                // SizedBox child would be draggable too.
+                                padding: EdgeInsets.only(
+                                  bottom: i == capped.length - 1 ? 0 : 8,
+                                ),
+                                // The deep-link anchor: the one row the
+                                // caller asked to land on gets the key the
+                                // post-frame callback scrolls to.
+                                key: capped[i].id == initialScrollTo
+                                    ? anchorKey
+                                    : ValueKey('queue-batch-${capped[i].id}'),
+                                child: DownloadBatchCard(
+                                  batch: capped[i],
+                                  // The design numbers the WAITING batches
+                                  // `#1`, `#2`, ... in the card's leading
+                                  // slot. A slotted batch leads with the
+                                  // slot arrow instead, so it carries no
+                                  // number.
+                                  queueBadgeCount: waitingRank[capped[i].id],
+                                  selectMode: selectMode.value,
+                                  selected: selected.value.contains(
+                                    capped[i].id,
+                                  ),
+                                  canMoveTop:
+                                      (waitingRank[capped[i].id] ?? 0) > 1,
+                                  onEnterSelect: () {
+                                    selectMode.value = true;
+                                    selected.value = {capped[i].id};
+                                  },
+                                  // The card builds its own grab band from
+                                  // this index (grip + rank + cover are one
+                                  // drag listener). Select mode drops it for
+                                  // the checkbox column: a drag while
+                                  // picking things to delete is a gesture
+                                  // the user did not ask for.
+                                  dragIndex: selectMode.value ? null : i,
+                                  onToggleExpanded: () {
+                                    final next = {...expanded.value};
+                                    if (!next.remove(capped[i].id)) {
+                                      next.add(capped[i].id);
+                                    }
+                                    expanded.value = next;
+                                    onToggleExpanded(capped[i].id);
+                                  },
+                                  onToggleSelected: () {
+                                    final next = {...selected.value};
+                                    if (!next.remove(capped[i].id)) {
+                                      next.add(capped[i].id);
+                                    }
+                                    selected.value = next;
+                                  },
+                                  onMoveTop: () {
+                                    // The order before the move: Undo puts
+                                    // it back through the reorder callback.
+                                    final before = [
+                                      for (final b in visible) b.id,
+                                    ];
+                                    onMoveTop(capped[i].id);
+                                    // A reorder IS a mutation of the
+                                    // user's queue: it goes through the
+                                    // same forgiving toast the removals do,
+                                    // so a mis-tap costs nothing.
+                                    showUndoToast(
+                                      title: 'download.updated_queue'.i18n,
+                                      icon: FLucideIcons.chevronsUp,
+                                      onUndo: () => onReorderBatches(before),
+                                    );
+                                  },
+                                  onTogglePaused: () =>
+                                      onTogglePaused(capped[i].id),
+                                  onStart: () => startBatches([capped[i].id]),
+                                  onRetryBatch: () =>
+                                      onRetryBatch(capped[i].id),
+                                  onRemoveBatch: () {
+                                    final batch = capped[i];
+                                    onRemoveBatches([batch.id]);
+                                    showUndoToast(
+                                      title: 'download.undo_removed_batches'
+                                          .i18n
+                                          .fill({'count': '1'}),
+                                      icon: FLucideIcons.trash2,
+                                      onUndo: () => onRestoreBatches([batch]),
+                                    );
+                                  },
+                                  onSwitchSource: (sample) =>
+                                      onSwitchSource(capped[i].id, sample),
+                                  onRemoveSample: (sample) {
+                                    final batchId = capped[i].id;
+                                    onRemoveSample(batchId, sample);
+                                    showUndoToast(
+                                      title:
+                                          'download.undo_removed_sample'.i18n,
+                                      icon: FLucideIcons.trash2,
+                                      onUndo: () => onRestoreSamples([
+                                        (batchId: batchId, sample: sample),
+                                      ]),
+                                    );
+                                  },
+                                  onPrioritizeSample: onPrioritizeSample == null
+                                      ? null
+                                      : (sample) => onPrioritizeSample!(
+                                          capped[i].id,
+                                          sample,
+                                        ),
+                                  onRefreshSample: onRefreshSample == null
+                                      ? null
+                                      : (sample) => onRefreshSample!(
+                                          capped[i].id,
+                                          sample,
+                                        ),
+                                  onCancelSample: onCancelSample == null
+                                      ? null
+                                      : (sample) => onCancelSample!(
+                                          capped[i].id,
+                                          sample,
+                                        ),
+                                ),
+                              ),
+                          ],
+                        ),
+                      // The overflow affordance: past the cap, the list
+                      // offers the next window in the same shape the queue
+                      // already uses for its row taps — an explicit,
+                      // thumb-sized step rather than an infinite scroll
+                      // the user has to babysit.
+                      if (hiddenCount > 0) ...[
+                        const SizedBox(height: 8),
+                        _QueuePager(
+                          remaining: hiddenCount,
+                          total: visible.length,
+                          onMore: () => visibleLimit.value += 10,
+                          onAll: () => visibleLimit.value = visible.length,
+                        ),
                       ],
                     ],
                   ),
                 ),
               ),
-            ),
-            if (tab.value == QueueTab.attention && attention > 1)
-              SliverToBoxAdapter(
-                child: Padding(
-                  padding: const EdgeInsets.fromLTRB(
-                    kDownloadPageGutter,
-                    16,
-                    kDownloadPageGutter,
-                    0,
-                  ),
-                  child: _AttentionRetryBar(onRetryAll: onRetryAll),
-                ),
-              ),
-            // The caption row above the list, the NEW design's shape: the
-            // mock's summary row is the "Series queue" caption + the
-            // expand/collapse toggle ONLY — the series/items scale lives
-            // in the header (the mock's y32 line), not here.
-            SliverToBoxAdapter(
-              child: Padding(
-                // The design's caption row sits in a 48px band (the
-                // 44px control + 4px of padding under it) and the
-                // first card follows 12px after the row's bottom. The
-                // app's row was 44 tall with a 16px gap, so every card
-                // started 4px high and the last one ended high too.
-                padding: const EdgeInsets.fromLTRB(
-                  kDownloadPageGutter,
-                  16,
-                  kDownloadPageGutter,
-                  4,
-                ),
-                child: _QueueSummaryRow(
-                  anyExpanded: expanded.value.isNotEmpty,
-                  onToggleAll: () {
-                    expanded.value = expanded.value.isNotEmpty
-                        ? <String>{}
-                        : {
-                            for (final b in batches)
-                              if (b.slotNumber != null) b.id,
-                          };
-                  },
-                ),
-              ),
-            ),
-            SliverToBoxAdapter(
-              child: Padding(
-                // The 12 rung under the caption row: the design's card
-                // list starts 12px after the caption row's bottom.
-                padding: const EdgeInsets.fromLTRB(
-                  kDownloadPageGutter,
-                  12,
-                  kDownloadPageGutter,
-                  0,
-                ),
-                child: Column(
-                  children: [
-                    if (capped.isEmpty)
-                      _QueueEmptyNotice()
-                    // The batch list is a REORDERABLE list: the six-dot
-                    // grip each card leads with drags the batch up or
-                    // down, the same affordance the hub's Up Next rows
-                    // use. The list owns the drag mechanics — the grab,
-                    // the feedback and the space — so no card has to
-                    // carry any of it.
-                    // buildDefaultDragHandles is OFF: the fork's default
-                    // wraps every row in a SECOND drag handle at its
-                    // right edge, and the card's leading grip is the
-                    // single grab zone (the same note the hub carries).
-                    else
-                      ReorderableListView(
-                        shrinkWrap: true,
-                        physics: const NeverScrollableScrollPhysics(),
-                        buildDefaultDragHandles: false,
-                        // The card paints its own surface, so the drag
-                        // adds the lift and nothing else (the framework
-                        // default's Material would put a second,
-                        // differently-themed surface behind the card).
-                        proxyDecorator: fullQueueCardDragProxy,
-                        onReorderStart: onReorderStart == null
-                            ? null
-                            : (_) => onReorderStart!(),
-                        // The freeze is released at the COMMIT, not at the
-                        // end callback: the framework plays the proxy's
-                        // reverse (the glide back into the slot) between
-                        // the two, and releasing the freeze at the end
-                        // callback let the next progress tick rebuild the
-                        // list mid-animation — the dropped card SNAPPED
-                        // into its slot instead of gliding back.
-                        onReorderEnd: null,
-                        onReorderItem: (oldIndex, newIndex) {
-                          // newIndex arrives already adjusted for the
-                          // removed card, so the id list takes the same
-                          // remove-then-insert the backend's global order
-                          // does — the host turns the ids into tasks.
-                          final ids = [for (final b in capped) b.id];
-                          final moved = ids.removeAt(oldIndex);
-                          ids.insert(newIndex, moved);
-                          onReorderBatches(ids);
-                          onReorderEnd?.call();
-                        },
-                        children: [
-                          for (var i = 0; i < capped.length; i++)
-                            Padding(
-                              // The 8px rung between the cards rides on
-                              // the card, so the reorderable list stays a
-                              // list of cards and nothing else — a
-                              // SizedBox child would be draggable too.
-                              padding: EdgeInsets.only(
-                                bottom: i == capped.length - 1 ? 0 : 8,
-                              ),
-                              // The deep-link anchor: the one row the
-                              // caller asked to land on gets the key the
-                              // post-frame callback scrolls to.
-                              key: capped[i].id == initialScrollTo
-                                  ? anchorKey
-                                  : ValueKey('queue-batch-${capped[i].id}'),
-                              child: DownloadBatchCard(
-                                batch: capped[i],
-                                // The design numbers the WAITING batches
-                                // `#1`, `#2`, ... in the card's leading
-                                // slot. A slotted batch leads with the
-                                // slot arrow instead, so it carries no
-                                // number.
-                                queueBadgeCount: waitingRank[capped[i].id],
-                                selectMode: selectMode.value,
-                                selected: selected.value.contains(capped[i].id),
-                                canMoveTop:
-                                    (waitingRank[capped[i].id] ?? 0) > 1,
-                                // The card builds its own grab band from
-                                // this index (grip + rank + cover are one
-                                // drag listener). Select mode drops it for
-                                // the checkbox column: a drag while
-                                // picking things to delete is a gesture
-                                // the user did not ask for.
-                                dragIndex: selectMode.value ? null : i,
-                                onToggleExpanded: () {
-                                  final next = {...expanded.value};
-                                  if (!next.remove(capped[i].id)) {
-                                    next.add(capped[i].id);
-                                  }
-                                  expanded.value = next;
-                                  onToggleExpanded(capped[i].id);
-                                },
-                                onToggleSelected: () {
-                                  final next = {...selected.value};
-                                  if (!next.remove(capped[i].id)) {
-                                    next.add(capped[i].id);
-                                  }
-                                  selected.value = next;
-                                },
-                                onMoveTop: () {
-                                  onMoveTop(capped[i].id);
-                                  // A reorder IS a mutation of the
-                                  // user's queue: it goes through the
-                                  // same forgiving toast the removals do,
-                                  // so a mis-tap costs nothing.
-                                  showUndoToast(
-                                    title: 'download.updated_queue'.i18n,
-                                    icon: FLucideIcons.arrowUpToLine,
-                                    onUndo: () {},
-                                  );
-                                },
-                                onTogglePaused: () =>
-                                    onTogglePaused(capped[i].id),
-                                onStart: () => startBatches([capped[i].id]),
-                                onRetryBatch: () => onRetryBatch(capped[i].id),
-                                onRemoveBatch: () {
-                                  final batch = capped[i];
-                                  onRemoveBatches([batch.id]);
-                                  showUndoToast(
-                                    title: 'download.undo_removed_batches'.i18n
-                                        .fill({'count': '1'}),
-                                    icon: FLucideIcons.trash2,
-                                    onUndo: () => onRestoreBatches([batch]),
-                                  );
-                                },
-                                onSwitchSource: (sample) =>
-                                    onSwitchSource(capped[i].id, sample),
-                                onRemoveSample: (sample) {
-                                  final batchId = capped[i].id;
-                                  onRemoveSample(batchId, sample);
-                                  showUndoToast(
-                                    title: 'download.undo_removed_sample'.i18n,
-                                    icon: FLucideIcons.trash2,
-                                    onUndo: () => onRestoreSamples([
-                                      (batchId: batchId, sample: sample),
-                                    ]),
-                                  );
-                                },
-                                onPrioritizeSample: onPrioritizeSample == null
-                                    ? null
-                                    : (sample) => onPrioritizeSample!(
-                                        capped[i].id,
-                                        sample,
-                                      ),
-                                onRefreshSample: onRefreshSample == null
-                                    ? null
-                                    : (sample) => onRefreshSample!(
-                                        capped[i].id,
-                                        sample,
-                                      ),
-                                onCancelSample: onCancelSample == null
-                                    ? null
-                                    : (sample) =>
-                                          onCancelSample!(capped[i].id, sample),
-                              ),
-                            ),
-                        ],
-                      ),
-                    // The overflow affordance: past the cap, the list
-                    // offers the next window in the same shape the queue
-                    // already uses for its row taps — an explicit,
-                    // thumb-sized step rather than an infinite scroll
-                    // the user has to babysit.
-                    if (hiddenCount > 0) ...[
-                      const SizedBox(height: 8),
-                      _QueuePager(
-                        remaining: hiddenCount,
-                        total: visible.length,
-                        onMore: () => visibleLimit.value += 10,
-                        onAll: () => visibleLimit.value = visible.length,
-                      ),
-                    ],
-                  ],
-                ),
-              ),
-            ),
-            const SliverToBoxAdapter(child: SizedBox(height: 96)),
-          ],
-        ),
-        if (selectMode.value)
-          Positioned(
-            left: 0,
-            right: 0,
-            bottom: 0,
-            child: _BatchActionBar(
-              allSelected:
-                  visible.isNotEmpty &&
-                  visible.every((b) => selected.value.contains(b.id)),
-              selectedCount: selected.value.length,
-              startEnabled: selectedWaiting.isNotEmpty,
-              onStart: () =>
-                  startBatches(selectedWaiting.map((b) => b.id).toList()),
-              onSelectAll: () {
-                final allSelected =
-                    visible.isNotEmpty &&
-                    visible.every((b) => selected.value.contains(b.id));
-                selected.value = allSelected
-                    ? <String>{}
-                    : {for (final b in visible) b.id};
-              },
-              onRemove: removeSelected,
-            ),
+              const SliverToBoxAdapter(child: SizedBox(height: 96)),
+            ],
           ),
-      ],
+          if (selectMode.value)
+            Positioned(
+              left: 0,
+              right: 0,
+              bottom: 0,
+              child: _BatchActionBar(
+                allSelected:
+                    visible.isNotEmpty &&
+                    visible.every((b) => selected.value.contains(b.id)),
+                selectedCount: selected.value.length,
+                startCount: selectedWaiting.length,
+                onStart: () =>
+                    startBatches(selectedWaiting.map((b) => b.id).toList()),
+                onSelectAll: () {
+                  final allSelected =
+                      visible.isNotEmpty &&
+                      visible.every((b) => selected.value.contains(b.id));
+                  selected.value = allSelected
+                      ? <String>{}
+                      : {for (final b in visible) b.id};
+                },
+                onRemove: removeSelected,
+              ),
+            ),
+        ],
+      ),
     );
   }
 }
@@ -832,11 +829,7 @@ class _QueueGuardrailStrip extends StatelessWidget {
                     // (its own `text-body-sm` scale). forui's body.sm on
                     // touch is 16px, which made the strip 68 tall where
                     // the mock's is 58.
-                    style: typography.body.sm.copyWith(
-                      fontSize: 12,
-                      height: 18 / 12,
-                      // The design's `text-body-sm` is REGULAR (400).
-                      fontWeight: FontWeight.w400,
+                    style: typography.body.xs2.copyWith(
                       color: colors.mutedForeground,
                     ),
                   ),
@@ -850,11 +843,7 @@ class _QueueGuardrailStrip extends StatelessWidget {
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
                 // The design's second strip line: 12px on an 18px line.
-                style: typography.body.sm.copyWith(
-                  fontSize: 12,
-                  height: 18 / 12,
-                  // The design's `text-body-sm` is REGULAR (400).
-                  fontWeight: FontWeight.w400,
+                style: typography.body.xs2.copyWith(
                   color: colors.download.warning,
                 ),
               ),
@@ -866,15 +855,16 @@ class _QueueGuardrailStrip extends StatelessWidget {
   }
 }
 
-/// The queue's search field: the same shared bar the hub leads with.
-class _QueueSearchField extends HookWidget {
-  const _QueueSearchField({required this.onChanged});
+/// The queue's search field: the same shared bar the hub leads with. The
+/// controller is the view's, so "Reset filters" can clear it.
+class _QueueSearchField extends StatelessWidget {
+  const _QueueSearchField({required this.controller, required this.onChanged});
 
+  final TextEditingController controller;
   final ValueChanged<String> onChanged;
 
   @override
   Widget build(BuildContext context) {
-    final controller = useTextEditingController();
     return searchField(
       controller: controller,
       hint: 'download.search_queue'.i18n,
@@ -901,7 +891,7 @@ class _AttentionRetryBar extends StatelessWidget {
                 'download.retry_hint'.i18n,
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
-                style: context.theme.typography.body.xs.copyWith(
+                style: context.theme.typography.body.xs2.copyWith(
                   color: context.theme.colors.mutedForeground,
                 ),
               ),
@@ -914,14 +904,10 @@ class _AttentionRetryBar extends StatelessWidget {
               padding: const EdgeInsets.only(right: 8),
               child: FButton(
                 // "Retry all" is a RECOVERY action over the failures, not
-                // the screen's primary goal. An outlined box said "primary";
-                // the secondary variant says "this is the way to fix the
-                // problem" without claiming the page.
+                // the screen's primary goal: secondary, at the 44px floor.
                 variant: .secondary,
-                size: .sm,
-                // The 40px action floor (spec): the banner's bulk recovery.
-                style: downloadTextButtonStyle(context.theme.style),
                 mainAxisSize: .min,
+                prefix: const Icon(FLucideIcons.refreshCw),
                 onPress: onRetryAll,
                 child: Text('download.retry_all'.i18n),
               ),
@@ -933,33 +919,49 @@ class _AttentionRetryBar extends StatelessWidget {
   }
 }
 
+/// The empty list: an icon, one line, and — when filters caused it — the
+/// one way out ("Reset filters").
 class _QueueEmptyNotice extends StatelessWidget {
-  const _QueueEmptyNotice();
+  const _QueueEmptyNotice({this.onReset});
+
+  /// Clears search, tab and type. Null when no filter is active (the queue
+  /// itself is empty), which drops the button.
+  final VoidCallback? onReset;
 
   @override
   Widget build(BuildContext context) {
-    return MiruCard(
-      child: Padding(
-        // 16/32, not 16/32 with a horizontal: the notice is full-bleed like
-        // every card here — its text centers, so only the vertical rungs
-        // (32, a ladder value) matter.
-        padding: const EdgeInsets.symmetric(vertical: 32),
-        child: Column(
-          children: [
-            Text(
-              'download.queue_empty_title'.i18n,
-              style: context.theme.typography.body.xs,
+    final colors = context.theme.colors;
+    final typography = context.theme.typography;
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 48),
+      child: Column(
+        children: [
+          Icon(
+            onReset == null ? FLucideIcons.listChecks : FLucideIcons.searchX,
+            size: 32,
+            color: colors.mutedForeground,
+          ),
+          const SizedBox(height: 12),
+          Text(
+            onReset == null
+                ? 'download.queue_empty_line'.i18n
+                : 'download.queue_empty_title'.i18n,
+            textAlign: TextAlign.center,
+            style: typography.body.sm.copyWith(
+              fontWeight: FontWeight.w600,
+              color: colors.foreground,
             ),
-            const SizedBox(height: 4),
-            Text(
-              'download.queue_empty_hint'.i18n,
-              textAlign: TextAlign.center,
-              style: context.theme.typography.body.xs.copyWith(
-                color: context.theme.colors.mutedForeground,
-              ),
+          ),
+          if (onReset != null) ...[
+            const SizedBox(height: 16),
+            FButton(
+              variant: .secondary,
+              mainAxisSize: .min,
+              onPress: onReset,
+              child: Text('download.reset_filters'.i18n),
             ),
           ],
-        ),
+        ],
       ),
     );
   }
@@ -969,7 +971,7 @@ class _BatchActionBar extends StatelessWidget {
   const _BatchActionBar({
     required this.allSelected,
     required this.selectedCount,
-    required this.startEnabled,
+    required this.startCount,
     required this.onStart,
     required this.onSelectAll,
     required this.onRemove,
@@ -978,10 +980,9 @@ class _BatchActionBar extends StatelessWidget {
   final bool allSelected;
   final int selectedCount;
 
-  /// Start is only meaningful when at least one SELECTED batch is waiting
-  /// for a slot — starting a slotted or failed batch from here would be a
-  /// dead tap, so the button renders disabled instead.
-  final bool startEnabled;
+  /// How many SELECTED batches are waiting for a slot — the only ones
+  /// Start can act on. Zero disables Start instead of a dead tap.
+  final int startCount;
   final VoidCallback onStart;
   final VoidCallback onSelectAll;
   final VoidCallback onRemove;
@@ -989,86 +990,78 @@ class _BatchActionBar extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final colors = context.theme.colors;
-    return Container(
-      padding: const EdgeInsets.fromLTRB(8, 12, 8, 12),
-      decoration: BoxDecoration(
-        color: colors.background,
-        border: Border(top: BorderSide(color: colors.border)),
+    // The bar is stacked OVER the scaffold, outside the subtree that
+    // provides the theme's text style, so it supplies its own.
+    return DefaultTextStyle(
+      style: context.theme.typography.body.sm.copyWith(
+        color: colors.foreground,
       ),
-      child: SafeArea(
-        top: false,
-        child: Row(
-          children: [
-            FButton(
-              // A mode control like the header's "Select", so it carries
-              // the same outline weight. The bar's real action is "Remove",
-              // and that one is the destructive button it already is.
-              variant: .outline,
-              size: .sm,
-              // The 40px action floor, same as the header's Select.
-              // Tighter horizontal padding than the stock style so three
-              // buttons plus the count fit one row at 360px.
-              style: kDownloadBarButtonStyle,
-              onPress: onSelectAll,
-              child: Text(
-                allSelected
-                    ? 'common.deselect_all'.i18n
-                    : 'common.select_all'.i18n,
-              ),
-            ),
-            const SizedBox(width: 4),
-            Expanded(
-              child: Text(
-                'download.selected_count'.i18n.fill({
-                  'count': '$selectedCount',
-                }),
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: context.theme.typography.body.xs.copyWith(
-                  color: colors.mutedForeground,
+      child: Container(
+        padding: const EdgeInsets.fromLTRB(8, 12, 16, 12),
+        decoration: BoxDecoration(
+          color: colors.card,
+          border: Border(top: BorderSide(color: colors.border)),
+        ),
+        child: SafeArea(
+          top: false,
+          child: Row(
+            children: [
+              FButton(
+                variant: .ghost,
+                mainAxisSize: .min,
+                onPress: onSelectAll,
+                child: Text(
+                  allSelected
+                      ? 'common.deselect_all'.i18n
+                      : 'common.select_all'.i18n,
                 ),
               ),
-            ),
-            // The primary action of the bar: start the selected waiting
-            // batches. It sits before Remove, the destructive action, per
-            // the design's action order.
-            FButton(
-              variant: .primary,
-              size: .sm,
-              style: kDownloadBarButtonStyle,
-              onPress: startEnabled ? onStart : null,
-              prefix: const Icon(FLucideIcons.play, size: 14),
-              child: Text('download.start'.i18n),
-            ),
-            const SizedBox(width: 4),
-            FButton(
-              variant: .destructive,
-              size: .sm,
-              // The 40px action floor: Remove is the bar's real action.
-              style: kDownloadBarButtonStyle,
-              onPress: selectedCount == 0 ? null : onRemove,
-              prefix: const Icon(FLucideIcons.trash2, size: 14),
-              child: Text('common.remove'.i18n),
-            ),
-          ],
+              const Spacer(),
+              // Remove sits apart from Start: the opposing actions never
+              // touch, and each label carries the count it acts on.
+              FButton(
+                variant: .destructive,
+                mainAxisSize: .min,
+                prefix: const Icon(FLucideIcons.trash2),
+                onPress: selectedCount == 0 ? null : onRemove,
+                child: Text(
+                  'download.remove_count'.i18n.fill({
+                    'count': '$selectedCount',
+                  }),
+                ),
+              ),
+              const SizedBox(width: 12),
+              FButton(
+                variant: .primary,
+                mainAxisSize: .min,
+                prefix: const Icon(FLucideIcons.play),
+                onPress: startCount == 0 ? null : onStart,
+                child: Text(
+                  'download.start_count'.i18n.fill({'count': '$startCount'}),
+                ),
+              ),
+            ],
+          ),
         ),
       ),
     );
   }
 }
 
-/// The caption row above the batch list, the NEW design's shape: the
-/// "Series queue" caption + the expand/collapse toggle. The design draws
-/// the toggle as label + chevron (fs 11, muted); the scale figure lives in
-/// the page header, not here.
+/// The caption row above the batch list: "Series queue" and the list-wide
+/// expand/collapse toggle — a real ghost button with a glyph, disabled when
+/// it would do nothing.
 class _QueueSummaryRow extends StatelessWidget {
   const _QueueSummaryRow({
+    required this.typeFilter,
     required this.anyExpanded,
     required this.onToggleAll,
   });
 
+  /// The "All types ▾" pill; null shows the caption instead.
+  final Widget? typeFilter;
   final bool anyExpanded;
-  final VoidCallback onToggleAll;
+  final VoidCallback? onToggleAll;
 
   @override
   Widget build(BuildContext context) {
@@ -1076,44 +1069,33 @@ class _QueueSummaryRow extends StatelessWidget {
     final colors = context.theme.colors;
     return Row(
       children: [
-        Text(
-          'download.series_queue'.i18n,
-          // The design's `text-label-sm`: 11px on a 14px line.
-          style: typography.body.xs.copyWith(
-            fontSize: 11,
-            height: 14 / 11,
-            // The design's `text-label-sm` is weight 500.
-            fontWeight: FontWeight.w500,
-            color: colors.mutedForeground,
-          ),
+        Expanded(
+          child: typeFilter != null
+              ? Align(alignment: Alignment.centerLeft, child: typeFilter)
+              : Text(
+                  'download.series_queue'.i18n,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: typography.body.xs.copyWith(
+                    fontWeight: FontWeight.w600,
+                    color: colors.mutedForeground,
+                  ),
+                ),
         ),
-        const Spacer(),
         FButton(
           variant: .ghost,
           size: .sm,
-          // The design's control is a 44px-tall touch target (the
-          // mock's `h-11`), and the caption row's height IS that
-          // control's height — the app's xs button made the row 24
-          // where the mock's is 48, and the first card started 20px
-          // too high.
-          //
-          // Pull the toggle's box left by its own trailing inset so the
-          // LABEL lines up with the column's right edge — a ghost
-          // button's padding would otherwise hang the text inside the
-          // gutter.
-          style: kDownloadBarTrailingStyle,
-          mainAxisSize: MainAxisSize.min,
+          style: downloadTextButtonStyle(context.theme.style, minHeight: 44),
+          mainAxisSize: .min,
           onPress: onToggleAll,
-          // The design's control is the LABEL ALONE ("Collapse all") —
-          // no chevron beside it. The glyph was app decoration, and it
-          // put a second affordance on a row whose only action is the
-          // label.
-          child: DefaultTextStyle.merge(
-            style: TextStyle(fontSize: 11, color: colors.mutedForeground),
-            child: Text(
-              (anyExpanded ? 'download.collapse_all' : 'download.expand_active')
-                  .i18n,
-            ),
+          prefix: Icon(
+            anyExpanded
+                ? FLucideIcons.chevronsDownUp
+                : FLucideIcons.chevronsUpDown,
+          ),
+          child: Text(
+            (anyExpanded ? 'download.collapse_all' : 'download.expand_active')
+                .i18n,
           ),
         ),
       ],
@@ -1142,61 +1124,11 @@ typedef _QueueMediaType = DownloadMediaFilter;
 extension on _QueueMediaType {
   /// The trigger's label: `Type: All` in the design's wording.
   String get label => switch (this) {
-    DownloadMediaFilter.all => 'download.media_all_types'.i18n,
+    DownloadMediaFilter.all => 'download.all_types'.i18n,
     DownloadMediaFilter.video => 'search.tab_anime'.i18n,
     DownloadMediaFilter.manga => 'search.tab_manga'.i18n,
     DownloadMediaFilter.novel => 'download.media_novels'.i18n,
   };
-}
-
-/// The design's "Type: All" trigger: an 44px bordered box with the label
-/// and a chevron-down, docked right of the search field.
-class _MediaTypeTrigger extends StatelessWidget {
-  const _MediaTypeTrigger({
-    required this.label,
-    required this.shownTypes,
-    required this.onPress,
-  });
-
-  final String label;
-  final List<_QueueMediaType> shownTypes;
-  final VoidCallback onPress;
-
-  @override
-  Widget build(BuildContext context) {
-    // One type present (only `All`): the trigger would open a sheet with
-    // a single row — a control that cannot change anything.
-    if (shownTypes.length <= 1) return const SizedBox.shrink();
-    return FButton(
-      variant: .outline,
-      size: .sm,
-      style: downloadTextButtonStyle(
-        context.theme.style,
-        minHeight: 44,
-        horizontalPadding: 12,
-      ),
-      mainAxisSize: .min,
-      onPress: onPress,
-      suffix: Icon(
-        FLucideIcons.chevronDown,
-        size: 14,
-        color: context.theme.colors.mutedForeground,
-      ),
-      child: DefaultTextStyle.merge(
-        // The design's `text-label-sm`: 11px on a 14px line, weight 500.
-        style: TextStyle(
-          fontSize: 11,
-          height: 14 / 11,
-          fontWeight: FontWeight.w500,
-        ),
-        child: Text(
-          'download.filter_media_type'.i18n.fill({'type': label}),
-          maxLines: 1,
-          overflow: TextOverflow.ellipsis,
-        ),
-      ),
-    );
-  }
 }
 
 /// The design's media-type picker bottom sheet: grab handle, title, X
@@ -1274,7 +1206,6 @@ class _MediaTypePickerSheet extends StatelessWidget {
                 ),
                 FButton.icon(
                   variant: .ghost,
-                  size: .sm,
                   onPress: () => Navigator.of(context).pop(),
                   semanticsLabel: 'download.close_sheet'.i18n,
                   child: const Icon(FLucideIcons.x, size: 16),
@@ -1326,8 +1257,10 @@ class _MediaTypeRow extends StatelessWidget {
     final typography = context.theme.typography;
     return FTappable(
       onPress: onTap,
-      child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+      selected: active,
+      child: Container(
+        constraints: const BoxConstraints(minHeight: 48),
+        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
         child: Row(
           children: [
             SizedBox(
@@ -1344,7 +1277,7 @@ class _MediaTypeRow extends StatelessWidget {
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
                 style: typography.body.sm.copyWith(
-                  fontWeight: active ? FontWeight.w500 : FontWeight.w400,
+                  fontWeight: active ? FontWeight.w600 : FontWeight.w400,
                 ),
               ),
             ),
@@ -1382,9 +1315,7 @@ class _QueuePager extends StatelessWidget {
       children: [
         Expanded(
           child: FButton(
-            variant: .outline,
-            size: .sm,
-            style: downloadTextButtonStyle(context.theme.style),
+            variant: .secondary,
             mainAxisSize: MainAxisSize.max,
             onPress: onMore,
             // The label ellipsises inside the button's box: 'Show 10 more
@@ -1400,9 +1331,7 @@ class _QueuePager extends StatelessWidget {
         ),
         const SizedBox(width: 8),
         FButton(
-          variant: .outline,
-          size: .sm,
-          style: downloadTextButtonStyle(context.theme.style),
+          variant: .ghost,
           mainAxisSize: MainAxisSize.min,
           onPress: onAll,
           builder: downloadButtonLabel(

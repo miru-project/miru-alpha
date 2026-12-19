@@ -45,11 +45,22 @@ class SmallBadge extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final colors = context.theme.colors;
-    final denseLabel = TextStyleDelta.delta(
-      color: labelColor,
-      fontSize: dense ? context.theme.typography.body.xs2.fontSize : null,
-      fontWeight: dense ? FontWeight.w500 : null,
-    );
+    // forui's TextStyleDelta marks "keep" with SENTINEL defaults, so an
+    // explicit `null` CLEARS the field. Passing `color: labelColor` with no
+    // label colour wiped the variant's foreground and the text fell back to
+    // the surrounding DefaultTextStyle (a muted tile subtitle) — near-
+    // invisible on the secondary fill. Only name the fields that change.
+    final xs2 = context.theme.typography.body.xs2.fontSize;
+    final TextStyleDelta? denseLabel = switch ((dense, labelColor)) {
+      (false, null) => null,
+      (false, final Color c) => .delta(color: c),
+      (true, null) => .delta(fontSize: xs2, fontWeight: FontWeight.w500),
+      (true, final Color c) => .delta(
+        color: c,
+        fontSize: xs2,
+        fontWeight: FontWeight.w500,
+      ),
+    };
     final badge = FBadge(
       variant: variant,
       style: onCover

@@ -6,7 +6,10 @@ import 'package:go_router/go_router.dart';
 import 'package:miru_alpha/ui/core/widget/miru_card.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
 import 'package:miru_alpha/miru_core/proto/proto.dart' as proto;
+import 'package:miru_alpha/model/index.dart';
+import 'package:miru_alpha/provider/download/download_series_identity.dart';
 import 'package:miru_alpha/provider/download_provider.dart';
+import 'package:miru_alpha/provider/extension_provider.dart';
 import 'package:miru_alpha/provider/extension_page_notifier_provider.dart';
 import 'package:miru_alpha/utils/core/i18n.dart';
 import 'package:miru_alpha/utils/core/log.dart';
@@ -101,6 +104,93 @@ void openDownloadDetail(
     '/search/single/detail',
     extra: DetailParam(meta: meta, url: download.detailUrl),
   );
+}
+
+/// Opens the PLAYER/READER on a finished download's own episode -- the
+/// offline series list's tap. The watch route resolves the download itself
+/// (its result comes back as the saved [proto.Download] and plays the local
+/// file), so this only has to find the episode's group/index in the cached
+/// detail. The download row carries no episode url, so the match is by the
+/// group + episode names its key encodes (`package_group_episode`).
+///
+/// Falls back to the series detail page when the detail is not cached or
+/// the episode is no longer listed, so a tap never does nothing.
+Future<void> openDownloadWatchSession(
+  BuildContext context,
+  WidgetRef ref,
+  proto.Download download, {
+  String cover = '',
+}) async {
+  final meta = ref
+      .read(extensionPageProvider)
+      .metaData
+      .where((e) => e.packageName == download.package)
+      .firstOrNull;
+  if (meta == null) {
+    showSimpleToast('common.package_not_found'.i18n);
+    return;
+  }
+  final detail = await fetchDetailFromDb(download.package, download.detailUrl);
+  if (!context.mounted) return;
+  final groups = detail?.episodes;
+  final target = groups == null
+      ? null
+      : downloadEpisodeIndex(groups, download);
+  if (detail == null || groups == null || target == null) {
+    openDownloadDetail(context, ref, download);
+    return;
+  }
+  final group = groups[target.group];
+  context.push<WatchParams>(
+    '/watch',
+    extra: WatchParams(
+      name: detail.title,
+      savePath: download.savePath.isEmpty ? null : download.savePath,
+      detailImageUrl: detail.cover ?? cover,
+      selectedEpisodeIndex: target.episode,
+      selectedGroupIndex: target.group,
+      epGroup: groups,
+      detailUrl: download.detailUrl,
+      url: group.urls[target.episode].url,
+      meta: meta,
+      type: meta.type,
+    ),
+  );
+}
+
+/// The (group, episode) position of [download] in [groups]: an exact
+/// group-title + episode-name match first, then the episode name in any
+/// group. Null when the episode is not listed.
+({int group, int episode})? downloadEpisodeIndex(
+  List<ExtensionEpisodeGroup> groups,
+  proto.Download download,
+) {
+  final prefix = '${download.package}_';
+  final remainder = download.key.startsWith(prefix)
+      ? download.key.substring(prefix.length)
+      : '';
+  final episodeName = seriesAndEpisodeOf(
+    download.title,
+    package: download.package,
+    key: download.key,
+  ).episode;
+  // The key's group is everything before `_<episode>` (the episode name may
+  // itself contain underscores, the group as written never does in the tail).
+  final groupName = remainder.endsWith('_$episodeName')
+      ? remainder.substring(0, remainder.length - episodeName.length - 1)
+      : null;
+  if (groupName != null) {
+    for (var g = 0; g < groups.length; g++) {
+      if (groups[g].title != groupName) continue;
+      final e = groups[g].urls.indexWhere((u) => u.name == episodeName);
+      if (e >= 0) return (group: g, episode: e);
+    }
+  }
+  for (var g = 0; g < groups.length; g++) {
+    final e = groups[g].urls.indexWhere((u) => u.name == episodeName);
+    if (e >= 0) return (group: g, episode: e);
+  }
+  return null;
 }
 
 /// Outcome of the delete prompt shown for a finished download.

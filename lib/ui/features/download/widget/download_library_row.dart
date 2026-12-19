@@ -36,14 +36,16 @@ class DownloadLibraryRow extends StatelessWidget {
         leading: DownloadCover(
           url: entry.coverUrl,
           title: entry.title,
-          width: 40,
-          height: 56,
+          width: 48,
+          height: 68,
         ),
         title: Text(
           entry.title,
           maxLines: 1,
           overflow: TextOverflow.ellipsis,
-          style: typography.body.xs,
+          // The row's headline: one step up from the meta lines so the
+          // series name leads the row (the design's 15px semibold title).
+          style: typography.body.sm.copyWith(fontWeight: FontWeight.w600),
         ),
         subtitle: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
@@ -57,8 +59,15 @@ class DownloadLibraryRow extends StatelessWidget {
                     display: entry.extDisplay,
                   ),
                 ),
-                const SizedBox(width: 6),
-                SmallBadge(label: entry.formatLabel, dense: true),
+                // Format as plain meta, not a bordered badge: the badge's
+                // hairline read ~1.4:1 and made a fourth visual unit in a
+                // two-line subtitle.
+                Text(
+                  ' · ${entry.formatLabel}',
+                  style: typography.body.xs2.copyWith(
+                    color: colors.mutedForeground,
+                  ),
+                ),
               ],
             ),
             const SizedBox(height: 2),

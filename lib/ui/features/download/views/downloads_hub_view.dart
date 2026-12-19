@@ -1,5 +1,6 @@
 import 'package:flutter_hooks/flutter_hooks.dart';
 import 'package:forui/forui.dart';
+import 'package:miru_alpha/ui/features/download/widget/app_chip_rail.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:miru_alpha/miru_core/proto/proto.dart' as proto;
@@ -11,7 +12,6 @@ import 'package:miru_alpha/ui/features/download/widget/download_media_chips.dart
 import 'package:miru_alpha/ui/features/download/widget/start_slot_sheet.dart';
 import 'package:miru_alpha/ui/features/download/widget/downloads_chrome.dart';
 import 'package:miru_alpha/ui/features/download/widget/downloads_empty_state.dart';
-import 'package:miru_alpha/ui/features/search/widget/search_filter_controls.dart';
 import 'package:miru_alpha/utils/core/i18n.dart';
 import 'package:miru_alpha/utils/download/size_format.dart';
 
@@ -298,9 +298,10 @@ class DownloadsHubView extends HookConsumerWidget {
                 clipBehavior: Clip.none,
                 child: Row(
                   mainAxisSize: MainAxisSize.min,
+                  spacing: 8,
                   children: [
-                    for (final facet in DownloadMediaFilter.values) ...[
-                      SearchPill(
+                    for (final facet in DownloadMediaFilter.values)
+                      AppFilterPill(
                         key: ValueKey('hub-chip-${facet.name}'),
                         label: _chipLabel(facet),
                         selected: filter.value == facet,
@@ -309,9 +310,6 @@ class DownloadsHubView extends HookConsumerWidget {
                           onFilterChanged(facet);
                         },
                       ),
-                      if (facet != DownloadMediaFilter.values.last)
-                        const SizedBox(width: 4),
-                    ],
                   ],
                 ),
               ),
@@ -565,6 +563,9 @@ class DownloadsHubView extends HookConsumerWidget {
                     onSwitchSource: () =>
                         onSwitchSource?.call(slot, slot.extLabel),
                     onOpenDetail: () => toggleExpandedSlot(slot.id),
+                    onOpenBacklog: slot.batchId.isEmpty
+                        ? null
+                        : () => onOpenQueue(slot.batchId),
                   ),
                   if (slot != slots.last) const SizedBox(height: 8),
                 ],
@@ -613,13 +614,13 @@ class DownloadsHubView extends HookConsumerWidget {
               // The design's meta counts SERIES (`26 series`), not the
               // episodes those series carry: an episode total here would
               // read as nine hundred-plus against four rows on screen.
+              // ONE count with its unit; the door is plain "View all" (a
+              // second bare number beside "4 series" read as a mismatch).
               meta: 'download.series_count'.i18n.fill({
-                'count': '${queue.length}',
-              }),
-              onOpen: () => onOpenQueue(),
-              doorLabel: 'common.view_all'.i18n.fill({
                 'count': hubThousands(model.queueTotalCount),
               }),
+              onOpen: () => onOpenQueue(),
+              doorLabel: 'common.view_all_plain'.i18n,
             ),
             const SizedBox(height: 8),
             HubListCard(
@@ -799,10 +800,12 @@ class DownloadsHubView extends HookConsumerWidget {
   String queueMeta(DownloadQueueBatch batch) {
     final parts = <String>[
       downloadUnitLabel(batch.category, batch.count),
-      batch.sizeLabel.isNotEmpty
-          ? batch.sizeLabel
-          : formatBytes(batch.sizeBytes),
-      batch.extLabel,
+      // The label knows its unit (MB / pages); an HLS stream's figure is
+      // a segment count -- transport detail, not size -- so it is dropped.
+      if (!batch.formatLabel.contains('HLS'))
+        batch.sizeLabel.isNotEmpty
+            ? batch.sizeLabel
+            : formatBytes(batch.sizeBytes),
       batch.formatLabel,
     ];
     return parts.where((p) => p.isNotEmpty).join(' · ');

@@ -1,7 +1,7 @@
 import 'package:flutter/widgets.dart';
 import 'package:forui/forui.dart';
-import 'package:miru_alpha/ui/features/search/widget/search_filter_controls.dart';
 import 'package:miru_alpha/utils/core/i18n.dart';
+import 'package:miru_alpha/utils/theme/download_colors.dart';
 
 /// The rail's height: the 44px touch target the pills sit in.
 const double kAppChipRailHeight = 44;
@@ -53,13 +53,13 @@ class AppChipRail extends StatelessWidget {
             child: ListView.separated(
               scrollDirection: Axis.horizontal,
               itemCount: children.length,
-              separatorBuilder: (_, _) => const SizedBox(width: 6),
+              separatorBuilder: (_, _) => const SizedBox(width: 8),
               itemBuilder: (context, index) {
                 final child = children[index];
                 // The 44px wrapper is the touch target; the pill inside keeps
                 // the app's standard 28px content height, exactly as the
                 // Favorites tab's tag rail does it.
-                return SizedBox(height: 44, child: Center(child: child));
+                return child;
               },
             ),
           ),
@@ -108,6 +108,8 @@ class AppFilterPill extends StatelessWidget {
     required this.selected,
     required this.onTap,
     this.count,
+    this.icon,
+    this.warning = false,
   });
 
   final String label;
@@ -115,21 +117,65 @@ class AppFilterPill extends StatelessWidget {
   final VoidCallback onTap;
   final int? count;
 
+  /// Trailing glyph (e.g. a chevron on a pill that opens a picker).
+  final IconData? icon;
+
+  /// Tints an unselected label with the download warning colour (the
+  /// queue's "Issues" tab when something needs attention).
+  final bool warning;
+
   @override
   Widget build(BuildContext context) {
-    return SearchPill(
-      label: label,
+    final theme = context.theme;
+    final colors = theme.colors;
+    final label = count == null ? this.label : '${this.label} $count';
+    // One pill for every downloads page: forui's xs (32px) button with a
+    // filled secondary surface when idle -- an outline pill's border read at
+    // ~1.4:1 on the dark background -- and primary when selected. The 32px
+    // face sits in a 44px tap box (WCAG 2.5.5 / HIG 44pt): the outer
+    // detector catches taps in the 6px bands above and below, and the
+    // button itself wins the arena for taps on its face.
+    return Semantics(
+      button: true,
       selected: selected,
-      onTap: onTap,
-      count: count,
+      child: GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        onTap: onTap,
+        child: SizedBox(
+          height: kAppChipRailHeight,
+          // widthFactor 1: shrink-wrap the pill even when a bounded parent
+          // (Align / Expanded) would otherwise let Center fill the width.
+          child: Center(
+            widthFactor: 1,
+            child: ExcludeSemantics(
+              child: FButton(
+                variant: selected ? .primary : .secondary,
+                size: .xs,
+                mainAxisSize: .min,
+                onPress: onTap,
+                suffix: icon == null ? null : Icon(icon, size: 14),
+                child: Text(
+                  label,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: theme.typography.body.xs.copyWith(
+                    fontWeight: selected ? FontWeight.w600 : FontWeight.w400,
+                    color: selected
+                        ? colors.primaryForeground
+                        : warning
+                        ? colors.download.warning
+                        : colors.secondaryForeground,
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),
     );
   }
 }
 
-/// The divider-and-action pair the Downloads rails end with.
-///
-/// It is the Favorites tab's "Filter" control shape, so the same action
-/// reads the same way on both tabs.
 class AppRailActionButton extends StatelessWidget {
   const AppRailActionButton({
     super.key,

@@ -83,7 +83,13 @@ class _OfflineSeriesHostState extends ConsumerState<OfflineSeriesHost> {
         .history
         .where((h) => h.detailUrl == widget.detailUrl)
         .map((h) => h.cover ?? '')
-        .firstWhere((c) => c.isNotEmpty, orElse: () => '');
+        .firstWhere(
+          (c) => c.isNotEmpty,
+          // No history row (never opened from history, or cleared): the
+          // DB-detail poster the library row already shows for this series.
+          orElse: () =>
+              sizes?.covers['${widget.package}|${widget.detailUrl}'] ?? '',
+        );
     final summary = seriesFromGroup(
       title: widget.title,
       downloads: rows,
@@ -123,9 +129,11 @@ class _OfflineSeriesHostState extends ConsumerState<OfflineSeriesHost> {
         proto.DownloadAction.CANCEL,
       );
       final stillActive =
-          ref.read(downloadProvider).value?.active.any(
-            (t) => t.taskId == task.taskId,
-          ) ??
+          ref
+              .read(downloadProvider)
+              .value
+              ?.active
+              .any((t) => t.taskId == task.taskId) ??
           false;
       if (stillActive) return false;
       notifier.stashRemovedRow(row);
@@ -158,7 +166,7 @@ class _OfflineSeriesHostState extends ConsumerState<OfflineSeriesHost> {
           ),
         );
         final row = rowForEpisode(next);
-        if (row != null) openDownloadDetail(context, ref, row);
+        if (row != null) openDownloadWatchSession(context, ref, row);
       },
       // Watched state lives in History, which this screen does not join yet;
       // with nothing watched the button stays disabled by design.
@@ -175,9 +183,11 @@ class _OfflineSeriesHostState extends ConsumerState<OfflineSeriesHost> {
         if (meta == null) return;
         openDetail(context, meta, widget.detailUrl);
       },
+      // A downloaded episode's tap PLAYS it (the row's ▷ promises that);
+      // the series detail page is the summary card's job.
       onOpenEpisode: (episode) {
         final row = rowForEpisode(episode);
-        if (row != null) openDownloadDetail(context, ref, row);
+        if (row != null) openDownloadWatchSession(context, ref, row);
       },
       onPauseEpisode: (episode) {
         final row = rowForEpisode(episode);

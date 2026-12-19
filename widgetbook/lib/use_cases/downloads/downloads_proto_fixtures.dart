@@ -107,36 +107,79 @@ DownloadState downloadStateFixture() {
       _historyRow(
         id: 1,
         package: 'Miruro',
-        title: 'Shangri-La Frontier - Ep 01',
+        title: 'Shangri-La Frontier - The Beginning of a Legend',
         detailUrl: 'https://example.com/series/shangri-la-frontier',
         key: 'slf-01',
       ),
       _historyRow(
         id: 2,
         package: 'Miruro',
-        title: 'Shangri-La Frontier - Ep 03',
+        title: 'Shangri-La Frontier - Shadows of the Old Dungeon',
         detailUrl: 'https://example.com/series/shangri-la-frontier',
         key: 'slf-03',
       ),
       _historyRow(
         id: 3,
         package: 'Miruro',
-        title: 'Shangri-La Frontier - Ep 07',
+        title: 'Shangri-La Frontier - The Hero\'s Trial',
         detailUrl: 'https://example.com/series/shangri-la-frontier',
         key: 'slf-07',
+      ),
+      // In-progress episodes of the SAME series, so the series detail shows
+      // every state side by side instead of a three-row completed-only list.
+      // The adapter builds episodes FROM history rows and only stamps live
+      // state onto a row whose package|key matches an active task — so each
+      // in-progress episode needs BOTH a row here AND its active task below.
+      // The row status is what the DB holds when the task is created (it lags
+      // the live task); the live task's status wins for display. These stay
+      // MP4 like the series' completed rows (the default) so the summary card
+      // reads one format and the queued total is a real byte figure — an HLS
+      // (segment-count) row here would sum into the byte-formatted "queued"
+      // line as nonsense and flip the format badge to "Mixed".
+      _historyRow(
+        id: 6,
+        package: 'Miruro',
+        title: 'Shangri-La Frontier - The Next Chapter',
+        detailUrl: 'https://example.com/series/shangri-la-frontier',
+        key: 'slf-04',
+        status: proto.DownloadStatus.QUEUED,
+      ),
+      _historyRow(
+        id: 7,
+        package: 'Miruro',
+        title: 'Shangri-La Frontier - The Guild Request',
+        detailUrl: 'https://example.com/series/shangri-la-frontier',
+        key: 'slf-05',
+        status: proto.DownloadStatus.QUEUED,
+      ),
+      _historyRow(
+        id: 8,
+        package: 'Miruro',
+        title: 'Shangri-La Frontier - The Paused Episode',
+        detailUrl: 'https://example.com/series/shangri-la-frontier',
+        key: 'slf-06',
+        status: proto.DownloadStatus.QUEUED,
+      ),
+      _historyRow(
+        id: 9,
+        package: 'Miruro',
+        title: 'Shangri-La Frontier - The Expired Link',
+        detailUrl: 'https://example.com/series/shangri-la-frontier',
+        key: 'slf-08',
+        status: proto.DownloadStatus.FAILED,
       ),
       // A second series, so the library shows more than one entry.
       _historyRow(
         id: 4,
         package: 'Miruro',
-        title: 'Solo Leveling - Ep 04',
+        title: 'Solo Leveling - The Lone Warrior',
         detailUrl: 'https://example.com/series/solo-leveling',
         key: 'sl-04',
       ),
       _historyRow(
         id: 5,
         package: 'MangaDex',
-        title: 'Delicious in Dungeon - Chapter 01',
+        title: 'Delicious in Dungeon - The First Meal',
         detailUrl: 'https://example.com/series/delicious-in-dungeon',
         key: 'did-01',
         category: proto.DownloadCategory.manga,
@@ -145,14 +188,56 @@ DownloadState downloadStateFixture() {
     ],
     active: [
       // A running download, so the hub's slot cards show live progress.
+      // MP4 + a byte-scale pair: the series' completed rows are MP4 and the
+      // measured rate below is bytes/s, so a segment-count (HLS) pair here
+      // would mismatch both and print a byte-formatted nonsense total.
       _activeTask(
         taskId: 101,
         package: 'Miruro',
-        title: 'Shangri-La Frontier - Ep 04',
+        title: 'Shangri-La Frontier - The Next Chapter',
         key: 'slf-04',
         status: proto.DownloadStatus.DOWNLOADING,
-        progress: 248,
-        total: 384,
+        mediaType: proto.DownloadMediaType.mp4,
+        progress: 268 * 1000 * 1000,
+        total: 412 * 1000 * 1000,
+        detailUrl: 'https://example.com/series/shangri-la-frontier',
+      ),
+      // A QUEUED episode in the same series, so the offline series view
+      // shows multiple states side by side.
+      _activeTask(
+        taskId: 113,
+        package: 'Miruro',
+        title: 'Shangri-La Frontier - The Guild Request',
+        key: 'slf-05',
+        status: proto.DownloadStatus.QUEUED,
+        mediaType: proto.DownloadMediaType.mp4,
+        total: 405 * 1000 * 1000,
+        detailUrl: 'https://example.com/series/shangri-la-frontier',
+      ),
+      // A PAUSED episode in the same series — part-way through, so the bar
+      // and the resume control have real figures to show.
+      _activeTask(
+        taskId: 114,
+        package: 'Miruro',
+        title: 'Shangri-La Frontier - The Paused Episode',
+        key: 'slf-06',
+        status: proto.DownloadStatus.PAUSED,
+        mediaType: proto.DownloadMediaType.mp4,
+        progress: 180 * 1000 * 1000,
+        total: 418 * 1000 * 1000,
+        detailUrl: 'https://example.com/series/shangri-la-frontier',
+      ),
+      // A FAILED episode in the same series, so the series view shows the
+      // expired state with its error treatment.
+      _activeTask(
+        taskId: 115,
+        package: 'Miruro',
+        title: 'Shangri-La Frontier - The Expired Link',
+        key: 'slf-08',
+        status: proto.DownloadStatus.FAILED,
+        mediaType: proto.DownloadMediaType.mp4,
+        total: 421 * 1000 * 1000,
+        error: 'Link expired',
         detailUrl: 'https://example.com/series/shangri-la-frontier',
       ),
       // A running MANGA download. Its progress counter is a PAGE count (the
@@ -163,7 +248,7 @@ DownloadState downloadStateFixture() {
       _activeTask(
         taskId: 109,
         package: 'MangaDex',
-        title: 'Delicious in Dungeon - Chapter 01',
+        title: 'Delicious in Dungeon - The First Meal',
         key: 'did-01',
         status: proto.DownloadStatus.DOWNLOADING,
         category: proto.DownloadCategory.manga,
@@ -186,7 +271,7 @@ DownloadState downloadStateFixture() {
       _activeTask(
         taskId: 102,
         package: 'Miruro',
-        title: 'Re:Zero - Ep 01',
+        title: 'Re:Zero - The Royal Selection',
         key: 'rz-01',
         status: proto.DownloadStatus.QUEUED,
         total: 320,
@@ -195,7 +280,7 @@ DownloadState downloadStateFixture() {
       _activeTask(
         taskId: 103,
         package: 'Miruro',
-        title: 'Re:Zero - Ep 02',
+        title: 'Re:Zero - Return by Death',
         key: 'rz-02',
         status: proto.DownloadStatus.QUEUED,
         total: 320,
@@ -204,7 +289,7 @@ DownloadState downloadStateFixture() {
       _activeTask(
         taskId: 110,
         package: 'MangaDex',
-        title: 'Delicious in Dungeon - Chapter 02',
+        title: 'Delicious in Dungeon - The Second Meal',
         key: 'did-02',
         status: proto.DownloadStatus.QUEUED,
         category: proto.DownloadCategory.manga,
@@ -215,7 +300,7 @@ DownloadState downloadStateFixture() {
       _activeTask(
         taskId: 111,
         package: 'NovelFire',
-        title: 'Mushoku Tensei - Vol 01',
+        title: 'Mushoku Tensei - The Journey Begins',
         key: 'mtv-01',
         status: proto.DownloadStatus.QUEUED,
         category: proto.DownloadCategory.novel,
@@ -226,7 +311,7 @@ DownloadState downloadStateFixture() {
       _activeTask(
         taskId: 112,
         package: 'Miruro',
-        title: 'Solo Leveling - Ep 09',
+        title: 'Solo Leveling - The Second Awakening',
         key: 'sl-09',
         status: proto.DownloadStatus.QUEUED,
         total: 18,
@@ -238,7 +323,7 @@ DownloadState downloadStateFixture() {
       _activeTask(
         taskId: 108,
         package: 'Miruro',
-        title: 'Frieren - Ep 09',
+        title: 'Frieren - The First-Class Mage',
         key: 'fr-09',
         status: proto.DownloadStatus.PAUSED,
         total: 356,
@@ -249,7 +334,7 @@ DownloadState downloadStateFixture() {
       _activeTask(
         taskId: 104,
         package: 'Miruro',
-        title: 'Mushoku Tensei - Ep 15',
+        title: 'Mushoku Tensei - The Displacement Incident',
         key: 'mt-15',
         status: proto.DownloadStatus.FAILED,
         total: 388,
@@ -259,7 +344,7 @@ DownloadState downloadStateFixture() {
       _activeTask(
         taskId: 105,
         package: 'Miruro',
-        title: 'Mushoku Tensei - Ep 16',
+        title: 'Mushoku Tensei - The Magic Lesson',
         key: 'mt-16',
         status: proto.DownloadStatus.FAILED,
         total: 390,
@@ -269,7 +354,7 @@ DownloadState downloadStateFixture() {
       _activeTask(
         taskId: 106,
         package: 'Miruro',
-        title: 'Mushoku Tensei - Ep 17',
+        title: 'Mushoku Tensei - The Battle of the Mill',
         key: 'mt-17',
         status: proto.DownloadStatus.FAILED,
         mediaType: proto.DownloadMediaType.mp4,
@@ -282,7 +367,7 @@ DownloadState downloadStateFixture() {
       _activeTask(
         taskId: 107,
         package: 'Miruro',
-        title: 'Frieren - Ep 08',
+        title: 'Frieren - The Funeral',
         key: 'fr-08',
         status: proto.DownloadStatus.FAILED,
         total: 356,
@@ -347,6 +432,17 @@ DownloadSizeIndex downloadSizesFixture() {
       'Miruro|https://example.com/series/shangri-la-frontier': 1217623428,
       'Miruro|https://example.com/series/solo-leveling': 461373440,
       'MangaDex|https://example.com/series/delicious-in-dungeon': 150994944,
+    },
+    // Poster art per series (`package|detailUrl`), served by the catalog's
+    // loopback image proxy, so the library rows show covers like the design
+    // instead of the letter placeholder.
+    covers: {
+      'Miruro|https://example.com/series/shangri-la-frontier':
+          'https://picsum.photos/200/300?random=11',
+      'Miruro|https://example.com/series/solo-leveling':
+          'https://picsum.photos/200/300?random=12',
+      'MangaDex|https://example.com/series/delicious-in-dungeon':
+          'https://picsum.photos/200/300?random=13',
     },
   );
 }

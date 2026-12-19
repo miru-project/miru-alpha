@@ -1,5 +1,6 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:forui/forui.dart';
+import 'package:miru_alpha/utils/core/i18n.dart';
 
 class SnapSheetHeader extends StatelessWidget {
   const SnapSheetHeader({
@@ -92,17 +93,24 @@ class HeaderBack extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return FTappable(
+      semanticsLabel: 'common.back'.i18n,
       onPress:
           onTap ??
           () {
             Navigator.of(context).pop();
           },
-      child: Padding(
-        padding: const EdgeInsets.only(right: 12.0, top: 4),
-        child: Icon(
-          FLucideIcons.chevronLeft,
-          size: 28,
-          color: context.theme.colors.primary,
+      // 44x44 hit box (HIG 44pt / WCAG 2.5.5); the glyph keeps its old
+      // left edge and its 28px size, the box just stops being 40x32.
+      child: SizedBox(
+        width: 44,
+        height: 44,
+        child: Align(
+          alignment: AlignmentDirectional.centerStart,
+          child: Icon(
+            FLucideIcons.chevronLeft,
+            size: 28,
+            color: context.theme.colors.primary,
+          ),
         ),
       ),
     );

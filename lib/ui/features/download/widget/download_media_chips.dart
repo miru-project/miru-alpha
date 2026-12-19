@@ -1,6 +1,6 @@
 import 'package:flutter/widgets.dart';
 import 'package:miru_alpha/ui/features/download/downloads_models.dart';
-import 'package:miru_alpha/ui/features/search/widget/search_filter_controls.dart';
+import 'package:miru_alpha/ui/features/download/widget/app_chip_rail.dart';
 import 'package:miru_alpha/utils/core/i18n.dart';
 
 /// The media-type facet row every downloads screen leads with.
@@ -36,19 +36,14 @@ class DownloadMediaChips extends StatelessWidget {
     return SingleChildScrollView(
       scrollDirection: Axis.horizontal,
       child: Row(
-        spacing: 6,
+        spacing: 8,
         children: [
           for (final filter in DownloadMediaFilter.values)
-            SizedBox(
-              height: 44,
-              child: Center(
-                child: SearchPill(
-                  label: labelFor(filter),
-                  selected: filter == value,
-                  onTap: () => onChanged(filter),
-                  count: counts?[filter],
-                ),
-              ),
+            AppFilterPill(
+              label: labelFor(filter),
+              selected: filter == value,
+              onTap: () => onChanged(filter),
+              count: counts?[filter],
             ),
         ],
       ),

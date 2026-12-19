@@ -3,6 +3,7 @@ import 'package:widgetbook/widgetbook.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:forui/forui.dart';
 import 'package:miru_alpha/utils/theme/miru_themes.dart';
+import 'package:miru_alpha/utils/theme/theme.dart';
 
 import 'breakpoint_scope.dart';
 import 'catalog_layout_scope.dart';
@@ -132,11 +133,16 @@ class _FrameBody extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final isDesktop = breakpoint == CatalogBreakpoint.desktop;
-    final canvas = isDesktop
-        ? desktopCanvasSize(context)
-        : Size(width, height);
+    final canvas = isDesktop ? desktopCanvasSize(context) : Size(width, height);
     final platform = PhoneFrame.platformTheme(context, forceDark: forceDark);
     final theme = isDesktop ? platform.desktop : platform.touch;
+    // Screens built on MiruScaffold re-wrap themselves in the app
+    // controller's FThemeData, which resolves touch vs desktop from the REAL
+    // window (1600px here) unless a preview width is set -- so every phone
+    // story rendered DESKTOP tokens (10px xs2 meta, 24px xs buttons) inside
+    // the phone frame. Point the resolver at the frame's width, the same
+    // hook the app's own debug mobile preview uses.
+    ThemeUtils.mobilePreviewWidth = isDesktop ? null : canvas.width;
 
     // A phone story that mounts a screen reading Riverpod (the app's
     // MiruScaffold reads applicationControllerProvider) needs a scope of its

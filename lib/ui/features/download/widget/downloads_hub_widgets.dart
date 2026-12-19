@@ -7,12 +7,13 @@
 // FDivider underneath; the plain Containers are surfaces (the design's flat,
 // bordered, r10 card) in the same way MiruCard is. No hand-rolled buttons.
 import 'package:forui/forui.dart';
+import 'package:miru_alpha/ui/features/history_favorite/shared/list_helpers.dart';
 import 'package:flutter/widgets.dart';
 import 'package:material_ui/material_ui.dart' show Material, Colors;
 import 'package:miru_alpha/ui/core/widget/miru_tile.dart';
 import 'package:miru_alpha/ui/core/widget/miru_tile_group.dart';
 import 'package:miru_alpha/ui/features/download/widget/downloads_chrome.dart'
-    show DownloadCover, downloadWarningColor;
+    show DownloadCover, downloadButtonLabel, downloadWarningColor;
 import 'package:miru_alpha/utils/core/i18n.dart';
 
 /// Border color role the design uses ("outline-variant"): forui's border
@@ -105,7 +106,7 @@ class HubGuardrailStrip extends StatelessWidget {
         onPress: onOpenPreferences,
         child: HubCard(
           child: ConstrainedBox(
-            constraints: const BoxConstraints(minHeight: 40),
+            constraints: const BoxConstraints(minHeight: 44),
             child: Padding(
               padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
               child: Row(
@@ -180,15 +181,11 @@ class HubAttentionBanner extends StatelessWidget {
     final colors = context.theme.colors;
     final warning = hubWarning(context);
     final typography = context.theme.typography;
-    final titleStyle = typography.body.sm.copyWith(
-      fontWeight: FontWeight.w500,
-      fontSize: 12,
-      height: 16 / 12,
+    final titleStyle = typography.body.xs.copyWith(
+      fontWeight: FontWeight.w600,
       color: colors.foreground,
     );
     final subtitleStyle = typography.body.xs2.copyWith(
-      fontSize: 12,
-      height: 18 / 12,
       color: colors.mutedForeground,
     );
     final textColumn = Column(
@@ -223,7 +220,7 @@ class HubAttentionBanner extends StatelessWidget {
                   : FTappable(
                       onPress: onOpen,
                       child: ConstrainedBox(
-                        constraints: const BoxConstraints(minHeight: 40),
+                        constraints: const BoxConstraints(minHeight: 44),
                         child: Align(
                           alignment: Alignment.centerLeft,
                           child: textColumn,
@@ -271,7 +268,7 @@ class HubBoxButton extends StatelessWidget {
       maxLines: 1,
       overflow: TextOverflow.ellipsis,
       style: typography.body.xs.copyWith(
-        fontWeight: FontWeight.w500,
+        fontWeight: FontWeight.w600,
         color: !enabled
             ? colors.mutedForeground
             : destructive
@@ -281,10 +278,8 @@ class HubBoxButton extends StatelessWidget {
     );
     return FButton(
       variant: filled ? .secondary : .outline,
-      size: .sm,
       mainAxisSize: .min,
       onPress: enabled ? onPress : null,
-      style: .delta(),
       child: labelWidget,
     );
   }
@@ -451,8 +446,10 @@ class HubProgressBar extends StatelessWidget {
       value: clamped,
       style: .delta(
         constraints: const BoxConstraints(minHeight: 6, maxHeight: 6),
+        // The track must read as the bar's extent even at 0%: ~3:1 on the
+        // card (secondary was 1.19:1, so an empty bar vanished).
         trackDecoration: DecorationDelta.boxDelta(
-          color: colors.secondary,
+          color: colors.mutedForeground.withValues(alpha: 0.55),
           borderRadius: BorderRadius.circular(999),
         ),
         fillDecoration: DecorationDelta.boxDelta(
@@ -508,7 +505,7 @@ class HubSectionHeader extends StatelessWidget {
     final colors = context.theme.colors;
     final typography = context.theme.typography;
     final titleStyle = typography.display.md.copyWith(
-      fontWeight: FontWeight.bold,
+      fontWeight: FontWeight.w600,
       color: colors.foreground,
     );
     final metaText = meta == null
@@ -654,10 +651,7 @@ class HubSheetOption extends StatelessWidget {
         title,
         maxLines: 1,
         overflow: TextOverflow.ellipsis,
-        style: TextStyle(
-          fontSize: 14,
-          height: 20 / 14,
-          fontWeight: FontWeight.w500,
+        style: context.theme.typography.body.sm.copyWith(
           color: colors.foreground,
         ),
       ),
@@ -745,8 +739,6 @@ class HubSheetScaffold extends StatelessWidget {
                           maxLines: 2,
                           overflow: TextOverflow.ellipsis,
                           style: typography.body.sm.copyWith(
-                            fontSize: 16,
-                            height: 22 / 16,
                             fontWeight: FontWeight.w600,
                             color: colors.foreground,
                           ),
@@ -758,8 +750,6 @@ class HubSheetScaffold extends StatelessWidget {
                             maxLines: 2,
                             overflow: TextOverflow.ellipsis,
                             style: typography.body.xs2.copyWith(
-                              fontSize: 12,
-                              height: 16 / 12,
                               color: colors.mutedForeground,
                             ),
                           ),
@@ -952,6 +942,7 @@ class HubSlotCard extends StatelessWidget {
     required this.onCancel,
     required this.onSwitchSource,
     required this.onOpenDetail,
+    this.onOpenBacklog,
   });
 
   final String title;
@@ -985,15 +976,19 @@ class HubSlotCard extends StatelessWidget {
   final VoidCallback onSwitchSource;
   final VoidCallback onOpenDetail;
 
+  /// Opens the full queue scrolled to this series' backlog (the "N queued"
+  /// link). Null renders the figure as plain meta.
+  final VoidCallback? onOpenBacklog;
+
   @override
   Widget build(BuildContext context) {
     final colors = context.theme.colors;
     final typography = context.theme.typography;
     final warn = canceling || paused;
     final percent = (progress * 100).round();
-    final mono = context.theme.typography.body.xs3;
+    final mono = context.theme.typography.body.xs2;
 
-    final titleStyle = typography.body.xs.copyWith(
+    final titleStyle = typography.body.sm.copyWith(
       fontWeight: FontWeight.w600,
       color: colors.foreground,
     );
@@ -1015,136 +1010,212 @@ class HubSlotCard extends StatelessWidget {
         //     color: colors.card,
         //   ),
         // ),
-        child: Padding(
-          padding: const EdgeInsets.all(12),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              Row(
-                crossAxisAlignment: CrossAxisAlignment.center,
-                children: [
-                  Expanded(
-                    child: FTappable(
-                      onPress: onOpenDetail,
-                      child: Row(
-                        crossAxisAlignment: .start,
-                        children: [
-                          HubCover(url: coverUrl, title: title),
-                          const SizedBox(width: 8),
-                          Expanded(
-                            child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
+        // The WHOLE card is the target (tile convention): the host wires
+        // the tap to expand/collapse the details (the chevron is its visible
+        // twin); long-press lists every action. The pause and chevron
+        // buttons inside win their own taps.
+        child: FTappable(
+          semanticsLabel: title,
+          onPress: onOpenDetail,
+          onLongPress: () => _showSlotActions(context),
+          child: Padding(
+            padding: EdgeInsets.fromLTRB(
+              12,
+              12,
+              12,
+              expanded && onOpenBacklog != null
+                  ? 12
+                  : (onOpenBacklog != null ? 2 : 12),
+            ),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Row(
+                  crossAxisAlignment: CrossAxisAlignment.center,
+                  children: [
+                    Expanded(
+                      child: ExcludeSemantics(
+                        child: Row(
+                          crossAxisAlignment: .start,
+                          children: [
+                            HubCover(url: coverUrl, title: title),
+                            const SizedBox(width: 8),
+                            Expanded(
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  Text(
+                                    title,
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: titleStyle,
+                                  ),
+                                  const SizedBox(height: 2),
+                                  Text(
+                                    '$unitLabel · $extLabel',
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: bodyStyle,
+                                  ),
+                                ],
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
+                    const SizedBox(width: 8),
+                    // One play/pause species across the hub: the ghost 44px
+                    // icon the Up Next rows use.
+                    HubGhostIconButton(
+                      icon: paused ? FLucideIcons.play : FLucideIcons.pause,
+                      onPress: canceling ? null : onTogglePause,
+                      semanticLabel: paused
+                          ? 'download.resume_slot'.i18n.fill({'title': title})
+                          : 'download.pause_slot'.i18n.fill({'title': title}),
+                    ),
+                    const SizedBox(width: 8),
+                    HubGhostIconButton(
+                      icon: expanded
+                          ? FLucideIcons.chevronUp
+                          : FLucideIcons.chevronDown,
+                      onPress: onToggleExpanded,
+                      semanticLabel: 'download.details_for'.i18n.fill({
+                        'title': title,
+                      }),
+                      iconColor: colors.mutedForeground,
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 12),
+                Row(
+                  children: [
+                    Expanded(
+                      child: HubProgressBar(value: progress, warning: warn),
+                    ),
+                    const SizedBox(width: 8),
+                    Text(
+                      '$percent%',
+                      style: context.theme.typography.body.xs.copyWith(
+                        color: colors.foreground,
+                      ),
+                    ),
+                  ],
+                ),
+                SizedBox(height: onOpenBacklog != null ? 0 : 6),
+                Row(
+                  children: [
+                    Expanded(
+                      child: Text(
+                        canceling
+                            ? 'download.canceling_slot'.i18n
+                            : paused
+                            ? 'download.paused_slot_held'.i18n
+                            : metaText,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: mono.copyWith(color: statusColor),
+                      ),
+                    ),
+                    const SizedBox(width: 8),
+                    // "N queued >" -- a real link into the full queue at this
+                    // series; the 44px band keeps it a full touch target
+                    // without growing the row.
+                    if (onOpenBacklog == null)
+                      Text(
+                        backlogText,
+                        style: mono.copyWith(color: colors.mutedForeground),
+                      )
+                    else
+                      FTappable(
+                        semanticsLabel: backlogText,
+                        onPress: onOpenBacklog,
+                        child: SizedBox(
+                          height: 44,
+                          child: Padding(
+                            padding: const EdgeInsets.only(left: 12),
+                            child: Row(
                               mainAxisSize: MainAxisSize.min,
                               children: [
                                 Text(
-                                  title,
-                                  maxLines: 1,
-                                  overflow: TextOverflow.ellipsis,
-                                  style: titleStyle,
+                                  backlogText,
+                                  style: mono.copyWith(
+                                    color: colors.foreground,
+                                    fontWeight: FontWeight.w600,
+                                  ),
                                 ),
-                                const SizedBox(height: 2),
-                                Text(
-                                  '$unitLabel · $extLabel',
-                                  maxLines: 1,
-                                  overflow: TextOverflow.ellipsis,
-                                  style: bodyStyle,
+                                const SizedBox(width: 2),
+                                Icon(
+                                  FLucideIcons.chevronRight,
+                                  size: 14,
+                                  color: colors.mutedForeground,
                                 ),
                               ],
                             ),
                           ),
-                        ],
+                        ),
                       ),
-                    ),
-                  ),
-                  const SizedBox(width: 8),
-                  HubIconButton(
-                    icon: paused ? FLucideIcons.play : FLucideIcons.pause,
-                    onPress: onTogglePause,
-                    semanticLabel: paused
-                        ? 'download.resume_slot'.i18n.fill({'title': title})
-                        : 'download.pause_slot'.i18n.fill({'title': title}),
-                    filled: true,
-                    bordered: true,
-                    enabled: !canceling,
-                  ),
-                  const SizedBox(width: 8),
-                  HubGhostIconButton(
-                    icon: expanded
-                        ? FLucideIcons.chevronUp
-                        : FLucideIcons.chevronDown,
-                    onPress: onToggleExpanded,
-                    semanticLabel: 'download.details_for'.i18n.fill({
-                      'title': title,
-                    }),
-                    iconColor: colors.mutedForeground,
-                  ),
-                ],
-              ),
-              const SizedBox(height: 12),
-              Row(
-                children: [
-                  Expanded(
-                    child: HubProgressBar(value: progress, warning: warn),
-                  ),
-                  const SizedBox(width: 8),
-                  Text(
-                    '$percent%',
-                    style: context.theme.typography.body.xs.copyWith(
-                      color: colors.foreground,
-                    ),
-                  ),
-                ],
-              ),
-              const SizedBox(height: 6),
-              Row(
-                children: [
-                  Expanded(
-                    child: Text(
-                      canceling
-                          ? 'download.canceling_slot'.i18n
-                          : paused
-                          ? 'download.paused_slot_held'.i18n
-                          : metaText,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: mono.copyWith(color: statusColor),
-                    ),
-                  ),
-                  const SizedBox(width: 8),
-                  FTappable(
-                    onPress: onOpenDetail,
-                    child: Text(
-                      backlogText,
-                      style: context.theme.typography.body.xs.copyWith(
-                        decoration: TextDecoration.underline,
-                        decorationColor: colors.border,
-                        fontSize: 12,
-                        fontWeight: .w500,
-                        color: colors.foreground,
-                        decorationThickness: 1,
-                      ),
-                    ),
-                  ),
-                ],
-              ),
-              if (expanded) ...[
-                const SizedBox(height: 12),
-                _HubSlotDetail(
-                  unitLabel: unitLabel,
-                  unitTitle: unitTitle,
-                  rateText: paused ? '0 MB/s' : rateText,
-                  transferLabel: transferLabel,
-                  nextUnitLabel: nextUnitLabel,
-                  sizeDetail: sizeDetail,
-                  onSwitchSource: onSwitchSource,
-                  onCancel: onCancel,
-                  canceling: canceling,
+                  ],
+                ),
+                // Expand/collapse animates instead of jumping (~200ms; zero
+                // when the OS asks for reduced motion).
+                AnimatedSize(
+                  duration: MediaQuery.disableAnimationsOf(context)
+                      ? Duration.zero
+                      : const Duration(milliseconds: 200),
+                  curve: Curves.easeOutCubic,
+                  alignment: Alignment.topCenter,
+                  child: expanded
+                      ? Padding(
+                          padding: const EdgeInsets.only(top: 12),
+                          child: _HubSlotDetail(
+                            unitLabel: unitLabel,
+                            unitTitle: unitTitle,
+                            rateText: paused ? '' : rateText,
+                            extLabel: extLabel,
+                            nextUnitLabel: nextUnitLabel,
+                            onSwitchSource: onSwitchSource,
+                            onCancel: onCancel,
+                            canceling: canceling,
+                          ),
+                        )
+                      : const SizedBox(width: double.infinity),
                 ),
               ],
-            ],
+            ),
           ),
         ),
       ),
+    );
+  }
+
+  void _showSlotActions(BuildContext context) {
+    showActionsSheet(
+      context: context,
+      title: title,
+      actions: [
+        if (!canceling)
+          SheetAction(
+            label: paused
+                ? 'download.resume_slot'.i18n.fill({'title': unitLabel})
+                : 'download.pause_slot'.i18n.fill({'title': unitLabel}),
+            icon: paused ? FLucideIcons.play : FLucideIcons.pause,
+            onPress: onTogglePause,
+          ),
+        SheetAction(
+          label: 'download.switch_source'.i18n,
+          icon: FLucideIcons.refreshCw,
+          onPress: onSwitchSource,
+        ),
+        if (!canceling)
+          SheetAction(
+            label: 'download.cancel_slot'.i18n.fill({'title': unitLabel}),
+            icon: FLucideIcons.circleX,
+            onPress: onCancel,
+            destructive: true,
+          ),
+      ],
     );
   }
 }
@@ -1161,9 +1232,8 @@ class _HubSlotDetail extends StatelessWidget {
     required this.unitLabel,
     required this.unitTitle,
     required this.rateText,
-    required this.transferLabel,
+    required this.extLabel,
     required this.nextUnitLabel,
-    required this.sizeDetail,
     required this.onSwitchSource,
     required this.onCancel,
     required this.canceling,
@@ -1172,9 +1242,8 @@ class _HubSlotDetail extends StatelessWidget {
   final String unitLabel;
   final String unitTitle;
   final String rateText;
-  final String transferLabel;
+  final String extLabel;
   final String nextUnitLabel;
-  final String sizeDetail;
   final VoidCallback onSwitchSource;
   final VoidCallback onCancel;
   final bool canceling;
@@ -1183,109 +1252,101 @@ class _HubSlotDetail extends StatelessWidget {
   Widget build(BuildContext context) {
     final colors = context.theme.colors;
     final typography = context.theme.typography;
-    final label = typography.body.xs2.copyWith(color: colors.mutedForeground);
-    final figure = context.theme.typography.body.xs;
-    // The inset panel keeps the design's `background` fill — one step
-    // darker than the card it sits on — via the group's surface override.
-    return MiruTileGroup(
-      divider: MiruTileDivider.full,
-      surfaceColor: colors.background,
+    final muted = typography.body.xs2.copyWith(color: colors.mutedForeground);
+    final unit = unitTitle.isEmpty ? unitLabel : '$unitLabel · $unitTitle';
+    // Only what the collapsed card does NOT already say: which unit is
+    // running, how fast and from where, and what follows it. The transfer
+    // figure (bytes / ETA) stays on the card's meta line -- it used to be
+    // printed three times. No inset panel either: one divider on the card
+    // itself instead of a bordered box inside a bordered card.
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        MiruTile(
-          title: Text(
-            '$unitLabel · $unitTitle',
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-            style: typography.body.sm.copyWith(
-              fontSize: 14,
-              height: 20 / 14,
-              fontWeight: FontWeight.w600,
-              color: colors.foreground,
-            ),
-          ),
-          trailing: Text(
-            rateText,
-            style: context.theme.typography.body.xs.copyWith(
-              color: colors.foreground,
-              fontWeight: .w500,
-            ),
+        FDivider(
+          style: .delta(
+            padding: EdgeInsetsGeometryDelta.value(EdgeInsets.zero),
           ),
         ),
-        MiruTile(
-          title: Row(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text('download.transfer'.i18n, style: label),
-                    const SizedBox(height: 2),
-                    Text(
-                      transferLabel,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: figure,
-                    ),
-                  ],
+        const SizedBox(height: 12),
+        Row(
+          children: [
+            Expanded(
+              child: Text(
+                unit,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: typography.body.xs.copyWith(
+                  fontWeight: FontWeight.w600,
+                  color: colors.foreground,
                 ),
               ),
+            ),
+            if (rateText.isNotEmpty) ...[
               const SizedBox(width: 12),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text('download.next_in_slot'.i18n, style: label),
-                    const SizedBox(height: 2),
-                    Text(
-                      nextUnitLabel,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: figure,
-                    ),
-                  ],
+              Text(
+                extLabel.isEmpty
+                    ? rateText
+                    : 'download.rate_from'.i18n.fill({
+                        'rate': rateText,
+                        'source': extLabel,
+                      }),
+                style: muted,
+              ),
+            ],
+          ],
+        ),
+        if (nextUnitLabel.isNotEmpty) ...[
+          const SizedBox(height: 4),
+          Text.rich(
+            TextSpan(
+              children: [
+                TextSpan(text: '${'download.next_in_slot'.i18n}  '),
+                TextSpan(
+                  text: nextUnitLabel,
+                  style: TextStyle(color: colors.foreground),
+                ),
+              ],
+            ),
+            maxLines: 2,
+            overflow: TextOverflow.ellipsis,
+            style: muted,
+          ),
+        ],
+        const SizedBox(height: 12),
+        // Two equal actions with a 12px gap; each label names what it acts
+        // on, and long labels ellipsise inside their half.
+        Row(
+          children: [
+            Expanded(
+              child: FButton(
+                variant: .outline,
+                onPress: canceling ? null : onSwitchSource,
+                prefix: const Icon(FLucideIcons.refreshCw),
+                // A flexible label: forui's content row is fixed, so a
+                // plain Text overflowed its half instead of ellipsising.
+                builder: downloadButtonLabel('download.switch_source'.i18n),
+              ),
+            ),
+            const SizedBox(width: 12),
+            Expanded(
+              child: FButton(
+                variant: .destructive,
+                onPress: canceling ? null : onCancel,
+                prefix: const Icon(FLucideIcons.circleX),
+                builder: downloadButtonLabel(
+                  canceling
+                      ? 'download.canceling_slot'.i18n
+                      : 'common.cancel'.i18n,
                 ),
               ),
-            ],
-          ),
-        ),
-        MiruTile(
-          title: Text(
-            sizeDetail,
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-            style: context.theme.typography.body.xs.copyWith(
-              color: colors.mutedForeground,
             ),
-          ),
-          trailing: Row(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              HubBoxButton(
-                label: 'download.switch_source'.i18n,
-                onPress: onSwitchSource,
-                filled: true,
-                enabled: !canceling,
-              ),
-              const SizedBox(width: 8),
-              HubBoxButton(
-                label: canceling
-                    ? 'download.canceling_slot'.i18n
-                    : 'common.cancel'.i18n,
-                onPress: canceling ? null : onCancel,
-                destructive: true,
-                enabled: !canceling,
-              ),
-            ],
-          ),
+          ],
         ),
       ],
     );
   }
 }
 
-/// The design's Up-Next row: grip (drag handle), the title
-/// and the `count unit · size · sources · format` line, then play / remove.
 String hubThousands(int n) {
   final s = n.abs().toString();
   final buf = StringBuffer();
@@ -1351,9 +1412,7 @@ class HubQueueRow extends StatelessWidget {
     final colors = context.theme.colors;
     final typography = context.theme.typography;
     final bodyStyle = typography.body.sm.copyWith(
-      fontSize: 14,
-      height: 20 / 14,
-      fontWeight: FontWeight.w500,
+      fontWeight: FontWeight.w600,
       color: colors.foreground,
     );
     return Material(
@@ -1399,52 +1458,56 @@ class HubQueueRow extends StatelessWidget {
                 const SizedBox(width: 10),
                 Expanded(
                   child: FTappable(
+                    style: .delta(
+                      motion: .delta(
+                        bounceTween: FTappableMotion.noBounceTween,
+                      ),
+                    ),
+                    semanticsLabel: title,
                     onPress: onOpen,
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        Text(
-                          title,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: bodyStyle,
-                        ),
-                        const SizedBox(height: 2),
-                        Text(
-                          meta,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: context.theme.typography.body.xs2.copyWith(
-                            color: colors.mutedForeground,
+                    onLongPress: () => _showActions(context),
+                    child: Padding(
+                      padding: const EdgeInsets.symmetric(vertical: 4),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Text(
+                            title,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: bodyStyle,
                           ),
-                        ),
-                      ],
+                          const SizedBox(height: 2),
+                          Text(
+                            meta,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: context.theme.typography.body.xs2.copyWith(
+                              color: colors.mutedForeground,
+                            ),
+                          ),
+                        ],
+                      ),
                     ),
                   ),
                 ),
-                const SizedBox(width: 4),
-                if (onMoveToTop != null)
-                  HubGhostIconButton(
-                    icon: FLucideIcons.chevronsUp,
-                    onPress: onMoveToTop,
-                    semanticLabel: 'download.move_to_top'.i18n.fill({
-                      'title': title,
-                    }),
-                    iconColor: colors.mutedForeground,
-                  ),
+                const SizedBox(width: 8),
+                // ONE visible action (start now) + the overflow that holds
+                // the rest; Remove no longer sits flush against Play.
                 HubGhostIconButton(
                   icon: FLucideIcons.play,
                   onPress: onToggleStart,
                   semanticLabel: paused
                       ? 'download.resume_slot'.i18n.fill({'title': title})
                       : 'download.start_batch'.i18n.fill({'title': title}),
-                  iconColor: colors.primary,
+                  iconColor: colors.foreground,
                 ),
+                const SizedBox(width: 8),
                 HubGhostIconButton(
-                  icon: FLucideIcons.x,
-                  onPress: onRemove,
-                  semanticLabel: 'download.remove_from_queue'.i18n.fill({
+                  icon: FLucideIcons.ellipsis,
+                  onPress: () => _showActions(context),
+                  semanticLabel: 'download.more_actions_for'.i18n.fill({
                     'title': title,
                   }),
                   iconColor: colors.mutedForeground,
@@ -1457,6 +1520,34 @@ class HubQueueRow extends StatelessWidget {
           if (showDivider) const HubHairline(),
         ],
       ),
+    );
+  }
+
+  void _showActions(BuildContext context) {
+    showActionsSheet(
+      context: context,
+      title: title,
+      actions: [
+        SheetAction(
+          label: paused
+              ? 'download.resume_slot'.i18n.fill({'title': title})
+              : 'download.start_batch'.i18n.fill({'title': title}),
+          icon: FLucideIcons.play,
+          onPress: onToggleStart,
+        ),
+        if (onMoveToTop != null)
+          SheetAction(
+            label: 'download.move_to_top'.i18n.fill({'title': title}),
+            icon: FLucideIcons.chevronsUp,
+            onPress: onMoveToTop!,
+          ),
+        SheetAction(
+          label: 'download.remove_from_queue'.i18n.fill({'title': title}),
+          icon: FLucideIcons.x,
+          onPress: onRemove,
+          destructive: true,
+        ),
+      ],
     );
   }
 }
@@ -1515,9 +1606,7 @@ class HubLibraryRow extends StatelessWidget {
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                       style: typography.body.sm.copyWith(
-                        fontSize: 14,
-                        height: 20 / 14,
-                        fontWeight: FontWeight.w500,
+                        fontWeight: FontWeight.w600,
                         color: colors.foreground,
                       ),
                     ),
