@@ -16,8 +16,10 @@ import 'package:miru_alpha/utils/core/i18n.dart';
 import 'package:miru_alpha/ui/core/index.dart';
 import 'package:miru_alpha/ui/features/detail/widget/detail_nav_buttons.dart';
 import 'package:miru_alpha/ui/features/search/widget/desktop_search_overlay.dart';
+import 'package:miru_alpha/ui/features/search/widget/search_scope.dart';
 import 'package:miru_alpha/ui/features/setting/settings_dialog.dart';
 import 'package:miru_alpha/provider/search/search_page_provider.dart';
+import 'package:miru_alpha/provider/search/search_page_single_provider.dart';
 import 'package:miru_alpha/provider/shell/shell_ui_provider.dart';
 import 'package:miru_alpha/provider/extension_page_notifier_provider.dart';
 import 'package:window_manager/window_manager.dart';
@@ -420,6 +422,16 @@ class _MainPageState extends ConsumerState<MainPage>
           ref.read(searchPageProvider.notifier).setOpen(true);
           return true;
         }
+        // Ctrl/⌘ F: find-in-page — focuses the filter field of the page on
+        // screen (Favorite, Extension); elsewhere it's not ours to consume.
+        if (modifier && event.logicalKey == LogicalKeyboardKey.keyF) {
+          final (path, _) = routeLocationOf(
+            GoRouter.of(context).routerDelegate.currentConfiguration,
+          );
+          final scope = resolveSearchScope(path);
+          return scope.isPageFilter &&
+              ref.read(pageSearchFocusProvider.notifier).focus(scope.kind);
+        }
         if (modifier && event.logicalKey == LogicalKeyboardKey.keyB) {
           ref.read(sidebarCollapsedProvider.notifier).toggle();
           return true;
@@ -661,12 +673,41 @@ class DragWindows extends StatelessWidget {
 
 /// Desktop-only: renders the search overlay popup when the search state is
 /// opened from the top-bar [SearchTrigger].
-class _DesktopSearchOverlay extends ConsumerWidget {
+class _DesktopSearchOverlay extends HookConsumerWidget {
   const _DesktopSearchOverlay();
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final open = ref.watch(searchPageProvider.select((e) => e.open));
+    // Any navigation closes it: the panel is scoped to the page it was
+    // opened on, and it outlived page switches (sidebar clicks).
+    final (path, _) = useRouteLocation(context);
+    final openedOn = useRef<String?>(null);
+    useEffect(() {
+      if (!open) {
+        // Every exit but Apply/Enter: the source filters' draft is dropped
+        // (those two already published, so staging is off for them).
+        // Only a panel opened on a source page stages (that page keeps
+        // the provider alive while its branch is).
+        if (const {
+          '/search/single',
+          '/search/globalSearch',
+        }.contains(openedOn.value)) {
+          final single = ref.read(searchPageSingleProviderProvider.notifier);
+          if (single.isStagingFilters) {
+            Future.microtask(single.discardStagedFilters);
+          }
+        }
+        openedOn.value = null;
+      } else if (openedOn.value == null) {
+        openedOn.value = path;
+      } else if (openedOn.value != path) {
+        Future.microtask(
+          () => ref.read(searchPageProvider.notifier).setOpen(false),
+        );
+      }
+      return null;
+    }, [open, path]);
     if (!open) return const SizedBox();
     return const SearchOverlayPopup();
   }

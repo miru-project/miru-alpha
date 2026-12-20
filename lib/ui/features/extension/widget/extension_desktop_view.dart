@@ -14,6 +14,7 @@ import 'package:miru_alpha/ui/features/extension/widget/extension_desktop_table.
 import 'package:miru_alpha/ui/features/extension/widget/extension_store_card.dart';
 import 'package:miru_alpha/ui/features/search/widget/extension_load_status.dart';
 import 'package:miru_alpha/ui/features/search/widget/search_field.dart';
+import 'package:miru_alpha/ui/features/search/widget/search_scope.dart';
 import 'package:miru_alpha/utils/core/i18n.dart';
 import 'package:miru_alpha/utils/core/version_util.dart';
 import 'package:miru_alpha/utils/store/miru_settings.dart';
@@ -38,7 +39,16 @@ class ExtensionDesktopView extends HookConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final viewModel = ref.watch(extensionViewModelProvider);
     final notifier = ref.read(extensionViewModelProvider.notifier);
-    final searchController = useTextEditingController();
+    final searchController = useTextEditingController(text: viewModel.query);
+    // Header search targets this field (find-in-page) and can clear the
+    // query; keep the field in step with the view-model.
+    final searchFocus = usePageSearchFocus(ref, SearchScopeKind.extensions);
+    useEffect(() {
+      if (searchController.text != viewModel.query) {
+        searchController.text = viewModel.query;
+      }
+      return null;
+    }, [viewModel.query]);
     // Language facet is page-local: the backend exposes per-source langs on
     // the entries themselves, and no other surface consumes the selection.
     final lang = useState<String?>(null);
@@ -246,7 +256,8 @@ class ExtensionDesktopView extends HookConsumerWidget {
                               size: 15,
                             ),
                             title: Text('extension.repos'.i18n),
-                            onPress: () => context.go('/settings/general/extension'),
+                            onPress: () =>
+                                context.go('/settings/general/extension'),
                           ),
                           FTile(
                             prefix: const Icon(FLucideIcons.link, size: 15),
@@ -411,6 +422,7 @@ class ExtensionDesktopView extends HookConsumerWidget {
 
                 final search = searchField(
                   controller: searchController,
+                  focusNode: searchFocus,
                   hint: 'extension.search_hint'.i18n,
                   onChange: notifier.filterByQuery,
                   onSubmit: (_) {},

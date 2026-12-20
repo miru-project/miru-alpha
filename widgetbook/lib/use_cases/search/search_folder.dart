@@ -44,6 +44,7 @@ import 'package:miru_alpha/miru_core/proto/generate/proto/extension_model.pb.dar
     hide ExtensionFilter, ExtensionListItem;
 import 'package:miru_alpha/model/extension_meta_data.dart';
 import 'package:miru_alpha/model/model.dart';
+import 'package:miru_alpha/model/user_data.dart' show History, Favorite;
 import 'package:miru_alpha/provider/application_controller_provider.dart';
 import 'package:miru_alpha/provider/home/favorite_page_provider.dart';
 import 'package:miru_alpha/provider/home/history_page_provider.dart';
@@ -63,6 +64,8 @@ import 'package:miru_alpha/ui/features/search/widget/filter_dialog_panel.dart';
 import 'package:miru_alpha/ui/features/search/widget/filter_select_controls.dart';
 import 'package:miru_alpha/ui/features/search/widget/filter_text_tile.dart';
 import 'package:miru_alpha/ui/features/search/widget/single_filter_bar.dart';
+import 'package:miru_alpha/ui/features/search/widget/desktop_filter_panel.dart';
+import 'package:miru_alpha/ui/features/search/widget/desktop_search_overlay.dart';
 import 'package:miru_alpha/ui/features/search/widget/search_filter_dialog.dart';
 import 'package:miru_alpha/ui/features/search/widget/search_page_header.dart';
 import 'package:miru_alpha/ui/features/search/widget/search_field.dart';
@@ -94,6 +97,7 @@ WidgetbookFolder buildSearchMirroredFolder() {
       _filterMultiSelectComponent(),
       _filterTextFieldComponent(),
       _filterBodyComponent(),
+      _globalBodyComponent(),
       _singleFilterBarComponent(),
       _singleGridComponent(),
       _mobileSearchPageComponent(),
@@ -527,10 +531,190 @@ WidgetbookComponent _filterTextFieldComponent() {
   );
 }
 
+History _libHistory(
+  String title, {
+  required String pkg,
+  required String ep,
+  int day = 1,
+}) => History(
+  package: pkg,
+  url: '$title/$ep',
+  detailUrl: '/$title',
+  type: 'manga',
+  episodeGroupId: 0,
+  episodeId: 0,
+  title: title,
+  episodeTitle: ep,
+  progress: 0,
+  totalProgress: 0,
+  date: DateTime(2026, 1, day),
+);
+
+Favorite _libFavorite(String title, {required String pkg}) => Favorite(
+  package: pkg,
+  url: '/$title',
+  type: 'manga',
+  title: title,
+  date: DateTime(2026),
+);
+
+WidgetbookComponent _globalBodyComponent() {
+  final sources = [
+    _meta('raw', 'Rawkuma', type: ExtensionType.manga),
+    _meta('ani', 'AniGoGo'),
+    _meta('vtx', 'VortexScans', type: ExtensionType.manga),
+    _meta('nov', 'Novel Hub', type: ExtensionType.fikushon),
+    _meta('nya', 'Nyaa', nsfw: true),
+  ];
+  const history = [
+    'solo leveling',
+    'pkg:raw ',
+    'frieren beyond journey\'s end',
+    'one piece',
+    'Solo camping for two',
+  ];
+  return WidgetbookComponent(
+    name: 'GlobalSearchBody (desktop overlay)',
+    useCases: [
+      WidgetbookUseCase(
+        name: 'Recents and sources',
+        builder: (context) =>
+            catalogFrame(_GlobalBodyDemo(history: history, sources: sources)),
+      ),
+      WidgetbookUseCase(
+        name: 'Typing narrows (solo)',
+        builder: (context) => catalogFrame(
+          _GlobalBodyDemo(history: history, sources: sources, text: 'solo'),
+        ),
+      ),
+      WidgetbookUseCase(
+        name: 'Typing shows library matches (solo)',
+        builder: (context) => catalogFrame(
+          _GlobalBodyDemo(
+            history: history,
+            sources: sources.take(3).toList(),
+            text: 'solo',
+            watched: [
+              for (final (i, t) in [
+                'Solo Leveling',
+                'Solo Leveling: Ragnarok',
+                'Reincarnated as a Solo Slime',
+                'The Solo Wizard',
+                'Isolation Diaries',
+                'Solo Max-Level Newbie',
+              ].indexed)
+                _libHistory(
+                  t,
+                  pkg: i.isEven ? 'raw' : 'vtx',
+                  ep: 'Ch. ${120 - i * 7}',
+                  day: 20 - i,
+                ),
+            ],
+            favorites: [
+              _libFavorite('Solo Camping for Two', pkg: 'ani'),
+              _libFavorite('Solo Leveling', pkg: 'raw'),
+            ],
+          ),
+        ),
+      ),
+      WidgetbookUseCase(
+        name: 'No extensions installed',
+        builder: (context) => catalogFrame(
+          const _GlobalBodyDemo(history: [], sources: [], hasSources: false),
+        ),
+      ),
+      WidgetbookUseCase(
+        name: 'No extensions of the selected type (Novel)',
+        builder: (context) => catalogFrame(
+          const _GlobalBodyDemo(
+            history: [],
+            sources: [],
+            hasSources: false,
+            typeLabel: 'Novel',
+          ),
+        ),
+      ),
+    ],
+  );
+}
+
+/// The overlay's global body at the panel's width, live: hover, remove
+/// and clear act on local state.
+class _GlobalBodyDemo extends HookWidget {
+  const _GlobalBodyDemo({
+    required this.history,
+    required this.sources,
+    this.text = '',
+    this.watched = const [],
+    this.favorites = const [],
+    this.hasSources = true,
+    this.typeLabel,
+  });
+
+  final bool hasSources;
+  final String? typeLabel;
+  final List<String> history;
+  final List<ExtensionMeta> sources;
+  final String text;
+  final List<History> watched;
+  final List<Favorite> favorites;
+
+  @override
+  Widget build(BuildContext context) {
+    final controller = useTextEditingController(text: text);
+    final items = useState(history);
+    final byPkg = {for (final m in sources) m.packageName: m};
+    return Container(
+      width: 760,
+      padding: const EdgeInsets.all(16),
+      color: context.theme.colors.background,
+      child: GlobalSearchBody(
+        controller: controller,
+        history: items.value,
+        sources: sources,
+        resolvePackage: (p) => byPkg[p],
+        onSubmit: (_) {},
+        onOpenSource: (_, _) {},
+        onRemoveRecent: (q) =>
+            items.value = [...items.value.where((e) => e != q)],
+        onClearRecent: () => items.value = const [],
+        watched: watched,
+        favorites: favorites,
+        onOpenWatched: (_) {},
+        onOpenFavorite: (_) {},
+        hasSources: hasSources,
+        typeFiltered: typeLabel != null,
+        typeLabel: typeLabel,
+        onBrowseExtensions: () {},
+        onShowAllTypes: () {},
+      ),
+    );
+  }
+}
+
 WidgetbookComponent _filterBodyComponent() {
   return WidgetbookComponent(
-    name: 'ExtensionFilterBody',
+    name: 'DesktopFilterPanel (desktop overlay)',
     useCases: [
+      WidgetbookUseCase(
+        name: 'Every kind (chips, long lists, range, text)',
+        builder: (context) => catalogFrame(
+          _singleScope(
+            filters: _barFilters(),
+            selected: {
+              ..._barDefaults(),
+              'genre': ['fantasy', 'drama'],
+              'year': ['2005', '2018'],
+            },
+            child: _bodyBox(),
+          ),
+        ),
+      ),
+      WidgetbookUseCase(
+        name: 'No filters',
+        builder: (context) =>
+            catalogFrame(_singleScope(filters: const {}, child: _bodyBox())),
+      ),
       WidgetbookUseCase(
         name: 'Text filter renders a field (not chips)',
         builder: (context) => catalogFrame(
@@ -1287,7 +1471,16 @@ Widget _routerApp(Widget rootPage) {
 Widget _panelBox(double width) =>
     SizedBox(width: width, child: const ExtensionFilterPanel());
 
-Widget _bodyBox() => SizedBox(width: 420, child: const ExtensionFilterBody());
+/// The overlay's content width (760 panel − 2×16 padding) on the panel's
+/// own surface.
+Widget _bodyBox() => Builder(
+  builder: (context) => Container(
+    width: 760,
+    padding: const EdgeInsets.symmetric(horizontal: 16),
+    color: context.theme.colors.background,
+    child: const DesktopFilterPanel(),
+  ),
+);
 
 /// Live single-select holder so the segmented thumb and the narrow fallback
 /// react to taps the way `onChanged` reporting does in the tests.

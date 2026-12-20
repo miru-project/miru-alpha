@@ -1,10 +1,6 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:forui/forui.dart';
 
-/// Max number of filter categories that can be pinned to the top at once.
-/// Pinning a fourth evicts the oldest pinned entry (FIFO).
-const int kMaxPinnedFilters = 3;
-
 /// Unified toggleable filter chip built on [FBadge].
 ///
 /// Single selection source for every filter variant (select-all, select

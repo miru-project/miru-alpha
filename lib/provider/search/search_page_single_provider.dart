@@ -207,16 +207,31 @@ class SearchPageSingleProvider extends _$SearchPageSingleProvider {
   /// commit, fired by `Done`, by the dialog's close button and by the system back
   /// gesture (the dialog closes rather than reverts, so leaving it is a commit).
   ///
-  /// The desktop overlay's single-extension mode and every non-dialog caller
-  /// leave this false and keep committing immediately.
+  /// The desktop overlay stages too, but with an explicit Apply: leaving it
+  /// any other way discards the draft ([discardStagedFilters]).
   bool get isStagingFilters => _stagingFilters;
   bool _stagingFilters = false;
+
+  /// [SingleSearchPageState.selected] when staging began — what
+  /// [discardStagedFilters] restores.
+  Map<String, List<String>> _stagingBaseline = const {};
 
   /// Whether a package is loaded — i.e. the filter state belongs to a real
   /// extension. Public so a disposed dialog can ask before committing.
   bool get hasLoadedPackage => state.pkg.isNotEmpty;
 
-  void beginFilterStaging() => _stagingFilters = true;
+  void beginFilterStaging() {
+    _stagingFilters = true;
+    _stagingBaseline = Map.of(state.selected);
+  }
+
+  /// Leaves staging WITHOUT publishing: the draft goes back to the baseline,
+  /// so a dismissed editor never leaves unapplied edits in `selected`.
+  void discardStagedFilters() {
+    if (!_stagingFilters) return;
+    _stagingFilters = false;
+    state = state.copyWith(selected: _stagingBaseline);
+  }
 
   /// Re-derives the extension's filter catalogue for the committed selection.
   ///

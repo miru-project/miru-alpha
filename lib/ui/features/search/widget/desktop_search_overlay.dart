@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:forui/forui.dart';
 import 'package:go_router/go_router.dart';
@@ -6,230 +7,234 @@ import 'package:hooks_riverpod/hooks_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:miru_alpha/model/model.dart';
 import 'package:miru_alpha/model/extension_meta_data.dart';
-import 'package:miru_alpha/miru_core/proto/generate/proto/extension_model.pb.dart';
 import 'package:miru_alpha/provider/extension_provider.dart';
 import 'package:miru_alpha/provider/search/search_page_provider.dart';
 import 'package:miru_alpha/provider/search/search_page_single_provider.dart';
-import 'package:miru_alpha/provider/search/current_single_extension.dart';
+import 'package:miru_alpha/provider/home/favorite_page_provider.dart';
+import 'package:miru_alpha/provider/home/history_page_provider.dart';
+import 'package:miru_alpha/model/user_data.dart';
+import 'package:miru_alpha/ui/features/history_favorite/shared/list_helpers.dart';
+import 'package:miru_alpha/ui/features/extension/view_models/extension_view_model.dart';
+import 'package:miru_alpha/ui/features/extension/widget/extension_icon.dart';
+import 'package:miru_alpha/ui/features/search/widget/search_scope.dart';
 import 'package:miru_alpha/ui/core/core/blur.dart';
 import 'package:miru_alpha/ui/core/core/glass_panel.dart';
-import 'package:miru_alpha/ui/core/widget/miru_card.dart';
-import 'package:miru_alpha/ui/features/search/extension_filter_view.dart';
+import 'package:miru_alpha/ui/core/core/image_widget.dart';
+import 'package:miru_alpha/ui/core/core/toast.dart';
 import 'package:miru_alpha/ui/features/search/widget/global_search_bar.dart';
-// ExtensionFilterBody is defined alongside SearchFilterDialog.
-import 'package:miru_alpha/ui/features/search/widget/search_filter_dialog.dart';
+import 'package:miru_alpha/ui/features/search/widget/desktop_filter_panel.dart';
 import 'package:miru_alpha/utils/core/i18n.dart';
+import 'package:miru_alpha/utils/http/request.dart';
 import 'package:miru_alpha/utils/router/page_entry.dart';
 
-/// Desktop top-bar search trigger. Sits in the window header row and opens the
-/// [SearchOverlayPopup] on press.
-///
-/// Shows the active global-search query when one exists, the extension name
-/// when the active route is `/search/single` (mirroring the single extension
-/// context of the page beneath it), or the generic "search globally" hint
-/// otherwise. When a keyword is active, a trailing clear button resets it.
+/// Desktop header search. Its scope follows the page on screen
+/// ([useSearchScope]):
+///  * global (Home and every page without a list) — "Search all sources",
+///    opens the overlay in global mode;
+///  * source (`/search/single`) — "Search in <source>", overlay in single
+///    mode, showing that page's query;
+///  * favorites / extensions — "Filter …", focuses the page's own filter
+///    field (find-in-page; no second input over the list) and mirrors its
+///    query.
+/// Ctrl/⌘ K opens the overlay everywhere; Ctrl/⌘ F focuses a page filter.
 class SearchTrigger extends HookConsumerWidget {
   const SearchTrigger({super.key, this.trailing, this.compact = false});
 
-  /// Optional control rendered inside the field after the shortcut chip
-  /// (the header's grid-density toggle rides here, mock Chunk A).
+  /// Optional control rendered inside the field after the shortcut chip.
   final Widget? trailing;
 
-  /// The shell header's compact geometry (refined mock): fixed 224px-wide,
-  /// 28px-tall input with a 12px label — an input field, not a flexing
-  /// command bar. The page/window-bar trigger keeps the default.
+  /// The shell header's compact geometry: 28px-tall input, 12px label. The
+  /// window-bar trigger keeps the default (taller, blurred).
   final bool compact;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final singleMeta = ref.watch(currentSingleExtensionProvider);
-    // Active search text: the single-extension page's query wins when one is
-    // set, otherwise the global search keyword.
-    final singleQuery = singleMeta == null
-        ? null
-        : ref.watch(searchPageSingleProviderProvider.select((e) => e.query));
-    final query =
-        singleQuery ?? ref.watch(searchPageProvider.select((e) => e.query));
-    final hasText = query?.isNotEmpty ?? false;
-    final hint = singleMeta?.name ?? 'common.search_globally'.i18n;
-    final displayText = (query == null || query.isEmpty) ? hint : query;
-    // Reset whichever query is currently active, mirroring how displayText
-    // picks the single-extension query over the global one.
-    void clearQuery() {
-      if (singleQuery?.isNotEmpty ?? false) {
-        ref.read(searchPageSingleProviderProvider.notifier).setQuery('');
-      } else {
-        ref.read(searchPageProvider.notifier).setQuery('');
-      }
-    }
+    final scope = useSearchScope(context, ref);
+    final (path, _) = useRouteLocation(context);
 
-    // Compact shell-header geometry (refined mock): a fixed 224x28 input
-    // — lowest-surface fill, hairline border, 12px label, trailing kbd chip.
-    // It is an overlay trigger, not a real text field.
-    if (compact) {
-      final colors = context.theme.colors;
-      return FTappable(
-        behavior: HitTestBehavior.translucent,
-        onPress: () {
-          ref.read(searchPageProvider.notifier).setOpen(true);
-        },
-        child: Container(
-          height: 28,
-          padding: const EdgeInsets.symmetric(horizontal: 8),
-          decoration: BoxDecoration(
-            color: colors.background,
-            borderRadius: context.theme.style.borderRadius.xs2,
-            border: Border.fromBorderSide(BorderSide(color: colors.border)),
+    // The active text of THIS scope only — a query from another scope never
+    // leaks into the label (the global keyword showed on every page).
+    final query = switch (scope.kind) {
+      SearchScopeKind.source => ref.watch(
+        searchPageSingleProviderProvider.select((e) => e.query),
+      ),
+      SearchScopeKind.favorites => ref.watch(
+        favoritePageProvider.select((e) => e.query),
+      ),
+      SearchScopeKind.extensions => ref.watch(
+        extensionViewModelProvider.select((e) => e.query),
+      ),
+      // Global keyword only where its results are on screen.
+      SearchScopeKind.global =>
+        path == '/search'
+            ? ref.watch(searchPageProvider.select((e) => e.query))
+            : '',
+    };
+    final hasText = query.isNotEmpty;
+
+    final hint = switch (scope.kind) {
+      SearchScopeKind.global => 'search.scope_all'.i18n,
+      SearchScopeKind.source => 'search.scope_source'.i18n.replaceAll(
+        '{name}',
+        scope.source!.name,
+      ),
+      SearchScopeKind.favorites => 'search.scope_favorites'.i18n,
+      SearchScopeKind.extensions => 'search.scope_extensions'.i18n,
+    };
+
+    void clearQuery() => switch (scope.kind) {
+      SearchScopeKind.source =>
+        ref.read(searchPageSingleProviderProvider.notifier).setQuery(''),
+      SearchScopeKind.favorites =>
+        ref.read(favoritePageProvider.notifier).filterWithKeyword(''),
+      SearchScopeKind.extensions =>
+        ref.read(extensionViewModelProvider.notifier).filterByQuery(''),
+      SearchScopeKind.global =>
+        ref.read(searchPageProvider.notifier).setQuery(''),
+    };
+
+    void activate() => openSearchForScope(ref, scope);
+
+    final colors = context.theme.colors;
+    final typography = context.theme.typography;
+    final iconSize = compact ? 14.0 : 18.0;
+    final shortcut = shortcutLabel(scope.isPageFilter ? 'F' : 'K');
+
+    Widget body(Set<FTappableVariant> states) {
+      final hovered = states.contains(FTappableVariant.hovered);
+      final focused = states.contains(FTappableVariant.focused);
+      return AnimatedContainer(
+        duration: const Duration(milliseconds: 120),
+        height: compact ? 28 : 36,
+        padding: EdgeInsets.only(left: compact ? 8 : 12, right: 4),
+        decoration: BoxDecoration(
+          color: hovered ? colors.secondary : colors.background,
+          borderRadius: compact
+              ? context.theme.style.borderRadius.xs2
+              : context.theme.style.borderRadius.md,
+          border: Border.fromBorderSide(
+            BorderSide(
+              color: focused || hasText ? colors.primary : colors.border,
+            ),
           ),
-          child: Row(
-            children: [
-              Icon(
-                hasText ? FLucideIcons.textCursorInput : FLucideIcons.search,
-                size: 14,
-                color: hasText ? colors.primary : colors.mutedForeground,
-              ),
-              const SizedBox(width: 6),
-              Expanded(
-                child: Text(
-                  displayText,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: context.theme.typography.body.sm.copyWith(
-                    color: hasText ? colors.foreground : colors.mutedForeground,
-                  ),
+        ),
+        child: Row(
+          children: [
+            Icon(
+              scope.isPageFilter
+                  ? FLucideIcons.listFilter
+                  : FLucideIcons.search,
+              size: iconSize,
+              color: hasText ? colors.foreground : colors.mutedForeground,
+            ),
+            SizedBox(width: compact ? 6 : 8),
+            Expanded(
+              child: Text(
+                hasText ? query : hint,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: typography.body.sm.copyWith(
+                  fontSize: compact ? 12 : null,
+                  color: hasText ? colors.foreground : colors.mutedForeground,
                 ),
               ),
-              if (hasText)
-                GestureDetector(
-                  onTap: clearQuery,
-                  child: Padding(
-                    padding: const EdgeInsets.all(3),
-                    child: Icon(
-                      FLucideIcons.x,
-                      size: 13,
-                      color: colors.mutedForeground,
-                    ),
-                  ),
-                )
-              else ...[
-                const SizedBox(width: 6),
-                Container(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 4,
-                    vertical: 1,
-                  ),
-                  decoration: BoxDecoration(
-                    color: colors.muted,
-                    borderRadius: BorderRadius.circular(4),
-                    border: Border.fromBorderSide(
-                      BorderSide(color: colors.border),
-                    ),
-                  ),
-                  child: Text(
-                    'Ctrl K',
-                    style: context.theme.typography.body.xs.copyWith(
-                      color: colors.foreground,
-                      fontWeight: FontWeight.w500,
-                    ),
-                  ),
-                ),
-              ],
-            ],
-          ),
+            ),
+            const SizedBox(width: 4),
+            // One trailing slot, fixed width-by-content: clear when there is
+            // text, else the shortcut chip — never both (no reflow beyond
+            // the swap, U-35).
+            if (hasText)
+              _ClearButton(onPress: clearQuery, compact: compact)
+            else
+              Padding(
+                padding: const EdgeInsets.only(right: 2),
+                child: _KbdChip(label: shortcut, compact: compact),
+              ),
+            if (trailing != null) ...[const SizedBox(width: 6), trailing!],
+          ],
         ),
       );
     }
 
+    final trigger = FTappable(
+      behavior: HitTestBehavior.opaque,
+      semanticsLabel: hasText ? '$hint: $query' : hint,
+      onPress: activate,
+      builder: (context, states, _) => body(states),
+    );
+    return Tooltip(
+      message: '$hint ($shortcut)',
+      waitDuration: const Duration(milliseconds: 600),
+      child: trigger,
+    );
+  }
+}
+
+/// Opens search for [scope]: page filters focus their page's field; the
+/// rest open the overlay (which resolves the same scope itself).
+void openSearchForScope(WidgetRef ref, SearchScope scope) {
+  if (scope.isPageFilter &&
+      ref.read(pageSearchFocusProvider.notifier).focus(scope.kind)) {
+    return;
+  }
+  ref.read(searchPageProvider.notifier).setOpen(true);
+}
+
+/// The trigger's clear button: 24px target (U rubric minimum) around a
+/// 14px glyph.
+class _ClearButton extends StatelessWidget {
+  const _ClearButton({required this.onPress, required this.compact});
+  final VoidCallback onPress;
+  final bool compact;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = context.theme.colors;
     return FTappable(
-      behavior: HitTestBehavior.translucent,
-      onPress: () {
-        ref.read(searchPageProvider.notifier).setOpen(true);
-      },
-      child: Blur(
-        borderRadius: context.theme.style.borderRadius.md,
-        child: Container(
-          padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 5),
-          decoration: BoxDecoration(
-            color: context.theme.colors.background.withAlpha(200),
-            borderRadius: context.theme.style.borderRadius.md,
-          ),
-          child: MiruCard(
-            child: Padding(
-              padding: .symmetric(horizontal: 20, vertical: 5),
-              child: Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Icon(
-                    hasText
-                        ? FLucideIcons.textCursorInput
-                        : FLucideIcons.search,
-                    size: 18,
-                    color: hasText
-                        ? context.theme.colors.primary
-                        : context.theme.colors.mutedForeground,
-                  ),
-                  const SizedBox(width: 10),
-                  Expanded(
-                    child: Text(
-                      displayText,
-                      style: context.theme.typography.body.sm.copyWith(
-                        color: hasText
-                            ? context.theme.colors.foreground
-                            : context.theme.colors.mutedForeground,
-                      ),
-                      overflow: TextOverflow.ellipsis,
-                    ),
-                  ),
-                  if (hasText) ...[
-                    const SizedBox(width: 8),
-                    GestureDetector(
-                      onTap: clearQuery,
-                      child: Padding(
-                        padding: const EdgeInsets.all(4),
-                        child: Icon(
-                          FLucideIcons.x,
-                          size: 16,
-                          color: context.theme.colors.mutedForeground,
-                        ),
-                      ),
-                    ),
-                  ] else ...[
-                    // The mock's keyboard-affordance chip at the input's right
-                    // edge — desktop power users see the Ctrl+K shortcut the
-                    // shell's key handler already owns.
-                    const SizedBox(width: 8),
-                    Container(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 7,
-                        vertical: 3,
-                      ),
-                      decoration: BoxDecoration(
-                        color: context.theme.colors.muted,
-                        borderRadius: BorderRadius.circular(5),
-                        border: Border.fromBorderSide(
-                          BorderSide(color: context.theme.colors.border),
-                        ),
-                      ),
-                      child: Text(
-                        'Ctrl K',
-                        style: context.theme.typography.body.xs2.copyWith(
-                          // Sharper than the muted secondary tone: the kbd
-                          // chip is an affordance, not body text (3 audit
-                          // rounds flagged it blending into the placeholder).
-                          color: context.theme.colors.foreground,
-                          fontWeight: FontWeight.w500,
-                        ),
-                      ),
-                    ),
-                    if (trailing != null) ...[
-                      const SizedBox(width: 6),
-                      trailing!,
-                    ],
-                  ],
-                ],
-              ),
-            ),
-          ),
+      semanticsLabel: 'search.clear_query'.i18n,
+      onPress: onPress,
+      builder: (context, states, _) => Container(
+        width: 24,
+        height: 24,
+        alignment: Alignment.center,
+        decoration: BoxDecoration(
+          color: states.contains(FTappableVariant.hovered)
+              ? colors.muted
+              : null,
+          borderRadius: BorderRadius.circular(4),
+        ),
+        child: Icon(
+          FLucideIcons.x,
+          size: compact ? 14 : 16,
+          color: colors.mutedForeground,
+        ),
+      ),
+    );
+  }
+}
+
+/// Keyboard-shortcut chip (kbd).
+class _KbdChip extends StatelessWidget {
+  const _KbdChip({required this.label, this.compact = true});
+  final String label;
+  final bool compact;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = context.theme.colors;
+    return Container(
+      padding: EdgeInsets.symmetric(horizontal: compact ? 4 : 6, vertical: 1),
+      decoration: BoxDecoration(
+        color: colors.muted,
+        borderRadius: BorderRadius.circular(4),
+        border: Border.fromBorderSide(BorderSide(color: colors.border)),
+      ),
+      child: Text(
+        label,
+        style: context.theme.typography.body.xs.copyWith(
+          fontSize: compact ? 11 : null,
+          color: colors.foreground,
+          fontWeight: FontWeight.w500,
         ),
       ),
     );
@@ -303,36 +308,190 @@ class SearchOverlayPopup extends HookConsumerWidget {
     ExtensionMeta meta,
   ) {
     final keyword = value.trim();
-    if (keyword.isEmpty) return;
+    final single = ref.read(searchPageSingleProviderProvider.notifier);
+    // Enter is a commit like Apply: staged filters go with the query
+    // (setQuery freezes the selection). An empty field just applies them.
+    single.publishStagedFilters();
+    if (keyword.isEmpty) {
+      ref.read(searchPageProvider.notifier).setOpen(false);
+      single.refreshFilterCatalogue();
+      return;
+    }
     ref.read(searchPageProvider.notifier).addHistory(keyword);
-    ref.read(searchPageSingleProviderProvider.notifier).setQuery(keyword);
+    single.setQuery(keyword);
     ref.read(searchPageProvider.notifier).setOpen(false);
   }
 
-  void _onExtensionChipTap(
+  /// Opens a library title's detail page (the overlay closes on the route
+  /// change).
+  static void _openLibrary(
     BuildContext context,
     WidgetRef ref,
-    String pkgName,
+    String package,
+    String url,
   ) {
-    ref.read(searchPageProvider.notifier)
-      ..addHistory('pkg:$pkgName ')
-      ..setOpen(false);
-    context.push('/search', extra: 'pkg:$pkgName ');
+    final meta = ref
+        .read(searchPageProvider)
+        .metaData
+        .where((m) => m.packageName == package)
+        .firstOrNull;
+    if (meta == null) return;
+    ref.read(searchPageProvider.notifier).setOpen(false);
+    openDetail(context, meta, url);
+  }
+
+  /// Sources for "Jump to a source": recently opened ones (newest first),
+  /// else installed ones — visible and of the selected type either way.
+  static List<ExtensionMeta> _jumpSources(SearchPageState state) {
+    final inScope = [
+      for (final m in state.metaData)
+        if (sourceInScope(state, m)) m,
+    ];
+    final byPkg = {for (final m in inScope) m.packageName: m};
+    final recent = [for (final p in state.recentExtensions) ?byPkg[p]];
+    // None opened yet: installed ones by name, so the panel is useful on
+    // the first open too.
+    return (recent.isNotEmpty
+            ? recent
+            : (inScope..sort(
+                (a, b) => a.name.toLowerCase().compareTo(b.name.toLowerCase()),
+              )))
+        .take(GlobalSearchBody.maxSources)
+        .toList();
+  }
+
+  static String _typeName(ExtensionType type) => switch (type) {
+    ExtensionType.bangumi => 'media.bangumi'.i18n,
+    ExtensionType.manga => 'media.manga'.i18n,
+    ExtensionType.fikushon => 'media.novel'.i18n,
+    _ => 'common.all'.i18n,
+  };
+
+  /// Clears recent searches, undoable from the toast.
+  static void _clearHistory(WidgetRef ref) {
+    final notifier = ref.read(searchPageProvider.notifier);
+    final before = ref.read(searchPageProvider).history;
+    notifier.clearHistory();
+    showUndoToast(
+      title: 'search.history_cleared'.i18n,
+      icon: FLucideIcons.history,
+      onUndo: () => notifier.restoreHistory(before),
+    );
+  }
+
+  /// Opens a source's own page, searching [query] there when typed.
+  void _openSource(
+    BuildContext context,
+    WidgetRef ref,
+    ExtensionMeta meta,
+    String query,
+  ) {
+    final q = query.trim();
+    final notifier = ref.read(searchPageProvider.notifier);
+    if (q.isNotEmpty) notifier.addHistory(q);
+    notifier.setOpen(false);
+    context.push(
+      '/search/single',
+      extra: SearchPageParam(meta: meta, query: q.isEmpty ? null : q),
+    );
   }
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final state = ref.watch(searchPageProvider);
-    final singleMeta = ref.watch(currentSingleExtensionProvider);
-    final singleState = singleMeta == null
+    // Scope from the ROUTE on screen. On a source page the panel has two
+    // tabs — that source (default) and all sources; elsewhere it is the
+    // all-sources search alone.
+    final routeScope = useSearchScope(context, ref);
+    // Library titles matched while typing: series collapsed to their latest
+    // episode; hidden, uninstalled (can't open) or other-type sources left
+    // out — the type row narrows the whole panel, not just the search.
+    final rawWatched = ref.watch(historyPageProvider.select((s) => s.history));
+    final rawFavorites = ref.watch(
+      favoritePageProvider.select((s) => s.favorites),
+    );
+    final library = useMemoized(
+      () {
+        final usable = {
+          for (final m in state.metaData)
+            if (sourceInScope(state, m)) m.packageName,
+        };
+        return (
+          watched: [
+            for (final h in consolidateLatestBySeries(rawWatched))
+              if (usable.contains(h.package)) h,
+          ],
+          // Newest first, like history: recency breaks match-tier ties.
+          favorites: [
+            for (final f in rawFavorites)
+              if (usable.contains(f.package)) f,
+          ]..sort((a, b) => b.date.compareTo(a.date)),
+        );
+      },
+      [
+        rawWatched,
+        rawFavorites,
+        state.metaData,
+        state.hiddenExtensions,
+        state.contentTypes,
+      ],
+    );
+    final source = routeScope.source;
+    final onSourceTab = useState(source != null);
+    final singleMeta = onSourceTab.value ? source : null;
+    final singleQuery = source == null
         ? null
-        : ref.watch(searchPageSingleProviderProvider);
+        : ref.watch(searchPageSingleProviderProvider.select((e) => e.query));
+
     // Owned here so the Escape handler below can implement two-stage Esc:
     // first press clears the query, second (when already empty) closes.
     final searchController = useTextEditingController(
-      text: singleState?.query ?? state.query,
+      text: singleMeta != null ? singleQuery : state.query,
+    );
+    // The field takes focus on open and on every tab switch: `autofocus`
+    // alone never landed (the panel mounts outside a route's focus scope),
+    // so Ctrl+K opened a panel you could not type into.
+    final fieldFocus = useFocusNode();
+    useEffect(() {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (fieldFocus.context != null) fieldFocus.requestFocus();
+      });
+      return null;
+    }, [onSourceTab.value]);
+    // Prefilled text arrives selected: typing replaces it, Enter repeats it.
+    useEffect(() {
+      searchController.selection = TextSelection(
+        baseOffset: 0,
+        extentOffset: searchController.text.length,
+      );
+      return null;
+    }, const []);
+    // Switching tabs carries the typed text over ("this term, everywhere");
+    // an empty field takes the new tab's own query.
+    final fieldQuery = useMemoized(
+      () => searchController.text.isNotEmpty
+          ? searchController.text
+          : (singleMeta != null ? singleQuery ?? '' : state.query),
+      [onSourceTab.value],
     );
 
+    // Source filters are a staged draft while the panel is open: Apply (or
+    // Enter) publishes once; any other exit discards it
+    // (_DesktopSearchOverlay). Started post-frame: no provider writes in build.
+    useEffect(() {
+      if (source == null) return null;
+      Future.microtask(
+        ref.read(searchPageSingleProviderProvider.notifier).beginFilterStaging,
+      );
+      return null;
+    }, const []);
+
+    // A menu disposed while open never reports closing: start and end each
+    // panel at zero so Esc can't stay yielded forever.
+    useEffect(() {
+      desktopFilterMenusOpen.value = 0;
+      return () => desktopFilterMenusOpen.value = 0;
+    }, const []);
     // Two-stage Escape. Handled via a keyboard listener instead of a `Focus`
     // widget because the explicit `Focus` + the focusable `FButton`s inside
     // the panel trigger a Flutter semantics assertion
@@ -342,10 +501,23 @@ class SearchOverlayPopup extends HookConsumerWidget {
     // Stage 2: field already empty → close the popup. This is the single owner
     // of Esc handling for the whole overlay; `HardwareKeyboard` broadcasts to
     // every handler, so splitting stages across widgets cannot work reliably.
+    final onSourceRef = useRef(onSourceTab.value);
+    onSourceRef.value = onSourceTab.value;
     useEffect(() {
       bool handler(KeyEvent event) {
-        if (event is KeyDownEvent &&
-            event.logicalKey == LogicalKeyboardKey.escape) {
+        if (event is! KeyDownEvent) return false;
+        // Backspace in an empty field leaves the source tab for all
+        // sources (search chips' convention); not consumed.
+        if (event.logicalKey == LogicalKeyboardKey.backspace &&
+            searchController.text.isEmpty &&
+            onSourceRef.value) {
+          desktopFilterMenusOpen.value = 0;
+          onSourceTab.value = false;
+          return false;
+        }
+        if (event.logicalKey == LogicalKeyboardKey.escape) {
+          // A filter menu is open: Esc is its to close, not the panel's.
+          if (desktopFilterMenusOpen.value > 0) return false;
           if (searchController.text.isNotEmpty) {
             searchController.clear();
           } else {
@@ -359,6 +531,8 @@ class SearchOverlayPopup extends HookConsumerWidget {
       HardwareKeyboard.instance.addHandler(handler);
       return () => HardwareKeyboard.instance.removeHandler(handler);
     }, const []);
+
+    final colors = context.theme.colors;
 
     return Stack(
       children: [
@@ -386,14 +560,38 @@ class SearchOverlayPopup extends HookConsumerWidget {
                       maxHeight: constraints.maxHeight,
                     ),
                     child: Column(
+                      // Hug content (up to the 80% cap): max size stretched
+                      // the panel with an empty band under short content.
+                      mainAxisSize: MainAxisSize.min,
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
                       children: [
-                        // Shared search bar. In single-extension mode it shows
-                        // the extension name + filter controls; otherwise the
-                        // global type tabs + pinned toggle.
+                        if (source != null)
+                          _ScopeTabs(
+                            source: source,
+                            onSource: onSourceTab.value,
+                            onChange: (v) {
+                              // The filter panel (and any open menu) goes.
+                              desktopFilterMenusOpen.value = 0;
+                              onSourceTab.value = v;
+                            },
+                            onRefresh: () => ref.invalidate(
+                              fetchExtensionSearchLatestProvider.call(
+                                source.packageName,
+                                1,
+                                query: ref
+                                    .read(searchPageSingleProviderProvider)
+                                    .query,
+                                filter: ref
+                                    .read(searchPageSingleProviderProvider)
+                                    .appliedFilter,
+                              ),
+                            ),
+                          ),
                         GlobalSearchBar(
                           autofocus: true,
+                          focusNode: fieldFocus,
                           controller: searchController,
-                          query: singleState?.query ?? state.query,
+                          query: fieldQuery,
                           onQuerySubmitted: (value) => singleMeta == null
                               ? _submit(context, ref, value)
                               : _submitSingle(context, ref, value, singleMeta),
@@ -402,75 +600,79 @@ class SearchOverlayPopup extends HookConsumerWidget {
                               .read(searchPageProvider.notifier)
                               .setSelectedType(type),
                           pinnedScope: state.pinnedScope,
+                          pinnedCount: state.pinnedExtensions.length,
                           onPinnedScopeChanged: (value) => ref
                               .read(searchPageProvider.notifier)
                               .setPinnedScope(value),
                           extensionContext: singleMeta,
-                          onRefresh: singleMeta == null
-                              ? null
-                              : () => ref.invalidate(
-                                  fetchExtensionSearchLatestProvider.call(
-                                    singleMeta.packageName,
-                                    1,
-                                    query: singleState!.query,
-                                    filter: singleState.appliedFilter,
-                                  ),
+                          hint: singleMeta == null
+                              ? 'search.scope_all'.i18n
+                              : 'search.scope_source'.i18n.replaceAll(
+                                  '{name}',
+                                  singleMeta.name,
                                 ),
                         ),
-                        // Input → content separator, matching the reference's
-                        // subtle `border-surface-container-high` line.
-                        Container(
-                          height: 1,
-                          color: context.theme.colors.border,
-                        ),
-
+                        Container(height: 1, color: colors.border),
                         Flexible(
                           child: SingleChildScrollView(
-                            padding: const EdgeInsets.all(16),
-                            child: ConstrainedBox(
-                              constraints: BoxConstraints(
-                                minWidth: constraints.maxWidth - 32,
-                                maxWidth: constraints.maxWidth - 32,
-                              ),
-                              child: Column(
-                                crossAxisAlignment: CrossAxisAlignment.start,
-                                mainAxisSize: MainAxisSize.min,
-                                spacing: 24,
-                                children: [
-                                  if (singleMeta == null) ...[
-                                    if (state.history.isNotEmpty)
-                                      _RecentSearchesSection(
-                                        history: state.history,
-                                        onSubmit: (value) =>
-                                            _submit(context, ref, value),
-                                      ),
-                                    if (state.recentExtensions.isNotEmpty)
-                                      _FrequentExtensionsSection(
-                                        extensions: state.recentExtensions,
-                                        onTap: (pkg) => _onExtensionChipTap(
-                                          context,
-                                          ref,
-                                          pkg,
-                                        ),
-                                      ),
-                                    _InfoFooter(),
-                                  ] else ...[
-                                    // Active-filter summary chips (removable),
-                                    // mirroring the reference's applied-filter
-                                    // row. No _InfoFooter here: the sticky
-                                    // _SingleFilterFooter below already ends
-                                    // with one, so two would stack.
-                                    const _ActiveFilterSummary(),
-                                    const ExtensionFilterBody(),
-                                  ],
-                                ],
-                              ),
-                            ),
+                            padding: singleMeta == null
+                                ? const EdgeInsets.all(16)
+                                : const EdgeInsets.fromLTRB(16, 4, 16, 8),
+                            child: singleMeta == null
+                                ? GlobalSearchBody(
+                                    controller: searchController,
+                                    history: state.history,
+                                    sources: _jumpSources(state),
+                                    hasSources: state.metaData.any(
+                                      (m) => sourceInScope(state, m),
+                                    ),
+                                    typeFiltered: state.contentTypeFiltered,
+                                    typeLabel: switch (state.selectedType) {
+                                      final type? => _typeName(type),
+                                      null => null,
+                                    },
+                                    onBrowseExtensions: () {
+                                      ref
+                                          .read(searchPageProvider.notifier)
+                                          .setOpen(false);
+                                      context.go('/extension');
+                                    },
+                                    onShowAllTypes: () => ref
+                                        .read(searchPageProvider.notifier)
+                                        .setSelectedType(null),
+                                    resolvePackage: (pkg) => state.metaData
+                                        .where((m) => m.packageName == pkg)
+                                        .firstOrNull,
+                                    onSubmit: (value) =>
+                                        _submit(context, ref, value),
+                                    onOpenSource: (meta, query) =>
+                                        _openSource(context, ref, meta, query),
+                                    onRemoveRecent: ref
+                                        .read(searchPageProvider.notifier)
+                                        .removeHistory,
+                                    onClearRecent: () => _clearHistory(ref),
+                                    watched: library.watched,
+                                    favorites: library.favorites,
+                                    onOpenWatched: (h) => _openLibrary(
+                                      context,
+                                      ref,
+                                      h.package,
+                                      h.detailUrl,
+                                    ),
+                                    onOpenFavorite: (f) => _openLibrary(
+                                      context,
+                                      ref,
+                                      f.package,
+                                      f.url,
+                                    ),
+                                  )
+                                : const DesktopFilterPanel(),
                           ),
                         ),
-                        // Single-extension footer: source label + Clear/Apply.
                         if (singleMeta != null)
-                          _SingleFilterFooter(meta: singleMeta),
+                          _FilterFooter(onApply: () => _applyAndClose(ref))
+                        else
+                          const _GlobalFooter(),
                       ],
                     ),
                   );
@@ -482,104 +684,186 @@ class SearchOverlayPopup extends HookConsumerWidget {
       ],
     );
   }
+
+  /// Publishes the staged filters (one catalogue + results fetch) and
+  /// closes.
+  static Future<void> _applyAndClose(WidgetRef ref) async {
+    final notifier = ref.read(searchPageSingleProviderProvider.notifier);
+    ref.read(searchPageProvider.notifier).setOpen(false);
+    await notifier.applyFilters();
+  }
 }
 
-/// Removable chips listing every currently-applied filter on the single
-/// extension page, matching the reference's active-filter summary row.
-class _ActiveFilterSummary extends ConsumerWidget {
-  const _ActiveFilterSummary();
+/// The scope switch over the panel on a source page: that source (default)
+/// or every source — forui tabs, same field below.
+class _ScopeTabs extends StatelessWidget {
+  const _ScopeTabs({
+    required this.source,
+    required this.onSource,
+    required this.onChange,
+    required this.onRefresh,
+  });
+
+  final ExtensionMeta source;
+  final bool onSource;
+  final ValueChanged<bool> onChange;
+  final VoidCallback onRefresh;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = context.theme.colors;
+    Widget label(Widget icon, String text) => Row(
+      mainAxisSize: MainAxisSize.min,
+      spacing: 6,
+      children: [
+        icon,
+        Flexible(
+          child: Text(text, maxLines: 1, overflow: TextOverflow.ellipsis),
+        ),
+      ],
+    );
+    final hasIcon = source.icon?.isNotEmpty ?? false;
+    final sourceIcon = hasIcon
+        ? ClipRRect(
+            borderRadius: BorderRadius.circular(4),
+            child: Image.network(
+              MiruRequest.proxyUrl(source.icon!).toString(),
+              width: 16,
+              height: 16,
+              fit: BoxFit.cover,
+              errorBuilder: (_, _, _) =>
+                  const Icon(FLucideIcons.puzzle, size: 16),
+            ),
+          )
+        : const Icon(FLucideIcons.puzzle, size: 16);
+
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(16, 12, 12, 0),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          SizedBox(
+            width: 380,
+            child: FTabs(
+              control: .lifted(
+                index: onSource ? 0 : 1,
+                onChange: (i) => onChange(i == 0),
+              ),
+              children: [
+                // The bar only: each tab's content is the panel body below
+                // (it must hug and scroll inside the panel's height cap).
+                FTabEntry(
+                  label: label(sourceIcon, source.name),
+                  child: const SizedBox.shrink(),
+                ),
+                FTabEntry(
+                  label: label(
+                    const Icon(FLucideIcons.globe, size: 16),
+                    'search.scope_all'.i18n,
+                  ),
+                  child: const SizedBox.shrink(),
+                ),
+              ],
+            ),
+          ),
+          const Spacer(),
+          if (onSource)
+            FTooltip(
+              tipBuilder: (context, _) => Text('search.refresh_results'.i18n),
+              child: FButton.icon(
+                variant: .ghost,
+                semanticsLabel: 'search.refresh_results'.i18n,
+                onPress: onRefresh,
+                child: Icon(FLucideIcons.refreshCcw, color: colors.foreground),
+              ),
+            ),
+        ],
+      ),
+    );
+  }
+}
+
+/// Filter keys whose draft differs from what the results use: the applied
+/// selection, or the source's defaults before anything was applied.
+@visibleForTesting
+List<String> pendingFilterKeys(SingleSearchPageState state) {
+  final applied = state.appliedFilter;
+  return [
+    for (final key in state.filterOrder)
+      if (state.filter[key] case final filter?)
+        if (!setEquals(
+          (state.selected[key] ?? const <String>[]).toSet(),
+          (applied == null
+                  ? defaultFilterSelection(filter)
+                  : applied.selections[key]?.values ?? const <String>[])
+              .toSet(),
+        ))
+          key,
+  ];
+}
+
+/// Source-tab footer: pending-change status, Reset all, Apply (primary,
+/// enabled only with something to apply).
+class _FilterFooter extends HookConsumerWidget {
+  const _FilterFooter({required this.onApply});
+  final VoidCallback onApply;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final state = ref.watch(searchPageSingleProviderProvider);
     final notifier = ref.read(searchPageSingleProviderProvider.notifier);
-    final filters = state.filter;
-    final selected = state.selected;
-    final order = state.filterOrder;
+    final colors = context.theme.colors;
+    final typography = context.theme.typography;
 
-    final chips = <Widget>[];
-    for (final key in order) {
-      final raw = filters[key];
-      if (raw == null) continue;
-      final sel = selected[key] ?? [];
-      if (sel.isEmpty) continue;
-      if (raw.whichKind() == ExtensionFilter_Kind.range) {
-        chips.add(
-          _FilterChip(
-            label: '${sel[0]} - ${sel[1]}',
-            onRemove: () => notifier.resetFilterToDefault(key),
-          ),
-        );
-      } else if (raw.whichKind() == ExtensionFilter_Kind.select) {
-        final view = ExtensionFilterView.from(raw);
-        final label = view.options.where((o) => o.key == sel.first).isEmpty
-            ? sel.first
-            : view.options.firstWhere((o) => o.key == sel.first).label;
-        chips.add(
-          _FilterChip(
-            label: label,
-            onRemove: () => notifier.clearFilterValue(key),
-          ),
-        );
-      } else if (raw.whichKind() == ExtensionFilter_Kind.text) {
-        // No options map to translate through: the typed value IS the label.
-        chips.add(
-          _FilterChip(
-            label: sel.first,
-            onRemove: () => notifier.clearFilterValue(key),
-          ),
-        );
-      } else {
-        // Multi-select: one removable chip per selected option.
-        final view = ExtensionFilterView.from(raw);
-        final labelByKey = {for (final o in view.options) o.key: o.label};
-        for (final k in sel) {
-          chips.add(
-            _FilterChip(
-              label: labelByKey[k] ?? k,
-              onRemove: () {
-                final next = List<String>.from(sel)..remove(k);
-                notifier.setFilterValue(key, next);
-              },
-            ),
-          );
-        }
-      }
-    }
-    if (chips.isEmpty) return const SizedBox.shrink();
-    return Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
-      child: Wrap(spacing: 8, runSpacing: 8, children: chips),
-    );
-  }
-}
+    final pending = pendingFilterKeys(state).length;
+    final nonDefault = [
+      for (final key in state.filterOrder)
+        if (state.filter[key] != null &&
+            !filterValueIsDefault(
+              state.filter[key]!,
+              state.selected[key] ?? const [],
+            ))
+          key,
+    ].length;
 
-class _FilterChip extends StatelessWidget {
-  const _FilterChip({required this.label, required this.onRemove});
-  final String label;
-  final VoidCallback onRemove;
+    final status = pending > 0
+        ? 'search.filters_pending'.i18n.replaceAll('{count}', '$pending')
+        : nonDefault > 0
+        ? 'search.filters_active'.i18n.replaceAll('{count}', '$nonDefault')
+        : 'search.filters_none'.i18n;
 
-  @override
-  Widget build(BuildContext context) {
-    final primary = context.theme.colors.primary;
     return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+      padding: const EdgeInsets.fromLTRB(16, 10, 12, 10),
       decoration: BoxDecoration(
-        color: primary.withAlpha(20),
-        border: Border.all(color: primary.withAlpha(80)),
-        borderRadius: BorderRadius.circular(9999),
+        border: Border(top: BorderSide(color: colors.border)),
       ),
       child: Row(
-        mainAxisSize: MainAxisSize.min,
-        spacing: 4,
         children: [
-          Text(
-            label,
-            style: context.theme.typography.body.sm.copyWith(color: primary),
+          if (pending > 0) ...[
+            Icon(FLucideIcons.circleDot, size: 14, color: colors.primary),
+            const SizedBox(width: 6),
+          ],
+          Expanded(
+            child: Text(
+              status,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: typography.body.sm.copyWith(
+                color: pending > 0 ? colors.foreground : colors.mutedForeground,
+              ),
+            ),
           ),
-          GestureDetector(
-            onTap: onRemove,
-            child: Icon(FLucideIcons.x, size: 14, color: primary),
+          FButton(
+            size: .sm,
+            variant: .ghost,
+            onPress: nonDefault > 0 ? notifier.clearFiltersToDefault : null,
+            child: Text('search.filters_reset_all'.i18n),
+          ),
+          const SizedBox(width: 8),
+          FButton(
+            size: .sm,
+            onPress: pending > 0 ? onApply : null,
+            child: Text('extension.apply'.i18n),
           ),
         ],
       ),
@@ -587,342 +871,761 @@ class _FilterChip extends StatelessWidget {
   }
 }
 
-/// Footer for the single-extension search dialog: source label plus the
-/// Clear / Apply actions that commit (or reset) the filters and refresh.
-class _SingleFilterFooter extends ConsumerWidget {
-  const _SingleFilterFooter({required this.meta});
-  final ExtensionMeta meta;
+/// Global-mode body: recent searches (narrowed by what is typed) and the
+/// sources you use, each opening with the typed text. Empty state when
+/// there is neither. Plain widget: data in, intents out.
+class GlobalSearchBody extends HookWidget {
+  const GlobalSearchBody({
+    super.key,
+    required this.controller,
+    required this.history,
+    required this.sources,
+    required this.onSubmit,
+    required this.onOpenSource,
+    required this.onRemoveRecent,
+    required this.onClearRecent,
+    this.resolvePackage,
+    this.watched = const [],
+    this.favorites = const [],
+    this.onOpenWatched,
+    this.onOpenFavorite,
+    this.hasSources = true,
+    this.typeFiltered = false,
+    this.typeLabel,
+    this.onBrowseExtensions,
+    this.onShowAllTypes,
+  });
+
+  final TextEditingController controller;
+
+  /// Newest first.
+  final List<String> history;
+
+  /// Sources the user opened recently, newest first.
+  final List<ExtensionMeta> sources;
+  final ValueChanged<String> onSubmit;
+  final void Function(ExtensionMeta meta, String query) onOpenSource;
+  final ValueChanged<String> onRemoveRecent;
+  final VoidCallback onClearRecent;
+
+  /// Names legacy `pkg:<name>` history entries.
+  final ExtensionMeta? Function(String packageName)? resolvePackage;
+
+  /// One entry per series, newest first; matched only while typing.
+  final List<History> watched;
+
+  /// Matched only while typing.
+  final List<Favorite> favorites;
+  final ValueChanged<History>? onOpenWatched;
+  final ValueChanged<Favorite>? onOpenFavorite;
+
+  /// Any installed, visible source of the selected type. False → the
+  /// panel can't search anything: it says why and where to fix it.
+  final bool hasSources;
+
+  /// The type row narrows below All; [typeLabel] names the one type.
+  final bool typeFiltered;
+  final String? typeLabel;
+  final VoidCallback? onBrowseExtensions;
+  final VoidCallback? onShowAllTypes;
+
+  static const maxRecent = 6;
+
+  /// Two rows of three at the panel's width.
+  static const maxSources = 6;
+
+  /// Library matches per section: a peek, not a results page.
+  static const maxLibrary = 4;
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final notifier = ref.read(searchPageSingleProviderProvider.notifier);
-    final resultCount = ref.watch(
-      searchPageSingleProviderProvider.select((s) => s.result.length),
+  Widget build(BuildContext context) {
+    final typed = useValueListenable(controller).text.trim();
+
+    // Typed text narrows the list; an exact repeat is what Enter already does.
+    final needle = typed.toLowerCase();
+    final recent = [
+      for (final h in history)
+        if (needle.isEmpty ||
+            (h.toLowerCase().contains(needle) && h.toLowerCase() != needle))
+          h,
+    ].take(maxRecent).toList();
+
+    if (!hasSources) {
+      return _NoSources(
+        typeFiltered: typeFiltered,
+        typeLabel: typeLabel,
+        onBrowse: onBrowseExtensions,
+        onShowAllTypes: onShowAllTypes,
+      );
+    }
+
+    final watchedHits = needle.isEmpty
+        ? const <History>[]
+        : matchLibrary(watched, needle, title: (h) => h.title);
+    final favoriteHits = needle.isEmpty
+        ? const <Favorite>[]
+        : matchLibrary(favorites, needle, title: (f) => f.title);
+
+    if (recent.isEmpty &&
+        sources.isEmpty &&
+        watchedHits.isEmpty &&
+        favoriteHits.isEmpty) {
+      return const SizedBox.shrink();
+    }
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      mainAxisSize: MainAxisSize.min,
+      spacing: 20,
+      children: [
+        if (recent.isNotEmpty)
+          _Section(
+            title: needle.isEmpty
+                ? 'extension.recent_searches'.i18n
+                : 'search.recent_matching'.i18n,
+            action: needle.isEmpty
+                ? FButton(
+                    variant: .ghost,
+                    size: .xs,
+                    mainAxisSize: .min,
+                    onPress: onClearRecent,
+                    child: Text('extension.clear'.i18n),
+                  )
+                : null,
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                for (final q in recent)
+                  _RecentRow(
+                    key: ValueKey(q),
+                    query: q,
+                    highlight: needle,
+                    source: switch (_pkgOf(q)) {
+                      final pkg? => resolvePackage?.call(pkg),
+                      null => null,
+                    },
+                    onPress: () => onSubmit(q),
+                    onRemove: () => onRemoveRecent(q),
+                  ),
+              ],
+            ),
+          ),
+        if (sources.isNotEmpty)
+          _Section(
+            title: needle.isEmpty
+                ? 'search.sources_jump'.i18n
+                : 'search.sources_search_in'.i18n.replaceAll('{query}', typed),
+            child: LayoutBuilder(
+              builder: (context, c) {
+                // 3 across at the panel's width, 2 when narrow.
+                final cols = c.maxWidth >= 560 ? 3 : 2;
+                const gap = 8.0;
+                final w = (c.maxWidth - gap * (cols - 1)) / cols;
+                return Wrap(
+                  spacing: gap,
+                  runSpacing: gap,
+                  children: [
+                    for (final m in sources)
+                      SizedBox(
+                        width: w,
+                        child: _SourceTile(
+                          meta: m,
+                          onPress: () => onOpenSource(m, typed),
+                        ),
+                      ),
+                  ],
+                );
+              },
+            ),
+          ),
+        if (watchedHits.isNotEmpty)
+          _Section(
+            title: 'search.library_history'.i18n,
+            action: _MatchCount(
+              shown: watchedHits.length.clamp(0, maxLibrary),
+              total: watchedHits.length,
+            ),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                for (final h in watchedHits.take(maxLibrary))
+                  _LibraryRow(
+                    key: ValueKey(('h', h.package, h.detailUrl)),
+                    title: h.title,
+                    highlight: needle,
+                    cover: h.cover,
+                    type: h.extensionType,
+                    source: resolvePackage?.call(h.package),
+                    detail: h.episodeTitle.isEmpty
+                        ? null
+                        : 'search.resume_at'.i18n.replaceAll(
+                            '{episode}',
+                            h.episodeTitle,
+                          ),
+                    onPress: onOpenWatched == null
+                        ? null
+                        : () => onOpenWatched!(h),
+                  ),
+              ],
+            ),
+          ),
+        if (favoriteHits.isNotEmpty)
+          _Section(
+            title: 'search.library_favorites'.i18n,
+            action: _MatchCount(
+              shown: favoriteHits.length.clamp(0, maxLibrary),
+              total: favoriteHits.length,
+            ),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                for (final f in favoriteHits.take(maxLibrary))
+                  _LibraryRow(
+                    key: ValueKey(('f', f.package, f.url)),
+                    title: f.title,
+                    highlight: needle,
+                    cover: f.cover,
+                    type: _typeOf(f.type),
+                    source: resolvePackage?.call(f.package),
+                    onPress: onOpenFavorite == null
+                        ? null
+                        : () => onOpenFavorite!(f),
+                  ),
+              ],
+            ),
+          ),
+      ],
     );
-    void invalidate() => ref.invalidate(
-      fetchExtensionSearchLatestProvider.call(
-        meta.packageName,
-        1,
-        query: ref.read(searchPageSingleProviderProvider).query,
-        filter: ref.read(searchPageSingleProviderProvider).appliedFilter,
+  }
+
+  static ExtensionType _typeOf(String raw) => ExtensionType.values.firstWhere(
+    (e) => e.name == raw || e.toString() == raw,
+    orElse: () => ExtensionType.all,
+  );
+
+  /// Legacy `pkg:<name> ` entries (written by older builds).
+  static String? _pkgOf(String q) =>
+      RegExp(r'^pkg:(\S+)\s*$').firstMatch(q)?.group(1);
+}
+
+/// Whether [meta] belongs in the all-sources panel: not hidden, and of a
+/// selected media type (every type when the row is on All).
+@visibleForTesting
+bool sourceInScope(SearchPageState state, ExtensionMeta meta) =>
+    !state.hiddenExtensions.contains(meta.packageName) &&
+    (!state.contentTypeFiltered || state.contentTypes.contains(meta.type));
+
+/// Title matches for [needle] (lower-case), best first: titles starting
+/// with it, then word starts, then anywhere — input order (recency) kept
+/// within each tier. All matches returned; callers show a few.
+@visibleForTesting
+List<T> matchLibrary<T>(
+  Iterable<T> items,
+  String needle, {
+  required String Function(T) title,
+}) {
+  if (needle.isEmpty) return const [];
+  final tiers = [<T>[], <T>[], <T>[]];
+  for (final item in items) {
+    final t = title(item).toLowerCase();
+    final at = t.indexOf(needle);
+    if (at < 0) continue;
+    final wordStart =
+        at > 0 && !RegExp(r'[\p{L}\p{N}]', unicode: true).hasMatch(t[at - 1]);
+    tiers[at == 0 ? 0 : (wordStart ? 1 : 2)].add(item);
+  }
+  return [for (final tier in tiers) ...tier];
+}
+
+/// "4 of 12" beside a capped section; nothing when all are shown.
+class _MatchCount extends StatelessWidget {
+  const _MatchCount({required this.shown, required this.total});
+
+  final int shown;
+  final int total;
+
+  @override
+  Widget build(BuildContext context) {
+    if (total <= shown) return const SizedBox.shrink();
+    final t = context.theme;
+    return Text(
+      'search.matches_of'.i18n
+          .replaceAll('{shown}', '$shown')
+          .replaceAll('{total}', '$total'),
+      style: t.typography.body.xs.copyWith(
+        color: t.colors.mutedForeground,
+        fontFeatures: const [FontFeature.tabularFigures()],
       ),
     );
+  }
+}
 
-    return Padding(
-      padding: const EdgeInsets.fromLTRB(16, 12, 16, 16),
-      child: Column(
-        spacing: 12,
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Row(
+/// A title from the library: 2:3 cover, title (match bold), source icon +
+/// name · detail. 52px row, hover fill, arrow on hover/focus.
+class _LibraryRow extends StatelessWidget {
+  const _LibraryRow({
+    super.key,
+    required this.title,
+    required this.highlight,
+    required this.type,
+    required this.onPress,
+    this.cover,
+    this.source,
+    this.detail,
+  });
+
+  final String title;
+  final String highlight;
+  final String? cover;
+  final ExtensionType type;
+  final ExtensionMeta? source;
+  final String? detail;
+  final VoidCallback? onPress;
+
+  @override
+  Widget build(BuildContext context) {
+    final t = context.theme;
+    final muted = t.typography.body.xs.copyWith(
+      color: t.colors.mutedForeground,
+    );
+    final placeholder = Container(
+      color: t.colors.muted,
+      alignment: Alignment.center,
+      child: Icon(
+        extensionTypeIcon(type),
+        size: 14,
+        color: t.colors.mutedForeground,
+      ),
+    );
+    return FTappable(
+      behavior: HitTestBehavior.opaque,
+      onPress: onPress,
+      semanticsLabel: title,
+      builder: (context, states, _) {
+        final active =
+            states.contains(FTappableVariant.hovered) ||
+            states.contains(FTappableVariant.focused);
+        return AnimatedContainer(
+          duration: const Duration(milliseconds: 120),
+          height: 52,
+          padding: const EdgeInsets.symmetric(horizontal: 8),
+          decoration: BoxDecoration(
+            color: active ? t.colors.secondary : null,
+            borderRadius: t.style.borderRadius.md,
+          ),
+          child: Row(
+            spacing: 12,
             children: [
+              ClipRRect(
+                borderRadius: BorderRadius.circular(4),
+                child: SizedBox(
+                  width: 28,
+                  height: 40,
+                  child: cover == null || cover!.isEmpty
+                      ? placeholder
+                      : ImageWidget(
+                          imageUrl: cover,
+                          width: 28,
+                          height: 40,
+                          fit: BoxFit.cover,
+                          borderRadius: 0,
+                          errChild: placeholder,
+                          loadingChild: placeholder,
+                        ),
+                ),
+              ),
               Expanded(
                 child: Column(
+                  mainAxisAlignment: MainAxisAlignment.center,
                   crossAxisAlignment: CrossAxisAlignment.start,
-                  mainAxisSize: MainAxisSize.min,
+                  spacing: 2,
+                  children: [
+                    _Highlighted(text: title, needle: highlight),
+                    Row(
+                      spacing: 6,
+                      children: [
+                        if (source case final m?) ...[
+                          ExtensionIcon(meta: m, size: 12),
+                          Flexible(
+                            child: Text(
+                              detail == null ? m.name : '${m.name} · $detail',
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: muted,
+                            ),
+                          ),
+                        ] else if (detail != null)
+                          Flexible(
+                            child: Text(
+                              detail!,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: muted,
+                            ),
+                          ),
+                      ],
+                    ),
+                  ],
+                ),
+              ),
+              AnimatedOpacity(
+                duration: const Duration(milliseconds: 120),
+                opacity: active ? 1 : 0,
+                child: Icon(
+                  FLucideIcons.arrowRight,
+                  size: 16,
+                  color: t.colors.mutedForeground,
+                ),
+              ),
+            ],
+          ),
+        );
+      },
+    );
+  }
+}
+
+/// Section label (body.xs, muted) with an optional trailing action.
+class _Section extends StatelessWidget {
+  const _Section({required this.title, required this.child, this.action});
+
+  final String title;
+  final Widget child;
+  final Widget? action;
+
+  @override
+  Widget build(BuildContext context) {
+    final t = context.theme;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      mainAxisSize: MainAxisSize.min,
+      spacing: 6,
+      children: [
+        // Min, not fixed: the xs action button is taller than the label.
+        ConstrainedBox(
+          constraints: const BoxConstraints(minHeight: 24),
+          child: Row(
+            children: [
+              Expanded(
+                child: Text(
+                  title,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: t.typography.body.xs.copyWith(
+                    color: t.colors.mutedForeground,
+                    fontWeight: FontWeight.w500,
+                  ),
+                ),
+              ),
+              ?action,
+            ],
+          ),
+        ),
+        child,
+      ],
+    );
+  }
+}
+
+/// One recent search: 36px row, hover fill, match in bold, remove on
+/// hover/focus (its slot always reserved, so the text never reflows).
+class _RecentRow extends StatelessWidget {
+  const _RecentRow({
+    super.key,
+    required this.query,
+    required this.highlight,
+    required this.onPress,
+    required this.onRemove,
+    this.source,
+  });
+
+  final String query;
+  final String highlight;
+  final ExtensionMeta? source;
+  final VoidCallback onPress;
+  final VoidCallback onRemove;
+
+  @override
+  Widget build(BuildContext context) {
+    final t = context.theme;
+    return FTappable(
+      behavior: HitTestBehavior.opaque,
+      onPress: onPress,
+      builder: (context, states, _) {
+        final active =
+            states.contains(FTappableVariant.hovered) ||
+            states.contains(FTappableVariant.focused);
+        return AnimatedContainer(
+          duration: const Duration(milliseconds: 120),
+          height: 36,
+          padding: const EdgeInsets.only(left: 8, right: 4),
+          decoration: BoxDecoration(
+            color: active ? t.colors.secondary : null,
+            borderRadius: t.style.borderRadius.md,
+          ),
+          child: Row(
+            spacing: 10,
+            children: [
+              if (source case final m?)
+                ExtensionIcon(meta: m, size: 16)
+              else
+                Icon(
+                  FLucideIcons.history,
+                  size: 16,
+                  color: t.colors.mutedForeground,
+                ),
+              Expanded(
+                child: source == null
+                    ? _Highlighted(text: query, needle: highlight)
+                    : Text(
+                        source!.name,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: t.typography.body.sm,
+                      ),
+              ),
+              SizedBox.square(
+                dimension: 28,
+                child: active
+                    ? FTooltip(
+                        tipBuilder: (_, _) => Text('search.remove_recent'.i18n),
+                        child: FButton.icon(
+                          variant: .ghost,
+                          size: .xs,
+                          onPress: onRemove,
+                          child: const Icon(FLucideIcons.x),
+                        ),
+                      )
+                    : null,
+              ),
+            ],
+          ),
+        );
+      },
+    );
+  }
+}
+
+/// [text] with the first case-insensitive [needle] match in bold.
+class _Highlighted extends StatelessWidget {
+  const _Highlighted({required this.text, required this.needle});
+
+  final String text;
+  final String needle;
+
+  @override
+  Widget build(BuildContext context) {
+    final t = context.theme;
+    final base = t.typography.body.sm.copyWith(color: t.colors.foreground);
+    final at = needle.isEmpty ? -1 : text.toLowerCase().indexOf(needle);
+    return Text.rich(
+      at < 0
+          ? TextSpan(text: text)
+          : TextSpan(
+              children: [
+                TextSpan(text: text.substring(0, at)),
+                TextSpan(
+                  text: text.substring(at, at + needle.length),
+                  style: const TextStyle(fontWeight: FontWeight.w600),
+                ),
+                TextSpan(text: text.substring(at + needle.length)),
+              ],
+            ),
+      style: base,
+      maxLines: 1,
+      overflow: TextOverflow.ellipsis,
+    );
+  }
+}
+
+/// A source you use: real icon, name, media type; outline card with hover.
+class _SourceTile extends StatelessWidget {
+  const _SourceTile({required this.meta, required this.onPress});
+
+  final ExtensionMeta meta;
+  final VoidCallback onPress;
+
+  @override
+  Widget build(BuildContext context) {
+    final t = context.theme;
+    return FTappable(
+      onPress: onPress,
+      semanticsLabel: meta.name,
+      builder: (context, states, _) {
+        final active =
+            states.contains(FTappableVariant.hovered) ||
+            states.contains(FTappableVariant.focused);
+        return AnimatedContainer(
+          duration: const Duration(milliseconds: 120),
+          height: 52,
+          padding: const EdgeInsets.symmetric(horizontal: 10),
+          decoration: BoxDecoration(
+            color: active ? t.colors.secondary : t.colors.background,
+            border: Border.all(
+              color: active ? t.colors.mutedForeground : t.colors.border,
+            ),
+            borderRadius: t.style.borderRadius.md,
+          ),
+          child: Row(
+            spacing: 10,
+            children: [
+              ExtensionIcon(meta: meta, size: 28),
+              Expanded(
+                child: Column(
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Text(
-                      'extension.results_count'.i18n.replaceAll(
-                        '{count}',
-                        resultCount.toString(),
-                      ),
-                      style: context.theme.typography.body.sm.copyWith(
-                        color: context.theme.colors.primary,
+                      meta.name,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: t.typography.body.sm.copyWith(
+                        fontWeight: FontWeight.w500,
                       ),
                     ),
                     Text(
-                      'extension.source'.i18n.replaceAll('{name}', meta.name),
-                      style: context.theme.typography.body.xs.copyWith(
-                        color: context.theme.colors.mutedForeground,
+                      _typeLabel(meta.type),
+                      maxLines: 1,
+                      style: t.typography.body.xs.copyWith(
+                        color: t.colors.mutedForeground,
                       ),
                     ),
                   ],
                 ),
               ),
-              Row(
-                spacing: 8,
-                children: [
-                  FButton(
-                    variant: .outline,
-                    onPress: () async {
-                      await notifier.clearFiltersToDefault();
-                      invalidate();
-                      ref.read(searchPageProvider.notifier).setOpen(false);
-                    },
-                    child: Text('extension.clear'.i18n),
-                  ),
-                  FButton(
-                    onPress: () {
-                      notifier.commitFilters();
-                      invalidate();
-                      ref.read(searchPageProvider.notifier).setOpen(false);
-                    },
-                    child: Text('extension.apply'.i18n),
-                  ),
-                ],
+              if (meta.nsfw)
+                FBadge(
+                  variant: .destructive,
+                  child: Text('extension.nsfw'.i18n),
+                ),
+            ],
+          ),
+        );
+      },
+    );
+  }
+
+  static String _typeLabel(ExtensionType type) => switch (type) {
+    ExtensionType.bangumi => 'media.bangumi'.i18n,
+    ExtensionType.manga => 'media.manga'.i18n,
+    ExtensionType.fikushon => 'media.novel'.i18n,
+    _ => 'common.all'.i18n,
+  };
+}
+
+/// Nothing to search: no source installed (or none of the selected type).
+/// Says why and links where to fix it.
+class _NoSources extends StatelessWidget {
+  const _NoSources({
+    required this.typeFiltered,
+    this.typeLabel,
+    this.onBrowse,
+    this.onShowAllTypes,
+  });
+
+  final bool typeFiltered;
+  final String? typeLabel;
+  final VoidCallback? onBrowse;
+  final VoidCallback? onShowAllTypes;
+
+  @override
+  Widget build(BuildContext context) {
+    final t = context.theme;
+    final byType = typeFiltered && typeLabel != null;
+    String sub(String key) => key.i18n.replaceAll('{type}', typeLabel ?? '');
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 28),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Container(
+            width: 48,
+            height: 48,
+            decoration: BoxDecoration(
+              color: t.colors.muted,
+              shape: BoxShape.circle,
+            ),
+            child: Icon(
+              FLucideIcons.puzzle,
+              size: 22,
+              color: t.colors.mutedForeground,
+            ),
+          ),
+          const SizedBox(height: 14),
+          Text(
+            byType
+                ? sub('search.no_type_sources_title')
+                : 'search.no_sources_title'.i18n,
+            textAlign: TextAlign.center,
+            style: t.typography.body.md.copyWith(fontWeight: FontWeight.w600),
+          ),
+          const SizedBox(height: 6),
+          ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 380),
+            child: Text(
+              byType
+                  ? sub('search.no_type_sources_body')
+                  : 'search.no_sources_body'.i18n,
+              textAlign: TextAlign.center,
+              style: t.typography.body.sm.copyWith(
+                color: t.colors.mutedForeground,
+              ),
+            ),
+          ),
+          const SizedBox(height: 18),
+          Row(
+            mainAxisSize: MainAxisSize.min,
+            spacing: 8,
+            children: [
+              if (typeFiltered)
+                FButton(
+                  variant: .outline,
+                  size: .sm,
+                  mainAxisSize: .min,
+                  onPress: onShowAllTypes,
+                  child: Text('search.show_all_types'.i18n),
+                ),
+              FButton(
+                variant: typeFiltered ? .secondary : .primary,
+                size: .sm,
+                mainAxisSize: .min,
+                prefix: const Icon(FLucideIcons.puzzle),
+                onPress: onBrowse,
+                child: Text('search.no_sources_action'.i18n),
               ),
             ],
           ),
-          _InfoFooter(),
         ],
       ),
     );
   }
 }
 
-class _RecentSearchesSection extends ConsumerWidget {
-  const _RecentSearchesSection({required this.history, required this.onSubmit});
-
-  final List<String> history;
-  final void Function(String) onSubmit;
-
-  @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      spacing: 8,
-      children: [
-        Row(
-          children: [
-            Text(
-              'extension.recent_searches'.i18n,
-              style: context.theme.typography.body.xs.copyWith(
-                color: context.theme.colors.mutedForeground,
-                letterSpacing: 0.5,
-                fontSize: 12,
-              ),
-            ),
-            const Spacer(),
-            FButton.icon(
-              variant: FButtonVariant.ghost,
-              onPress: () =>
-                  ref.read(searchPageProvider.notifier).clearHistory(),
-              child: Icon(FLucideIcons.trash, size: 14),
-            ),
-          ],
-        ),
-        ...history.asMap().entries.map((entry) {
-          final item = entry.value;
-          return _RecentSearchTile(
-            key: ValueKey(item),
-            query: item,
-            onSubmit: onSubmit,
-          );
-        }),
-      ],
-    );
-  }
-}
-
-class _RecentSearchTile extends ConsumerWidget {
-  const _RecentSearchTile({
-    required this.query,
-    required this.onSubmit,
-    super.key,
-  });
-
-  final String query;
-  final void Function(String) onSubmit;
-
-  @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    // Try to extract type from pkg prefix
-    String? typeLabel;
-    final pkgMatch = RegExp(r'^pkg:(\w+)\s').firstMatch(query);
-    if (pkgMatch != null) {
-      final pkg = pkgMatch.group(1)!;
-      final ext = ref
-          .read(searchPageProvider.select((s) => s.metaData))
-          .where((e) => e.packageName == pkg)
-          .firstOrNull;
-      if (ext != null) {
-        typeLabel = _typeToLabel(context, ext.type);
-      }
-    }
-
-    // FTappable instead of FButton: FButton wraps its child in an internal
-    // shrink-wrap Row that hands the child unbounded width, which breaks the
-    // Expanded text below. FTappable passes the incoming (bounded) width
-    // straight through, so the tile can fill the panel and ellipsize.
-    return SizedBox(
-      width: double.infinity,
-      child: FTappable(
-        behavior: HitTestBehavior.opaque,
-        onPress: () {
-          onSubmit(query);
-        },
-        child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
-          child: Row(
-            children: [
-              Icon(
-                FLucideIcons.history,
-                size: 18,
-                color: context.theme.colors.mutedForeground,
-              ),
-              const SizedBox(width: 12),
-              Expanded(
-                child: Text(
-                  query,
-                  style: context.theme.typography.body.sm,
-                  overflow: TextOverflow.ellipsis,
-                ),
-              ),
-              if (typeLabel != null) ...[
-                const SizedBox(width: 8),
-                Container(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 8,
-                    vertical: 2,
-                  ),
-                  decoration: BoxDecoration(
-                    color: context.theme.colors.muted,
-                    borderRadius: BorderRadius.circular(4),
-                  ),
-                  child: Text(
-                    typeLabel,
-                    style: context.theme.typography.body.xs.copyWith(
-                      fontSize: 11,
-                    ),
-                  ),
-                ),
-              ],
-            ],
-          ),
-        ),
-      ),
-    );
-  }
-
-  String _typeToLabel(BuildContext context, ExtensionType type) {
-    switch (type) {
-      case ExtensionType.bangumi:
-        return 'media.bangumi'.i18n;
-      case ExtensionType.manga:
-        return 'media.manga'.i18n;
-      case ExtensionType.fikushon:
-        return 'media.novel'.i18n;
-      default:
-        return 'common.all'.i18n;
-    }
-  }
-}
-
-class _FrequentExtensionsSection extends ConsumerWidget {
-  const _FrequentExtensionsSection({
-    required this.extensions,
-    required this.onTap,
-  });
-
-  final List<String> extensions;
-  final void Function(String) onTap;
-
-  @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      spacing: 12,
-      children: [
-        Text(
-          'extension.frequent_extensions'.i18n,
-          style: context.theme.typography.body.xs.copyWith(
-            color: context.theme.colors.mutedForeground,
-            letterSpacing: 0.5,
-            fontSize: 11,
-          ),
-        ),
-        GridView.builder(
-          shrinkWrap: true,
-          physics: const NeverScrollableScrollPhysics(),
-          gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
-            crossAxisCount: 2,
-            crossAxisSpacing: 8,
-            mainAxisSpacing: 8,
-            childAspectRatio: 3.5,
-          ),
-          itemCount: extensions.length,
-          itemBuilder: (context, index) {
-            final pkg = extensions[index];
-            final ext = ref
-                .read(searchPageProvider.select((s) => s.metaData))
-                .where((e) => e.packageName == pkg)
-                .firstOrNull;
-
-            return FButton(
-              variant: FButtonVariant.outline,
-              onPress: () => onTap(pkg),
-              child: Row(
-                mainAxisSize: MainAxisSize.min,
-                spacing: 8,
-                children: [
-                  Icon(
-                    FLucideIcons.puzzle,
-                    size: 18,
-                    color: context.theme.colors.mutedForeground,
-                  ),
-                  Flexible(
-                    child: Text(
-                      ext?.name ?? pkg,
-                      style: context.theme.typography.body.sm,
-                      overflow: TextOverflow.ellipsis,
-                    ),
-                  ),
-                  if (ext?.nsfw ?? false)
-                    FBadge(
-                      variant: .destructive,
-                      child: Text('extension.nsfw'.i18n),
-                    ),
-                ],
-              ),
-            );
-          },
-        ),
-      ],
-    );
-  }
-}
-
-class _InfoFooter extends StatelessWidget {
-  const _InfoFooter();
+/// Global-mode footer: the keys that matter, right-aligned.
+class _GlobalFooter extends StatelessWidget {
+  const _GlobalFooter();
 
   @override
   Widget build(BuildContext context) {
+    final t = context.theme;
+    final muted = t.typography.body.xs.copyWith(
+      color: t.colors.mutedForeground,
+    );
     return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+      height: 40,
+      padding: const EdgeInsets.symmetric(horizontal: 16),
       decoration: BoxDecoration(
-        border: Border(top: BorderSide(color: context.theme.colors.border)),
+        border: Border(top: BorderSide(color: t.colors.border)),
       ),
-      child: Center(
-        child: Container(
-          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
-          decoration: BoxDecoration(
-            border: Border.all(
-              color: context.theme.colors.border.withAlpha(50),
-            ),
-            borderRadius: BorderRadius.circular(8),
-            color: context.theme.colors.secondary,
-          ),
-          child: Row(
-            mainAxisSize: MainAxisSize.min,
-            spacing: 8,
-            children: [
-              Icon(
-                FLucideIcons.info,
-                size: 16,
-                color: context.theme.colors.primary,
-              ),
-              Flexible(
-                child: Text(
-                  'extension.content_from_extensions'.i18n,
-                  style: context.theme.typography.body.xs.copyWith(
-                    color: context.theme.colors.mutedForeground,
-                    fontSize: 12,
-                  ),
-                ),
-              ),
-            ],
-          ),
-        ),
+      child: Row(
+        spacing: 6,
+        children: [
+          const Spacer(),
+          const _KbdChip(label: '↵'),
+          Text('search.key_search'.i18n, style: muted),
+          const SizedBox(width: 6),
+          const _KbdChip(label: 'Esc'),
+          Text('search.key_close'.i18n, style: muted),
+        ],
       ),
     );
   }

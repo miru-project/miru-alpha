@@ -8,8 +8,7 @@ import 'package:miru_alpha/provider/extension_page_notifier_provider.dart';
 import 'package:miru_alpha/provider/home/favorite_page_provider.dart';
 import 'package:miru_alpha/provider/shell/shell_ui_provider.dart';
 import 'package:miru_alpha/model/extension_meta_data.dart';
-import 'package:miru_alpha/model/model.dart' show ExtensionType;
-import 'package:miru_alpha/ui/features/extension/widget/text_cover.dart';
+import 'package:miru_alpha/ui/features/extension/widget/extension_icon.dart';
 import 'package:miru_alpha/ui/features/favorite/widget/favorite_group_sheet.dart';
 import 'package:miru_alpha/ui/features/search/widget/search_filter_controls.dart';
 import 'package:miru_alpha/ui/core/index.dart';
@@ -289,7 +288,7 @@ class DesktopSidebar extends HookConsumerWidget {
                   style: .delta(
                     padding: .value(.symmetric(horizontal: 8, vertical: 6)),
                   ),
-                  icon: _ExtensionIcon20(meta: meta),
+                  icon: ExtensionIcon(meta: meta),
                   label: Row(
                     children: [
                       Expanded(
@@ -483,7 +482,7 @@ class _CollapsedRail extends ConsumerWidget {
                     '/search/single',
                     extra: SearchPageParam(meta: meta),
                   ),
-                  child: _ExtensionIcon20(meta: meta),
+                  child: ExtensionIcon(meta: meta),
                 ),
               ),
             ),
@@ -536,47 +535,6 @@ class _CollapsedRail extends ConsumerWidget {
           ),
         ),
       ],
-    );
-  }
-}
-
-/// The 20px source-icon tile — the same real-icon treatment as the expanded
-/// Frequent Extensions group and the extension list tiles: muted square, the
-/// source's icon with the TextCover glyph fallback.
-class _ExtensionIcon20 extends StatelessWidget {
-  const _ExtensionIcon20({required this.meta});
-
-  final ExtensionMeta meta;
-
-  @override
-  Widget build(BuildContext context) {
-    final colors = context.theme.colors;
-    return ClipRRect(
-      borderRadius: BorderRadius.circular(4),
-      child: Container(
-        width: 20,
-        height: 20,
-        color: colors.muted,
-        alignment: Alignment.center,
-        child: ImageWidget(
-          imageUrl: meta.icon,
-          width: 20,
-          height: 20,
-          fit: BoxFit.cover,
-          borderRadius: 0,
-          errChild: TextCover(
-            seed: meta.name,
-            icon: switch (meta.type) {
-              ExtensionType.bangumi => FLucideIcons.play,
-              ExtensionType.manga => FLucideIcons.bookOpen,
-              ExtensionType.fikushon => FLucideIcons.bookMarked,
-              _ => FLucideIcons.package,
-            },
-            size: 20,
-            borderRadius: BorderRadius.circular(4),
-          ),
-        ),
-      ),
     );
   }
 }
