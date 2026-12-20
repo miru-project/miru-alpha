@@ -38,57 +38,103 @@ class HomeSectionHeader extends StatelessWidget {
     // and a wide trailing (long raw i18n keys, large user text scales)
     // overflows the header instead of shrinking. Cap it at 60% of the row —
     // every current trailing is narrower, so nothing visually changes.
+    // Fixed row height = the xs action's touch height: headers with and
+    // without a trailing action share one height, so every section's
+    // header→content gap is identical (U-11).
     return LayoutBuilder(
       builder: (context, constraints) {
         final maxTrailingWidth = constraints.maxWidth * 0.6;
-        return Row(
-          children: [
-            if (leading case final icon?) ...[
-              Icon(icon, size: 18, color: colors.primary),
-              const SizedBox(width: 6),
-            ],
-            Expanded(
-              child: Row(
-                children: [
-                  Flexible(
-                    child: Text(
-                      title,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: context.theme.typography.body.lg.copyWith(
-                        fontWeight: FontWeight.w600,
-                        letterSpacing: -0.3,
-                        height: 1.1,
+        return SizedBox(
+          height: kHomeSectionHeaderHeight,
+          child: Row(
+            children: [
+              if (leading case final icon?) ...[
+                Icon(icon, size: 18, color: colors.primary),
+                const SizedBox(width: 6),
+              ],
+              Expanded(
+                child: Row(
+                  children: [
+                    Flexible(
+                      child: Text(
+                        title,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: context.theme.typography.body.lg.copyWith(
+                          fontWeight: FontWeight.w600,
+                          letterSpacing: -0.3,
+                          height: 1.1,
+                        ),
                       ),
                     ),
-                  ),
-                  // Non-flex after the Flexible title: the chip hugs the text
-                  // when the title is short and the title ellipsises when long.
-                  if (titleTrailing case final titleTrailing?) ...[
-                    const SizedBox(width: 6),
-                    FittedBox(fit: BoxFit.scaleDown, child: titleTrailing),
+                    // Non-flex after the Flexible title: the chip hugs the text
+                    // when the title is short and the title ellipsises when long.
+                    if (titleTrailing case final titleTrailing?) ...[
+                      const SizedBox(width: 6),
+                      FittedBox(fit: BoxFit.scaleDown, child: titleTrailing),
+                    ],
                   ],
-                ],
+                ),
               ),
-            ),
-            if (trailing case final trailing?) ...[
-              // Non-flex child AFTER the Expanded title: the title absorbs all
-              // slack, so the trailing is pinned to the row's right edge. The
-              // old Flexible(child: FittedBox(...)) made the trailing a second
-              // flex child — Expanded and Flexible split the leftover width
-              // 1:1, so a natural-width pill was laid out at the row's
-              // midpoint and never reached the right edge (and the FittedBox's
-              // alignment never applied: under loose constraints it sizes to
-              // its child, so there is no room to align within).
-              const SizedBox(width: 8),
-              ConstrainedBox(
-                constraints: BoxConstraints(maxWidth: maxTrailingWidth),
-                child: FittedBox(fit: BoxFit.scaleDown, child: trailing),
-              ),
+              if (trailing case final trailing?) ...[
+                // Non-flex child AFTER the Expanded title: the title absorbs all
+                // slack, so the trailing is pinned to the row's right edge. The
+                // old Flexible(child: FittedBox(...)) made the trailing a second
+                // flex child — Expanded and Flexible split the leftover width
+                // 1:1, so a natural-width pill was laid out at the row's
+                // midpoint and never reached the right edge (and the FittedBox's
+                // alignment never applied: under loose constraints it sizes to
+                // its child, so there is no room to align within).
+                const SizedBox(width: 8),
+                ConstrainedBox(
+                  constraints: BoxConstraints(maxWidth: maxTrailingWidth),
+                  child: FittedBox(fit: BoxFit.scaleDown, child: trailing),
+                ),
+              ],
             ],
-          ],
+          ),
         );
       },
+    );
+  }
+}
+
+/// Header row height: forui xs button touch min height.
+const kHomeSectionHeaderHeight = 32.0;
+
+/// forui xs button horizontal padding (touch 10, desktop 8).
+double _xsButtonInset(BuildContext context) =>
+    context.platformVariant.touch ? 10 : 8;
+
+/// The ONE section-header action: stock forui ghost xs button.
+/// The glyph says what a press does (U-29): chevronRight = another page
+/// (default), chevronDown = a menu, null = a sheet/dialog (Manage). Shifted right by the button's own padding so
+/// the glyph edge — not the invisible ghost box — sits on the page gutter
+/// (U-14); the press highlight spills into the gutter instead.
+class HomeSectionAction extends StatelessWidget {
+  const HomeSectionAction({
+    super.key,
+    required this.label,
+    required this.onPress,
+    this.icon = FLucideIcons.chevronRight,
+  });
+
+  final String label;
+  final VoidCallback onPress;
+  final IconData? icon;
+
+  @override
+  Widget build(BuildContext context) {
+    return Transform.translate(
+      offset: Offset(_xsButtonInset(context), 0),
+      child: FButton(
+        variant: .ghost,
+        size: .xs,
+        mainAxisSize: .min,
+        onPress: onPress,
+        suffix: icon == null ? null : Icon(icon),
+        child: Text(label),
+      ),
     );
   }
 }

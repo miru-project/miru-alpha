@@ -147,6 +147,28 @@ class TMDBProvider {
     return resp['results'] as List;
   }
 
+  /// Weekly trending titles across movies and TV (people filtered out).
+  ///
+  /// Throws [TmdbApiKeyMissingException] when no credential is configured.
+  static Future<List<Map<String, dynamic>>> apiTrending({
+    String window = 'week',
+  }) async {
+    if (!hasCredential) {
+      logger.warning('TMDB trending skipped: no api key configured');
+      throw const TmdbApiKeyMissingException();
+    }
+    final resp = await _authGet(
+      "https://api.themoviedb.org/3/trending/all/$window?language=en-US",
+    );
+    if (resp == null) throw const TmdbApiKeyMissingException();
+    return [
+      for (final row in resp['results'] as List)
+        if (row is Map<String, dynamic> &&
+            (row['media_type'] == 'movie' || row['media_type'] == 'tv'))
+          row,
+    ];
+  }
+
   static Future<TMDBDetail?> apiSearch(String query, String mediaType) async {
     final searchUrl =
         "https://api.themoviedb.org/3/search/multi?query=${Uri.encodeComponent(query)}";

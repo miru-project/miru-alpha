@@ -7,6 +7,7 @@ import 'package:miru_alpha/model/extension_meta_data.dart';
 import 'package:miru_alpha/model/home_banner_model.dart';
 import 'package:miru_alpha/model/model.dart';
 import 'package:miru_alpha/model/user_data.dart';
+import 'package:miru_alpha/model/home_trending_model.dart';
 import 'package:miru_alpha/provider/application_controller_provider.dart';
 import 'package:miru_alpha/provider/backend_connection_provider.dart';
 import 'package:miru_alpha/provider/download_provider.dart';
@@ -75,8 +76,8 @@ class _FakeHomeTrending extends HomeTrending {
   _FakeHomeTrending(this._items);
 
   @override
-  Future<List<AnilistMedia>> build() async => _items;
-  final List<AnilistMedia> _items;
+  Future<List<HomeTrendingItem>> build() async => _items;
+  final List<HomeTrendingItem> _items;
 }
 
 class _FakeHomeBanner extends HomeBanner {

@@ -8,12 +8,16 @@ import 'package:miru_alpha/model/anilist_model.dart';
 import 'package:miru_alpha/model/extension_meta_data.dart';
 import 'package:miru_alpha/model/model.dart';
 import 'package:miru_alpha/model/user_data.dart';
+import 'package:miru_alpha/model/home_trending_model.dart';
+import 'package:miru_alpha/utils/tracking/tmdb.dart';
+import 'package:miru_alpha/model/home_banner_model.dart';
 import 'package:miru_alpha/provider/application_controller_provider.dart';
 import 'package:miru_alpha/provider/backend_connection_provider.dart';
 import 'package:miru_alpha/provider/download_provider.dart';
 import 'package:miru_alpha/provider/extension_page_notifier_provider.dart';
 import 'package:miru_alpha/provider/home/favorite_page_provider.dart';
 import 'package:miru_alpha/provider/home/history_page_provider.dart';
+import 'package:miru_alpha/provider/home/home_shortcuts_provider.dart';
 import 'package:miru_alpha/provider/home/home_trending_provider.dart';
 import 'package:miru_alpha/provider/tracking/anilist_provider.dart';
 import 'package:miru_alpha/ui/features/home/widget/dashboard/home_section_header.dart';
@@ -91,8 +95,8 @@ class _FakeHomeTrending extends HomeTrending {
   _FakeHomeTrending(this._items);
 
   @override
-  Future<List<AnilistMedia>> build() async => _items;
-  final List<AnilistMedia> _items;
+  Future<List<HomeTrendingItem>> build() async => _items;
+  final List<HomeTrendingItem> _items;
 }
 
 /// Stays in the loading phase forever — the rail's placeholder row shimmers
@@ -101,15 +105,15 @@ class _PendingHomeTrending extends HomeTrending {
   _PendingHomeTrending(this._future);
 
   @override
-  Future<List<AnilistMedia>> build() => _future;
-  final Future<List<AnilistMedia>> _future;
+  Future<List<HomeTrendingItem>> build() => _future;
+  final Future<List<HomeTrendingItem>> _future;
 }
 
 class _FailingHomeTrending extends HomeTrending {
   _FailingHomeTrending(this._error);
 
   @override
-  Future<List<AnilistMedia>> build() async => throw _error;
+  Future<List<HomeTrendingItem>> build() async => throw _error;
   final Object _error;
 }
 
@@ -160,20 +164,38 @@ proto.DownloadProgress _activeDownload({
   ..progress = progress
   ..total = total;
 
-AnilistMedia _trendingMedia(
+HomeTrendingItem _trendingMedia(
   int id,
   String title, {
   String type = 'ANIME',
   int? meanScore,
-}) => AnilistMedia(
-  id: id,
-  type: type,
-  status: 'RELEASING',
-  episodes: 12,
-  meanScore: meanScore,
-  title: AnilistTitle(userPreferred: title),
-  coverImage: AnilistCoverImage(large: ''),
+}) => HomeTrendingItem.fromAnilistMedia(
+  AnilistMedia(
+    id: id,
+    type: type,
+    status: 'RELEASING',
+    episodes: 12,
+    meanScore: meanScore,
+    title: AnilistTitle(userPreferred: title),
+    coverImage: AnilistCoverImage(large: ''),
+  ),
 );
+
+HomeTrendingItem _tmdbTrending(int id, String title, {bool tv = false}) =>
+    HomeTrendingItem.fromTmdbResult({
+      'id': id,
+      'media_type': tv ? 'tv' : 'movie',
+      if (tv) 'name': title else 'title': title,
+      'vote_average': 7.6,
+    }, (path) => path);
+
+class _FixedTrendingSource extends HomeTrendingSource {
+  _FixedTrendingSource(this._source);
+  final HomeBannerSource _source;
+
+  @override
+  HomeBannerSource build() => _source;
+}
 
 /// The test's pumpDashboard: the same override set, rendered at phone size.
 Widget _bentoDashboard({
@@ -181,12 +203,16 @@ Widget _bentoDashboard({
   List<Favorite> favoriteItems = const [],
   List<proto.Download> downloads = const [],
   List<proto.DownloadProgress> activeDownloads = const [],
-  List<AnilistMedia> trendingItems = const [],
+  List<HomeTrendingItem> trendingItems = const [],
+  HomeBannerSource trendingSource = HomeBannerSource.anilist,
   HomeTrending Function()? trendingOverride,
   AnilistUser? accountUser,
   List<String> recentPackages = const [],
+  List<String>? shortcuts,
 }) {
   MiruSettings.seedDefaults();
+  // Always written: the settings cache outlives a story.
+  MiruSettings.setHomeShortcuts(shortcuts ?? const []);
   if (recentPackages.isNotEmpty) {
     // Same recency seeding as the test (the cache write is synchronous; the
     // backend write fails harmlessly without a core).
@@ -258,6 +284,18 @@ Widget _bentoDashboard({
                   api: '',
                   type: ExtensionType.bangumi,
                 ),
+                ExtensionMeta(
+                  name: 'Manga Source',
+                  version: '2.1.0',
+                  author: '',
+                  license: '',
+                  lang: 'en',
+                  packageName: 'pkg.manga',
+                  webSite: '',
+                  tags: const [],
+                  api: '',
+                  type: ExtensionType.manga,
+                ),
               ],
               sourceIndex: 0,
             ),
@@ -269,6 +307,12 @@ Widget _bentoDashboard({
         homeTrendingProvider.overrideWith(
           trendingOverride ?? () => _FakeHomeTrending(trendingItems),
         ),
+        homeTrendingSourceProvider.overrideWith(
+          () => _FixedTrendingSource(trendingSource),
+        ),
+        // Story-scoped (keepAlive would reuse the root's): reads the seeded
+        // shortcuts above.
+        homeShortcutsProvider.overrideWith(HomeShortcuts.new),
         applicationControllerProvider.overrideWith(
           () => _FakeApplicationController(
             ApplicationState(
@@ -324,6 +368,19 @@ WidgetbookComponent buildHomeMobileBentoComponent() {
           recentPackages: const ['pkg'],
         ),
       ),
+      // User-allocated: pinned sources wrap the grid onto a second row.
+      WidgetbookUseCase(
+        name: 'Quick access · pinned sources, two rows',
+        builder: (context) => _bentoDashboard(
+          shortcuts: const [
+            'source:pkg',
+            'source:pkg.manga',
+            'downloads',
+            'history',
+            'source:gone.pkg',
+          ],
+        ),
+      ),
       // Tasks running: the downloads tile's donut replaces the chevron.
       WidgetbookUseCase(
         name: 'Quick access · active downloads ring',
@@ -366,10 +423,29 @@ WidgetbookComponent buildHomeMobileBentoComponent() {
         ),
       ),
       WidgetbookUseCase(
+        name: 'Trending · TMDB source',
+        builder: (context) => _bentoDashboard(
+          trendingSource: HomeBannerSource.tmdb,
+          trendingItems: [
+            _tmdbTrending(1, 'Movie One'),
+            _tmdbTrending(2, 'Show Two', tv: true),
+            _tmdbTrending(3, 'Movie Three'),
+          ],
+        ),
+      ),
+      WidgetbookUseCase(
+        name: 'Trending · TMDB · no api key',
+        builder: (context) => _bentoDashboard(
+          trendingSource: HomeBannerSource.tmdb,
+          trendingOverride: () =>
+              _FailingHomeTrending(const TmdbApiKeyMissingException()),
+        ),
+      ),
+      WidgetbookUseCase(
         name: 'Trending · loading skeleton',
         builder: (context) => _bentoDashboard(
           trendingOverride: () =>
-              _PendingHomeTrending(Completer<List<AnilistMedia>>().future),
+              _PendingHomeTrending(Completer<List<HomeTrendingItem>>().future),
         ),
       ),
       WidgetbookUseCase(
@@ -388,7 +464,7 @@ WidgetbookComponent buildHomeMobileBentoComponent() {
             width: 400,
             child: HomeSectionHeader(
               title: 'Trending',
-              trailing: const HomeChip(label: 'X'),
+              trailing: HomeSectionAction(label: 'View All', onPress: () {}),
             ),
           ),
         ),

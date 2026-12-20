@@ -11,8 +11,8 @@ import 'package:miru_alpha/ui/features/home/widget/dashboard/home_section_header
 import 'package:miru_alpha/utils/core/i18n.dart';
 
 /// "Favorite Tags" — the favorite-group chip strip. The selected chip
-/// scopes the Dynamic Feed below it; Manage opens the tag manager and the
-/// trailing "Favorites (N)" pill enters the favorites page. This header is
+/// scopes the Dynamic Feed below it; Manage opens the tag manager sheet,
+/// which also owns tag creation (no add chip in the rail). This header is
 /// the dashboard's local-collection hub: the Quick Access Favorites tile was
 /// consolidated here (UX audit round 2 — duplicate pathway). The strip's
 /// right edge fades out (mockup `mask-image`) to hint at the scrollable
@@ -48,62 +48,47 @@ class HomeTagStrip extends ConsumerWidget {
             // No leading glyph: the hash read as noise next to the title
             // (UX-review) — the strip's chips carry the tag identity.
             title: 'home.favorite_tags'.i18n,
-            trailing: Row(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                const SizedBox(width: 4),
-                FButton(
-                  variant: .ghost,
-                  mainAxisSize: .min,
-                  // "Manage" opens the SAME tag manager the favorites page
-                  // uses (showFavoriteGroupSheet) — one surface, no route
-                  // jump and no second implementation.
-                  onPress: () => showFavoriteGroupSheet(context),
-                  suffix: const Icon(FLucideIcons.penLine, size: 14),
-                  style: .delta(
-                    contentStyle: FButtonContentStyleDelta.delta(
-                      constraints: const BoxConstraints(minHeight: 28),
-                      padding: EdgeInsetsGeometryDelta.value(
-                        const EdgeInsets.symmetric(horizontal: 8),
-                      ),
-                    ),
+            // Manage opens the favorites page's own tag-manager sheet —
+            // a sheet, not a page, so no chevron.
+            trailing: HomeSectionAction(
+              label: 'common.manage'.i18n,
+              icon: null,
+              onPress: () => showFavoriteGroupSheet(context),
+            ),
+          ),
+        ),
+        // No add chip in the rail: tags are created in the Manage sheet.
+        // With no tags the rail is omitted rather than left as an empty band.
+        if (visibleGroups.isNotEmpty) ...[
+          const SizedBox(height: 12),
+          ShaderMask(
+            blendMode: BlendMode.dstIn,
+            shaderCallback: (bounds) => const LinearGradient(
+              begin: Alignment.centerLeft,
+              end: Alignment.centerRight,
+              stops: [0, 0.85, 1],
+              colors: [Color(0xFFFFFFFF), Color(0xFFFFFFFF), Color(0x00000000)],
+            ).createShader(bounds),
+            child: SizedBox(
+              height: _chipHeight,
+              child: ListView.separated(
+                scrollDirection: Axis.horizontal,
+                padding: EdgeInsets.symmetric(horizontal: horizontalPadding),
+                itemCount: visibleGroups.length,
+                separatorBuilder: (_, _) => const SizedBox(width: 8),
+                itemBuilder: (context, index) => _GroupChip(
+                  group: visibleGroups[index],
+                  hidden: hidden,
+                  selected: selectedFavGrp.any(
+                    (g) =>
+                        favoriteGroupKey(g.name) ==
+                        favoriteGroupKey(visibleGroups[index].name),
                   ),
-                  child: Text('common.manage'.i18n),
                 ),
-              ],
+              ),
             ),
           ),
-        ),
-        const SizedBox(height: 12),
-        ShaderMask(
-          blendMode: BlendMode.dstIn,
-          shaderCallback: (bounds) => const LinearGradient(
-            begin: Alignment.centerLeft,
-            end: Alignment.centerRight,
-            stops: [0, 0.85, 1],
-            colors: [Color(0xFFFFFFFF), Color(0xFFFFFFFF), Color(0x00000000)],
-          ).createShader(bounds),
-          child: SizedBox(
-            height: _chipHeight,
-            child: ListView.separated(
-              scrollDirection: Axis.horizontal,
-              padding: EdgeInsets.symmetric(horizontal: horizontalPadding),
-              itemCount: visibleGroups.length + 1,
-              separatorBuilder: (_, _) => const SizedBox(width: 8),
-              itemBuilder: (context, index) => index == visibleGroups.length
-                  ? _NewTagChip(onAdd: () => _showNewTagDialog(context, ref))
-                  : _GroupChip(
-                      group: visibleGroups[index],
-                      hidden: hidden,
-                      selected: selectedFavGrp.any(
-                        (g) =>
-                            favoriteGroupKey(g.name) ==
-                            favoriteGroupKey(visibleGroups[index].name),
-                      ),
-                    ),
-            ),
-          ),
-        ),
+        ],
       ],
     );
   }
@@ -141,34 +126,9 @@ class _GroupChip extends ConsumerWidget {
   }
 }
 
-class _NewTagChip extends StatelessWidget {
-  const _NewTagChip({required this.onAdd});
-
-  final VoidCallback onAdd;
-
-  @override
-  Widget build(BuildContext context) {
-    return FButton(
-      variant: .ghost,
-      mainAxisSize: .min,
-      onPress: onAdd,
-      prefix: const Icon(FLucideIcons.plus, size: 14),
-      style: .delta(
-        contentStyle: FButtonContentStyleDelta.delta(
-          constraints: const BoxConstraints(minHeight: 34),
-          padding: EdgeInsetsGeometryDelta.value(
-            const EdgeInsets.symmetric(horizontal: 10),
-          ),
-        ),
-      ),
-      child: Text('common.new_tag'.i18n),
-    );
-  }
-}
-
-/// Inline group creation — the strip's own add flow, persisted through the
-/// favorites provider (unlike the legacy dialog's state-only add). Public so
-/// the desktop shelves row reuses the same dialog instead of a second one.
+/// Inline group creation for the desktop shelves row's "New Shelf", persisted
+/// through the favorites provider (unlike the legacy dialog's state-only add).
+/// Mobile creates tags in the Manage sheet instead.
 Future<void> showCreateFavoriteGroupDialog(
   BuildContext context,
   WidgetRef ref,

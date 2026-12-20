@@ -19,7 +19,6 @@ import 'package:miru_alpha/ui/features/home/widget/dashboard/home_poster_rail.da
 import 'package:miru_alpha/ui/features/home/widget/desktop_dashboard/home_cover_fallback.dart';
 import 'package:miru_alpha/ui/features/home/widget/desktop_dashboard/display_title.dart';
 import 'package:miru_alpha/ui/features/home/widget/dashboard/home_section_header.dart';
-import 'package:miru_alpha/ui/features/search/widget/search_filter_controls.dart';
 import 'package:miru_alpha/utils/core/i18n.dart';
 import 'package:miru_alpha/utils/watch/history_session.dart';
 
@@ -90,11 +89,9 @@ class HomeDesktopContinue extends ConsumerWidget {
                 ),
           trailing: items.isEmpty
               ? null
-              : SearchPill(
+              : HomeSectionAction(
                   label: 'home.view_history'.i18n,
-                  selected: false,
-                  icon: FLucideIcons.chevronRight,
-                  onTap: () => context.push('/home/history'),
+                  onPress: () => context.push('/home/history'),
                 ),
         ),
         const SizedBox(height: 12),

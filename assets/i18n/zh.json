@@ -1,5 +1,6 @@
 {
   "common": {
+    "edit": "编辑",
     "home": "首页",
     "connecting": "连接中",
     "search": "搜索",
@@ -1206,6 +1207,10 @@
     "go_to_detail": "前往详情"
   },
   "home": {
+    "shortcuts_hint": "拖动或点按以填入所选方块",
+    "recent_source": "最近来源",
+    "none_yet": "暂无",
+    "series_count": "{count} 部作品",
     "continue_playing": "继续观看",
     "remove_from_continue": "从继续观看中移除",
     "in_progress": "{count} 个进行中",
@@ -1223,7 +1228,7 @@
     "explore": "探索媒体库",
     "view_all": "查看全部",
     "trending": "热门趋势",
-    "trending_offline": "AniList 暂时无法访问",
+    "trending_offline": "{source} 暂时无法访问",
     "trending_empty": "暂无热门内容",
     "source_feed": "订阅源动态",
     "episode_progress": "第 {n} 集 ({pos} / {dur})",

@@ -8,7 +8,6 @@ import 'package:miru_alpha/provider/download_provider.dart';
 import 'package:miru_alpha/ui/features/download/widget/download_tiles.dart';
 import 'package:miru_alpha/ui/features/history_favorite/shared/list_helpers.dart';
 import 'package:miru_alpha/ui/features/home/widget/dashboard/home_section_header.dart';
-import 'package:miru_alpha/ui/features/search/widget/search_filter_controls.dart';
 import 'package:miru_alpha/utils/core/date_format.dart';
 import 'package:miru_alpha/utils/core/i18n.dart';
 
@@ -39,11 +38,9 @@ class HomeSourceFeed extends ConsumerWidget {
             title: 'home.source_feed'.i18n,
             trailing: items.isEmpty
                 ? null
-                : SearchPill(
+                : HomeSectionAction(
                     label: 'home.view_all'.i18n,
-                    selected: false,
-                    icon: FLucideIcons.chevronRight,
-                    onTap: () => context.push('/home/download'),
+                    onPress: () => context.push('/home/download'),
                   ),
           ),
         ),

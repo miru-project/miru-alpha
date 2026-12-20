@@ -9,6 +9,7 @@ import 'package:miru_alpha/provider/home/home_dashboard_provider.dart';
 import 'package:miru_alpha/ui/core/core/toast.dart';
 import 'package:miru_alpha/ui/features/history_favorite/shared/list_helpers.dart';
 import 'package:miru_alpha/ui/features/home/widget/dashboard/home_poster_rail.dart';
+import 'package:miru_alpha/ui/features/home/widget/dashboard/home_dashboard_view.dart';
 import 'package:miru_alpha/ui/features/home/widget/dashboard/home_section_header.dart';
 import 'package:miru_alpha/ui/features/search/widget/search_filter_controls.dart';
 import 'package:miru_alpha/utils/core/i18n.dart';
@@ -88,6 +89,7 @@ class HomeDynamicFeed extends ConsumerWidget {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
+        const SizedBox(height: kHomeSectionGap),
         Padding(
           padding: const EdgeInsets.symmetric(horizontal: 16),
           child: HomeSectionHeader(
@@ -96,11 +98,11 @@ class HomeDynamicFeed extends ConsumerWidget {
             title: title,
             trailing: items.isEmpty
                 ? null
-                : SearchPill(
+                : HomeSectionAction(
                     label: 'home.view_all'.i18n,
-                    selected: false,
-                    icon: FLucideIcons.chevronRight,
-                    onTap: () => context.push('/home/favorite'),
+                    // go, not push: favorites is bottom-nav tab #2 — switch to it
+                    // instead of stacking a second copy over home.
+                    onPress: () => context.go('/home/favorite'),
                   ),
           ),
         ),

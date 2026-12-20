@@ -54,15 +54,9 @@ class HomeResumeRail extends ConsumerWidget {
             title: 'home.continue_playing'.i18n,
             trailing: items.isEmpty
                 ? null
-                : SearchPill(
-                    label: items.length == 1
-                        ? 'home.in_progress_one'.i18n
-                        : 'home.in_progress'.i18n.fill({
-                            'count': '${items.length}',
-                          }),
-                    selected: false,
-                    icon: FLucideIcons.chevronRight,
-                    onTap: () => context.push('/home/history'),
+                : HomeSectionAction(
+                    label: 'home.view_all'.i18n,
+                    onPress: () => context.push('/home/history'),
                   ),
           ),
         ),
@@ -73,8 +67,11 @@ class HomeResumeRail extends ConsumerWidget {
           // primary CTA into the catalogue.
           Padding(
             padding: const EdgeInsets.symmetric(horizontal: 16),
+            // Full width so the content-width CTA block centres.
             child: Column(
+              crossAxisAlignment: CrossAxisAlignment.center,
               children: [
+                const SizedBox(width: double.infinity),
                 Icon(
                   FLucideIcons.circlePlay,
                   size: 40,
@@ -89,7 +86,10 @@ class HomeResumeRail extends ConsumerWidget {
                   ),
                 ),
                 const SizedBox(height: 14),
+                // Content-width, not a full-bleed bar: the empty state's
+                // CTA must not outweigh the page (U-06).
                 FButton(
+                  mainAxisSize: .min,
                   onPress: () => context.push('/search'),
                   prefix: const Icon(FLucideIcons.compass, size: 16),
                   child: Text('home.explore'.i18n),

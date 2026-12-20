@@ -37,10 +37,10 @@ class HomeTopBar extends ConsumerWidget {
         child: FHeader(
           style: .delta(
             padding: EdgeInsetsGeometryDelta.value(
-              // Same 16px gutter every dashboard section uses (the mock's
-              // px-margin-mobile) — the brand and actions align with the
-              // content below.
-              const EdgeInsets.symmetric(horizontal: 16),
+              // 16px gutter on the left; right = 16 − the action's 12px
+              // padding, so the search glyph (not its box) sits on the same
+              // edge as the section actions below (U-14).
+              const EdgeInsets.only(left: 16, right: 4),
             ),
             constraints: const BoxConstraints(minHeight: 0),
           ),

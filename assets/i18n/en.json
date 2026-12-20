@@ -1,5 +1,6 @@
 {
   "common": {
+    "edit": "Edit",
     "home": "Home",
     "connecting": "Connecting",
     "search": "Search",
@@ -1202,6 +1203,10 @@
     "language_label": "Language"
   },
   "home": {
+    "shortcuts_hint": "Drag or tap to fill the selected tile",
+    "recent_source": "Recent source",
+    "none_yet": "None yet",
+    "series_count": "{count} series",
     "continue_playing": "Continue Playing",
     "remove_from_continue": "Remove from Continue Watching",
     "in_progress": "{count} In Progress",
@@ -1219,7 +1224,7 @@
     "explore": "Explore Catalog",
     "view_all": "View All",
     "trending": "Trending",
-    "trending_offline": "AniList is unreachable right now",
+    "trending_offline": "{source} is unreachable right now",
     "trending_empty": "No trending titles",
     "source_feed": "Source Feed",
     "episode_progress": "Ep {n} ({pos} / {dur})",

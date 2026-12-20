@@ -34,7 +34,8 @@ class HomeDashboardView extends StatelessWidget {
         const HomeQuickAccessGrid(),
         const SizedBox(height: kHomeSectionGap),
         const HomeTagStrip(),
-        const SizedBox(height: kHomeSectionGap),
+        // Feed owns its leading gap: it collapses with no favorites, and a
+        // fixed gap here doubled the space above Trending to 48.
         const HomeDynamicFeed(),
         const SizedBox(height: kHomeSectionGap),
         const HomeTrendingRail(),
