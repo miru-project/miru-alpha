@@ -2,7 +2,6 @@ import 'dart:math' as math;
 
 import 'package:extended_image/extended_image.dart';
 import 'package:flutter/gestures.dart' show kLongPressTimeout;
-import 'package:flutter/rendering.dart' show RenderWrap;
 import 'package:flutter/services.dart' show HapticFeedback;
 import 'package:flutter/widgets.dart';
 import 'package:flutter_hooks/flutter_hooks.dart';
@@ -17,6 +16,8 @@ import 'package:miru_alpha/provider/home/history_page_provider.dart';
 import 'package:miru_alpha/provider/home/home_shortcuts_provider.dart';
 import 'package:miru_alpha/provider/tracking/anilist_provider.dart';
 import 'package:miru_alpha/ui/core/amination/animated_box.dart';
+import 'package:miru_alpha/ui/core/amination/flip_slide.dart';
+import 'package:miru_alpha/ui/core/widget/dashed_border.dart';
 import 'package:miru_alpha/ui/core/widget/miru_card.dart';
 import 'package:miru_alpha/ui/features/extension/widget/text_cover.dart';
 import 'package:miru_alpha/ui/features/home/widget/dashboard/home_section_header.dart';
@@ -129,7 +130,7 @@ class HomeQuickAccessGrid extends HookConsumerWidget {
                 editing: editing.value,
                 // New rows (add / remove / +) grow instead of snapping.
                 child: AnimatedSize(
-                  duration: _motion(context, 220),
+                  duration: motionDuration(context, 220),
                   curve: Curves.easeOutCubic,
                   alignment: Alignment.topCenter,
                   child: Wrap(
@@ -137,7 +138,7 @@ class HomeQuickAccessGrid extends HookConsumerWidget {
                     runSpacing: _gap,
                     children: [
                       for (final (i, shortcut) in slots.indexed)
-                        _Flip(
+                        FlipSlide(
                           key: ValueKey(shortcut.id),
                           popIn: editing.value,
                           child: SizedBox(
@@ -160,7 +161,7 @@ class HomeQuickAccessGrid extends HookConsumerWidget {
                           ),
                         ),
                       if (editing.value && canAdd)
-                        _Flip(
+                        FlipSlide(
                           key: const ValueKey('+'),
                           popIn: true,
                           child: SizedBox(
@@ -183,7 +184,7 @@ class HomeQuickAccessGrid extends HookConsumerWidget {
           ),
         ),
         AnimatedSize(
-          duration: _motion(context, 220),
+          duration: motionDuration(context, 220),
           curve: Curves.easeOutCubic,
           alignment: Alignment.topCenter,
           child: editing.value
@@ -243,100 +244,6 @@ BoxDecoration _ring(BuildContext context, bool on) => BoxDecoration(
   borderRadius: context.theme.style.borderRadius.md,
 );
 
-/// [ms], or zero under the OS reduce-motion setting.
-Duration _motion(BuildContext context, int ms) =>
-    MediaQuery.maybeDisableAnimationsOf(context) ?? false
-    ? Duration.zero
-    : Duration(milliseconds: ms);
-
-/// FLIP: when a rebuild moves this child inside its [Wrap] (reorder, add,
-/// remove), it slides from the old spot instead of jumping. [popIn] fades
-/// and scales a newly inserted child in (edit mode only, so the first
-/// paint of the dashboard stays still).
-class _Flip extends StatefulWidget {
-  const _Flip({super.key, required this.child, this.popIn = false});
-
-  final Widget child;
-  final bool popIn;
-
-  @override
-  State<_Flip> createState() => _FlipState();
-}
-
-class _FlipState extends State<_Flip> with TickerProviderStateMixin {
-  late final _slide = AnimationController(vsync: this);
-  late final _pop = AnimationController(vsync: this, value: 1);
-  Offset? _last;
-  Offset _from = Offset.zero;
-
-  @override
-  void initState() {
-    super.initState();
-    WidgetsBinding.instance.addPostFrameCallback((_) => _measure());
-    if (widget.popIn) {
-      WidgetsBinding.instance.addPostFrameCallback((_) {
-        if (!mounted) return;
-        _pop
-          ..duration = _motion(context, 180)
-          ..forward(from: 0);
-      });
-      _pop.value = 0;
-    }
-  }
-
-  @override
-  void didUpdateWidget(_Flip old) {
-    super.didUpdateWidget(old);
-    WidgetsBinding.instance.addPostFrameCallback((_) => _measure());
-  }
-
-  void _measure() {
-    if (!mounted) return;
-    final box = context.findRenderObject() as RenderBox?;
-    final wrap = context.findAncestorRenderObjectOfType<RenderWrap>();
-    if (box == null || wrap == null || !box.hasSize) return;
-    final pos = box.localToGlobal(Offset.zero, ancestor: wrap);
-    final last = _last;
-    _last = pos;
-    if (last == null || last == pos) return;
-    final duration = _motion(context, 240);
-    if (duration == Duration.zero) return;
-    // Continue from wherever an in-flight slide currently is.
-    _from = last - pos + _offset;
-    _slide
-      ..duration = duration
-      ..forward(from: 0);
-  }
-
-  Offset get _offset =>
-      _from * (1 - Curves.easeOutCubic.transform(_slide.value));
-
-  @override
-  void dispose() {
-    _slide.dispose();
-    _pop.dispose();
-    super.dispose();
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    return AnimatedBuilder(
-      animation: Listenable.merge([_slide, _pop]),
-      builder: (context, child) {
-        final pop = Curves.easeOutBack.transform(_pop.value);
-        return Transform.translate(
-          offset: _offset,
-          child: Opacity(
-            opacity: _pop.value,
-            child: Transform.scale(scale: 0.85 + 0.15 * pop, child: child),
-          ),
-        );
-      },
-      child: widget.child,
-    );
-  }
-}
-
 /// One tile: drop target always, drag source via long-press. In edit mode a
 /// tap selects it (tray taps fill it) instead of navigating, and a × badge
 /// removes it.
@@ -382,10 +289,10 @@ class _Slot extends StatelessWidget {
         // Hover: the target ducks slightly to "make room" for the drop.
         final face = AnimatedScale(
           scale: hovered ? 0.95 : 1,
-          duration: _motion(context, 140),
+          duration: motionDuration(context, 140),
           curve: Curves.easeOut,
           child: AnimatedContainer(
-            duration: _motion(context, 140),
+            duration: motionDuration(context, 140),
             foregroundDecoration: _ring(context, selected || hovered),
             child: editing
                 ? GestureDetector(
@@ -421,7 +328,7 @@ class _Slot extends StatelessWidget {
                     ignoring: !editing,
                     child: AnimatedScale(
                       scale: editing ? 1 : 0,
-                      duration: _motion(context, 180),
+                      duration: motionDuration(context, 180),
                       curve: editing ? Curves.easeOutBack : Curves.easeIn,
                       child: _RemoveBadge(onPress: onRemove!),
                     ),
@@ -504,12 +411,12 @@ class _AddSlot extends StatelessWidget {
           onTap: onSelect,
           // Dashed outline: an empty slot, not a tile.
           child: CustomPaint(
-            painter: _DashedBorderPainter(
+            painter: DashedBorderPainter(
               color: colors.border,
               radius: context.theme.style.borderRadius.md,
             ),
             child: AnimatedContainer(
-              duration: _motion(context, 140),
+              duration: motionDuration(context, 140),
               constraints: const BoxConstraints(minHeight: _tileMinHeight),
               foregroundDecoration: _ring(
                 context,
@@ -533,32 +440,6 @@ class _AddSlot extends StatelessWidget {
       ),
     );
   }
-}
-
-/// 1px dashed rounded-rect outline (4 on, 3 off).
-class _DashedBorderPainter extends CustomPainter {
-  const _DashedBorderPainter({required this.color, required this.radius});
-
-  final Color color;
-  final BorderRadius radius;
-
-  @override
-  void paint(Canvas canvas, Size size) {
-    final rrect = radius.toRRect(Offset.zero & size).deflate(0.5);
-    final paint = Paint()
-      ..style = PaintingStyle.stroke
-      ..strokeWidth = 1
-      ..color = color;
-    for (final metric in (Path()..addRRect(rrect)).computeMetrics()) {
-      for (var d = 0.0; d < metric.length; d += 7) {
-        canvas.drawPath(metric.extractPath(d, d + 4), paint);
-      }
-    }
-  }
-
-  @override
-  bool shouldRepaint(_DashedBorderPainter old) =>
-      old.color != color || old.radius != radius;
 }
 
 /// The dragged copy: lives in the Overlay, so it re-provides the theme and
@@ -624,7 +505,7 @@ class _Tray extends StatelessWidget {
 
     // Keyed + FLIP: chips reflow smoothly and pop back in when a tile
     // returns to the tray.
-    Widget chip(HomeShortcut s, Widget face) => _Flip(
+    Widget chip(HomeShortcut s, Widget face) => FlipSlide(
       key: ValueKey(s.id),
       popIn: true,
       child: LongPressDraggable<_ShortcutDrag>(
@@ -958,7 +839,7 @@ class _CommandCard extends StatelessWidget {
                     height: 14,
                     // Chevron ⇄ grip cross-fades with edit mode.
                     child: AnimatedSwitcher(
-                      duration: _motion(context, 160),
+                      duration: motionDuration(context, 160),
                       child: _EditingScope.of(context)
                           ? Icon(
                               FLucideIcons.gripVertical,

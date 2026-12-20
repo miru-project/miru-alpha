@@ -167,6 +167,7 @@ class MiruSettings {
     SettingKey.searchHistory: '[]',
     SettingKey.recentExtensions: '[]',
     SettingKey.homeShortcuts: '[]',
+    SettingKey.favoriteGroupOrder: '[]',
     SettingKey.pinnedFilters: '{}',
     SettingKey.showPageNumber: "false",
     SettingKey.novelReadingMode: "webToon",
@@ -284,7 +285,6 @@ class MiruSettings {
     return const [];
   }
 
-  /// Filter keys pinned for extension [pkg], newest pin first.
   /// JSON array under [SettingKey.homeShortcuts]; empty = default layout.
   static List<String> getHomeShortcuts() {
     final raw = _settingsCache[SettingKey.homeShortcuts];
@@ -299,6 +299,21 @@ class MiruSettings {
   static void setHomeShortcuts(List<String> ids) =>
       setSettingSync(SettingKey.homeShortcuts, jsonEncode(ids));
 
+  /// Favorite-group order (group keys, first = leftmost); empty = DB order.
+  static List<String> getFavoriteGroupOrder() {
+    final raw = _settingsCache[SettingKey.favoriteGroupOrder];
+    if (raw == null || raw.isEmpty) return const [];
+    try {
+      final decoded = jsonDecode(raw);
+      if (decoded is List) return decoded.map((e) => e.toString()).toList();
+    } catch (_) {}
+    return const [];
+  }
+
+  static void setFavoriteGroupOrder(List<String> keys) =>
+      setSettingSync(SettingKey.favoriteGroupOrder, jsonEncode(keys));
+
+  /// Filter keys pinned for extension [pkg], newest pin first.
   static List<String> getPinnedFilters(String pkg) {
     final raw = _settingsCache[SettingKey.pinnedFilters];
     if (raw == null || raw.isEmpty) return const [];
@@ -563,6 +578,8 @@ class SettingKey {
   static const recentExtensionsMax = 6;
   // Home Quick Access slot layout: JSON array of shortcut ids, slot order.
   static const homeShortcuts = 'HomeShortcuts';
+  // Favorite-group chip order chosen by drag: JSON array of group keys.
+  static const favoriteGroupOrder = 'FavoriteGroupOrder';
   // Filter sections the user pinned to the front of an extension's filter
   // menu: JSON object {package: [filterKey, ...]}, newest pin first.
   static const pinnedFilters = 'PinnedFilters';

@@ -134,7 +134,18 @@
     "or": "Match ANY (OR)",
     "all-tags": "All tags",
     "show_all_tags": "Show all {count} more",
-    "name_exists": "Name already exists"
+    "name_exists": "Name already exists",
+    "groups_hint": "Tap to filter · drag the handle to reorder or delete",
+    "match": "Match",
+    "match_any": "Any",
+    "match_all": "All",
+    "drop_to_delete": "Drag here to delete",
+    "release_to_delete": "Release to delete",
+    "group_deleted": "Deleted “{name}”",
+    "no_groups": "No groups yet — add one below",
+    "move_earlier": "Move earlier",
+    "move_later": "Move later",
+    "add_group_failed": "Couldn't add the group"
   },
   "media": {
     "episode": {

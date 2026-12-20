@@ -1,13 +1,23 @@
+import 'dart:math' as math;
+
+import 'package:flutter/foundation.dart' show listEquals;
+import 'package:flutter/gestures.dart' show kLongPressTimeout;
+import 'package:flutter/semantics.dart' show CustomSemanticsAction;
+import 'package:flutter/services.dart' show HapticFeedback;
 import 'package:flutter_hooks/flutter_hooks.dart';
 import 'package:forui/forui.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:miru_alpha/model/user_data.dart';
 import 'package:miru_alpha/provider/home/favorite_page_provider.dart';
+import 'package:miru_alpha/ui/core/amination/flip_slide.dart';
+import 'package:miru_alpha/ui/core/core/toast.dart';
+import 'package:miru_alpha/ui/core/widget/dashed_border.dart';
 import 'package:miru_alpha/ui/core/widget/miru_segmented_control.dart';
+import 'package:miru_alpha/ui/features/home/widget/dashboard/home_section_header.dart';
 import 'package:miru_alpha/utils/core/i18n.dart';
 
-/// Opens the tag manager as a low-height bottom sheet.
+/// Opens the group manager as a low-height bottom sheet.
 ///
 /// Every edit commits straight to [favoritePageProvider], so the feed behind
 /// the sheet updates live while it is open — there is no Apply/Done step; a
@@ -32,220 +42,477 @@ Future<void> showFavoriteGroupSheet(BuildContext context) {
   );
 }
 
+/// Group manager: tap a chip to filter, hold + drag to reorder (others
+/// slide aside live, the list auto-scrolls at its edges) or onto the red
+/// zone that appears above the sheet to delete (undo toast). Releasing
+/// ends the drag mode. Header Edit is the tap-only twin (U-49): × on each
+/// chip. Screen readers get move / delete as custom actions.
 class FavoriteGroupSheet extends HookConsumerWidget {
   const FavoriteGroupSheet({super.key});
 
-  /// Height of everything in the sheet except the chip CONTENT: paddings +
-  /// 48px handle + title + desc + three section labels + add row + segmented
-  /// control. Measured against the live widget tree (test surface 400x900:
-  /// fixed 338 + one 44px chip = 382), not guessed.
-  static const _fixedHeight = 338.0;
-
   /// The sheet must not pass mid-screen: the feed above stays visible for
-  /// the live preview.
+  /// the live preview, and the delete zone needs the room above it.
   static const _maxSheetRatio = 0.45;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final favoriteGrp = ref.watch(
+    final groups = ref.watch(
       favoritePageProvider.select((e) => e.favoriteGroups),
     );
-    final selectedFavGrp = ref.watch(
+    final selected = ref.watch(
       favoritePageProvider.select((e) => e.selectedFavoriteGroups),
     );
     final filterMode = ref.watch(
       favoritePageProvider.select((e) => e.filterMode),
     );
-    final textController = useTextEditingController();
+    final notifier = ref.read(favoritePageProvider.notifier);
+    final typography = context.theme.typography;
+    final colors = context.theme.colors;
 
-    // The chip area takes whatever is left of the sheet's height budget.
-    final screenHeight = MediaQuery.sizeOf(context).height;
-    final chipViewport = ((screenHeight * _maxSheetRatio) - _fixedHeight).clamp(
-      44.0,
-      120.0,
+    final textController = useTextEditingController();
+    final editing = useState(false);
+    // Drag mode: the dragged key + the live order while the finger is down.
+    final dragging = useState<String?>(null);
+    final order = useState<List<String>?>(null);
+    final zone = useMemoized(OverlayPortalController.new);
+    final zoneBottom = useState(0.0);
+    final sheetKey = useMemoized(GlobalKey.new);
+    final viewportKey = useMemoized(GlobalKey.new);
+    final contentKey = useMemoized(GlobalKey.new);
+    final chipKeys = useMemoized(() => <String, GlobalKey>{});
+    final autoScroller = useRef<EdgeDraggingAutoScroller?>(null);
+    final pointer = useRef<Offset?>(null);
+    // Chips present on open don't pop in; ones added later do.
+    final initialKeys = useMemoized(
+      () => {for (final g in groups) favoriteGroupKey(g.name)},
     );
 
-    void addGroup() {
-      final name = textController.text.trim();
-      if (name.isEmpty) return;
-      ref.read(favoritePageProvider.notifier).addFavoriteGroupbyName(name);
-      textController.clear();
-    }
+    final byKey = {for (final g in groups) favoriteGroupKey(g.name): g};
+    final keys = order.value ?? [...byKey.keys];
+    final shown = [
+      for (final k in keys)
+        if (byKey[k] != null) byKey[k]!,
+    ];
+    final selectedKeys = {for (final g in selected) favoriteGroupKey(g.name)};
 
-    void toggleGroup(FavoriteGroup group) =>
-        // By name: the strip and this sheet toggle the SAME selection, so
-        // picking a group here updates the homepage's strip and feed live.
-        ref.read(favoritePageProvider.notifier).toggleGroupName(group.name);
+    // Live validation: a taken name (case-insensitive) is flagged while
+    // typing, before Add is pressed.
+    final draft = useValueListenable(textController).text.trim();
+    final nameTaken =
+        draft.isNotEmpty && byKey.containsKey(favoriteGroupKey(draft));
+    final saving = useState(false);
+    final canAdd = draft.isNotEmpty && !nameTaken && !saving.value;
 
-    Future<void> deleteGroup(FavoriteGroup group) async {
-      final removed = await ref
-          .read(favoritePageProvider.notifier)
-          .deleteFavoriteGroup(group);
-      // A deleted group cannot stay selected.
-      if (removed &&
-          selectedFavGrp.any(
-            (g) => favoriteGroupKey(g.name) == favoriteGroupKey(group.name),
-          )) {
-        ref
-            .read(favoritePageProvider.notifier)
-            .filterFavoriteGroups(
-              selectedFavGrp
-                  .where(
-                    (g) =>
-                        favoriteGroupKey(g.name) !=
-                        favoriteGroupKey(group.name),
-                  )
-                  .toList(),
-            );
+    // Persisted (DB, then provider): the new chip survives refresh/restart.
+    Future<void> addGroup() async {
+      if (!canAdd) return;
+      saving.value = true;
+      final result = await notifier.createFavoriteGroup(draft);
+      if (!context.mounted) return;
+      saving.value = false;
+      switch (result) {
+        case FavoriteGroupCreate.created:
+          textController.clear();
+        case FavoriteGroupCreate.failed:
+          showSimpleToast('favorite.add_group_failed'.i18n);
+        case FavoriteGroupCreate.empty || FavoriteGroupCreate.exists:
+          break; // inline message / disabled button already say why
       }
     }
 
-    return Container(
-      decoration: BoxDecoration(
-        color: context.theme.colors.background,
-        border: Border(top: BorderSide(color: context.theme.colors.border)),
+    void delete(FavoriteGroup group) {
+      notifier.deleteGroupDeferred(group);
+      HapticFeedback.mediumImpact();
+      showUndoToast(
+        title: 'favorite.group_deleted'.i18n.fill({'name': group.name}),
+        icon: FLucideIcons.trash2,
+        duration: kFavoriteGroupUndoWindow,
+        onUndo: () => notifier.undoGroupDelete(group.name),
+      );
+    }
+
+    void move(String key, int delta) {
+      final next = [...byKey.keys];
+      final from = next.indexOf(key);
+      final to = (from + delta).clamp(0, next.length - 1);
+      if (from < 0 || from == to) return;
+      next.insert(to, next.removeAt(from));
+      notifier.reorderGroups(next);
+    }
+
+    void startDrag(String key) {
+      dragging.value = key;
+      order.value = [...byKey.keys];
+      // Zone sits just above the sheet's top edge, in Overlay space.
+      final overlayBox =
+          Overlay.of(context).context.findRenderObject() as RenderBox?;
+      final sheetBox =
+          sheetKey.currentContext?.findRenderObject() as RenderBox?;
+      if (overlayBox != null && sheetBox != null) {
+        final top = sheetBox.localToGlobal(Offset.zero, ancestor: overlayBox);
+        zoneBottom.value = overlayBox.size.height - top.dy;
+      }
+      zone.show();
+      final scrollContext = contentKey.currentContext;
+      if (scrollContext != null) {
+        autoScroller.value = EdgeDraggingAutoScroller(
+          Scrollable.of(scrollContext),
+          velocityScalar: 40,
+        );
+      }
+    }
+
+    void updateDrag(Offset global) {
+      pointer.value = global;
+      final scroller = autoScroller.value;
+      final viewport =
+          viewportKey.currentContext?.findRenderObject() as RenderBox?;
+      if (scroller == null || viewport == null) return;
+      final rect = viewport.localToGlobal(Offset.zero) & viewport.size;
+      // Only near the chip list: heading for the delete zone must not
+      // scroll it.
+      if (rect.inflate(24).contains(global)) {
+        scroller.startAutoScrollIfNecessary(
+          Rect.fromCenter(center: global, width: 8, height: 40),
+        );
+      } else {
+        scroller.stopAutoScroll();
+      }
+    }
+
+    void endDrag() {
+      autoScroller.value?.stopAutoScroll();
+      autoScroller.value = null;
+      final next = order.value;
+      if (next != null &&
+          !listEquals(next, [
+            for (final g in groups) favoriteGroupKey(g.name),
+          ])) {
+        // Deleted keys stay in the saved order so Undo restores in place.
+        notifier.reorderGroups(next);
+      }
+      order.value = null;
+      dragging.value = null;
+      zone.hide();
+    }
+
+    /// Settled (layout) rect of a chip: its [FlipSlide] root, whose own
+    /// slide transform is excluded — decisions never chase an animation.
+    Rect? layoutRect(String key) {
+      final box =
+          chipKeys[key]?.currentContext?.findRenderObject() as RenderBox?;
+      if (box == null || !box.hasSize) return null;
+      return box.localToGlobal(Offset.zero) & box.size;
+    }
+
+    /// Live reorder with hysteresis: moving forward the finger must be past
+    /// the target's centre in reading order, backward before it. After a
+    /// move the dragged chip sits on the far side, so the same position
+    /// can't flip it back (no ping-pong between unequal widths / rows).
+    void hover(String dragged, String target) {
+      final list = order.value;
+      final p = pointer.value;
+      final r = layoutRect(target);
+      if (list == null || p == null || r == null || dragged == target) return;
+      final from = list.indexOf(dragged);
+      final to = list.indexOf(target);
+      if (from < 0 || to < 0) return;
+      final after = p.dy > r.bottom || (p.dy >= r.top && p.dx > r.center.dx);
+      final before = p.dy < r.top || (p.dy <= r.bottom && p.dx < r.center.dx);
+      if (from < to ? !after : !before) return;
+      // Forward lands after the target, backward before it.
+      order.value = [...list]
+        ..removeAt(from)
+        ..insert(to, list[from]);
+      HapticFeedback.selectionClick();
+    }
+
+    final screenHeight = MediaQuery.sizeOf(context).height;
+    // showFSheet hands the keyboard (or home indicator) to its builder as
+    // bottom padding; the sheet must sit above it. Only the part that
+    // reaches the sheet counts: shown inside the shell, the bottom nav
+    // already sits between the sheet and the screen edge.
+    final bottomInset = MediaQuery.paddingOf(context).bottom;
+    final gapBelow = useState(0.0);
+    void measureGap() {
+      final box = sheetKey.currentContext?.findRenderObject() as RenderBox?;
+      if (box == null || !box.hasSize || !context.mounted) return;
+      // Bottom edge doesn't depend on our padding (bottom-aligned): stable.
+      final bottom = box.localToGlobal(Offset(0, box.size.height)).dy;
+      final gap = math.max(0.0, screenHeight - bottom);
+      if ((gap - gapBelow.value).abs() > 0.5) gapBelow.value = gap;
+    }
+
+    // After each build (keyboard, rotation) …
+    useEffect(() {
+      WidgetsBinding.instance.addPostFrameCallback((_) => measureGap());
+      return null;
+    });
+    // … and once the slide-in settles (mid-slide the sheet is off-screen).
+    final route = ModalRoute.of(context);
+    useEffect(() {
+      final animation = route?.animation;
+      if (animation == null) return null;
+      void onStatus(AnimationStatus status) {
+        if (status == AnimationStatus.completed) measureGap();
+      }
+
+      animation.addStatusListener(onStatus);
+      return () => animation.removeStatusListener(onStatus);
+    }, [route]);
+    final insetOverSheet = math.max(0.0, bottomInset - gapBelow.value);
+    // ≤ 45% of the screen, and ≤ 60% of what's left above the inset: with
+    // the keyboard up the feed (live preview) keeps a strip and the chip
+    // list shrinks + scrolls. (forui folds the keyboard into padding, so
+    // one formula instead of detecting it.)
+    final contentMax = math.min(
+      screenHeight * _maxSheetRatio,
+      (screenHeight - bottomInset - MediaQuery.paddingOf(context).top) * 0.6,
+    );
+
+    return OverlayPortal(
+      controller: zone,
+      overlayChildBuilder: (_) => Positioned(
+        left: 16,
+        right: 16,
+        bottom: zoneBottom.value + 12,
+        child: _DeleteZone(
+          onDelete: (key) {
+            final group = byKey[key];
+            if (group != null) delete(group);
+          },
+        ),
       ),
-      // Low-height sheet: the feed above stays visible for live preview, so
-      // the body is kept dense (the sheet must not pass mid-screen).
-      padding: const EdgeInsets.fromLTRB(16, 8, 16, 16),
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          // Drag handle in a 48x48 touch container — the bar itself is 4px,
-          // but the target around it is thumb-sized (the sheet's own drag
-          // detector covers it).
-          SizedBox(
-            height: 48,
-            width: 48,
-            child: Center(
-              child: Container(
-                width: 40,
-                height: 4,
-                decoration: BoxDecoration(
-                  color: context.theme.colors.border,
-                  borderRadius: BorderRadius.circular(4),
+      child: Container(
+        key: sheetKey,
+        decoration: BoxDecoration(
+          color: colors.background,
+          border: Border(top: BorderSide(color: colors.border)),
+        ),
+        // Background runs under the inset; content stops above it.
+        padding: EdgeInsets.fromLTRB(16, 0, 16, 16 + insetOverSheet),
+        child: ConstrainedBox(
+          constraints: BoxConstraints(maxHeight: contentMax),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              // Signifier only: the whole sheet is the drag-to-dismiss area.
+              SizedBox(
+                height: 24,
+                child: Center(
+                  child: Container(
+                    width: 36,
+                    height: 4,
+                    decoration: BoxDecoration(
+                      color: colors.border,
+                      borderRadius: BorderRadius.circular(2),
+                    ),
+                  ),
                 ),
               ),
-            ),
-          ),
-          Text(
-            'favorite.select_groups'.i18n,
-            style: const TextStyle(fontSize: 17, fontWeight: FontWeight.bold),
-          ),
-          const SizedBox(height: 4),
-          Text(
-            'favorite.select_groups_desc'.i18n,
-            style: TextStyle(
-              fontSize: 13,
-              height: 1.3,
-              color: context.theme.colors.mutedForeground,
-            ),
-          ),
-          const SizedBox(height: 16),
-          _SectionLabel('favorite.add_new_group'.i18n),
-          // Gestalt proximity: the label sits close to the field it owns
-          // (8px) and far from the section above (16px).
-          const SizedBox(height: 8),
-          // Label lives in the section header, not the field (rules.md #23),
-          // so field and button share one centered row instead of the button
-          // floating beside a label-offset field. The row is locked to 48dp
-          // so field and button are flush.
-          SizedBox(
-            height: 48,
-            child: Row(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                Expanded(
-                  child: FTextField(
-                    control: .managed(controller: textController),
-                    hint: 'favorite.enter_group_name'.i18n,
-                    onSubmit: (_) => addGroup(),
-                    // Explicit stroke: the default 10%-white border disappears
-                    // against the card fill on a dark surface.
-                    style: .delta(
-                      border: FVariantsValueDelta.delta([
-                        FVariantValueDeltaOperation.base(
-                          OutlineInputBorder(
-                            borderSide: BorderSide(
-                              color: context.theme.colors.mutedForeground
-                                  .withValues(alpha: 0.35),
-                              width: context.theme.style.borderWidth,
-                            ),
-                            borderRadius: context.theme.style.borderRadius.md,
-                          ),
-                        ),
-                      ]),
-                    ),
-                  ),
-                ),
-                const SizedBox(width: 12),
-                // Labelled action, not a bare square +: the row's purpose is
-                // readable and the button is a full 48dp target.
-                FButton(
-                  mainAxisSize: .min,
-                  prefix: const Icon(FLucideIcons.plus, size: 16),
-                  onPress: addGroup,
-                  style: .delta(
-                    contentStyle: FButtonContentStyleDelta.delta(
-                      constraints: const BoxConstraints(minHeight: 48),
-                    ),
-                  ),
-                  child: Text('common.add'.i18n),
-                ),
-              ],
-            ),
-          ),
-          const SizedBox(height: 16),
-          _SectionLabel('favorite.filter_mode'.i18n),
-          const SizedBox(height: 8),
-          // Radio-segment pattern: the active mode is a solid primary fill
-          // with a filled dot; the inactive one is a muted outline with an
-          // empty ring and dimmed label. The track takes `colors.card` —
-          // the default inset (`colors.background`) vanishes on a sheet that
-          // is itself `colors.background`.
-          MiruSegmentedControl<FavoriteFilterMode>(
-            segments: [
-              MiruSegment(value: .and, label: 'favorite.and'.i18n),
-              MiruSegment(value: .or, label: 'favorite.or'.i18n),
-            ],
-            selected: filterMode,
-            selectedVariant: .primary,
-            unselectedVariant: .outline,
-            selectionMarkers: true,
-            dimUnselectedText: true,
-            trackColor: context.theme.colors.card,
-            onSelected: (mode) =>
-                ref.read(favoritePageProvider.notifier).setFilterMode(mode),
-          ),
-          const SizedBox(height: 16),
-          _SectionLabel('favorite.current_groups'.i18n),
-          const SizedBox(height: 8),
-          // Chips flow directly on the sheet background — wrapping short
-          // chips in a second box added an unnecessary layer.
-          ConstrainedBox(
-            constraints: BoxConstraints(maxHeight: chipViewport),
-            child: SingleChildScrollView(
-              child: Wrap(
-                spacing: 12,
-                runSpacing: 12,
-                children: [
-                  for (final group in favoriteGrp)
-                    _GroupChip(
-                      group: group,
-                      selected: selectedFavGrp.any(
-                        (g) =>
-                            favoriteGroupKey(g.name) ==
-                            favoriteGroupKey(group.name),
+              HomeSectionHeader(
+                title: 'favorite.select_groups'.i18n,
+                // In-place mode, no glyph (same as Quick Access).
+                trailing: groups.isEmpty
+                    ? null
+                    : HomeSectionAction(
+                        label: editing.value
+                            ? 'common.done'.i18n
+                            : 'common.edit'.i18n,
+                        icon: null,
+                        onPress: () => editing.value = !editing.value,
                       ),
-                      onToggle: () => toggleGroup(group),
-                      onDelete: () => deleteGroup(group),
+              ),
+              Text(
+                'favorite.groups_hint'.i18n,
+                style: typography.body.xs2.copyWith(
+                  color: colors.mutedForeground,
+                ),
+              ),
+              const SizedBox(height: 12),
+              // Match mode belongs to the selection, so it sits on the
+              // chips' own label row instead of a section of its own.
+              Row(
+                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                children: [
+                  Flexible(
+                    child: _SectionLabel('favorite.current_groups'.i18n),
+                  ),
+                  const SizedBox(width: 12),
+                  // Natural width, pinned right; long translations or large
+                  // text scale it down instead of overflowing.
+                  Flexible(
+                    child: FittedBox(
+                      fit: BoxFit.scaleDown,
+                      alignment: Alignment.centerRight,
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Text(
+                            'favorite.match'.i18n,
+                            style: typography.body.xs2.copyWith(
+                              color: colors.mutedForeground,
+                            ),
+                          ),
+                          const SizedBox(width: 8),
+                          MiruSegmentedControl<FavoriteFilterMode>(
+                            segments: [
+                              MiruSegment(
+                                value: .or,
+                                label: 'favorite.match_any'.i18n,
+                              ),
+                              MiruSegment(
+                                value: .and,
+                                label: 'favorite.match_all'.i18n,
+                              ),
+                            ],
+                            selected: filterMode,
+                            selectedVariant: .primary,
+                            unselectedVariant: .ghost,
+                            dense: true,
+                            intrinsicWidth: true,
+                            trackColor: colors.card,
+                            onSelected: notifier.setFilterMode,
+                          ),
+                        ],
+                      ),
                     ),
+                  ),
                 ],
               ),
-            ),
+              const SizedBox(height: 8),
+              Flexible(
+                child: shown.isEmpty
+                    ? Padding(
+                        padding: const EdgeInsets.symmetric(vertical: 12),
+                        child: Text(
+                          'favorite.no_groups'.i18n,
+                          style: typography.body.xs.copyWith(
+                            color: colors.mutedForeground,
+                          ),
+                        ),
+                      )
+                    : SingleChildScrollView(
+                        key: viewportKey,
+                        // Room for the lifted chip's shadow at the edges.
+                        padding: const EdgeInsets.symmetric(vertical: 4),
+                        child: Builder(
+                          key: contentKey,
+                          builder: (context) => Wrap(
+                            spacing: 8,
+                            runSpacing: 8,
+                            children: [
+                              for (final (i, group) in shown.indexed)
+                                FlipSlide(
+                                  // Global: keyed reorder + layout rect lookup.
+                                  key: chipKeys.putIfAbsent(
+                                    favoriteGroupKey(group.name),
+                                    GlobalKey.new,
+                                  ),
+                                  popIn: !initialKeys.contains(
+                                    favoriteGroupKey(group.name),
+                                  ),
+                                  child: _DraggableChip(
+                                    group: group,
+                                    selected: selectedKeys.contains(
+                                      favoriteGroupKey(group.name),
+                                    ),
+                                    editing: editing.value,
+                                    lifted:
+                                        dragging.value ==
+                                        favoriteGroupKey(group.name),
+                                    isFirst: i == 0,
+                                    isLast: i == shown.length - 1,
+                                    onToggle: () =>
+                                        notifier.toggleGroupName(group.name),
+                                    onDelete: () => delete(group),
+                                    onMove: (delta) => move(
+                                      favoriteGroupKey(group.name),
+                                      delta,
+                                    ),
+                                    onDragStart: () =>
+                                        startDrag(favoriteGroupKey(group.name)),
+                                    onDragUpdate: updateDrag,
+                                    onDragEnd: endDrag,
+                                    onHover: (dragged) => hover(
+                                      dragged,
+                                      favoriteGroupKey(group.name),
+                                    ),
+                                  ),
+                                ),
+                            ],
+                          ),
+                        ),
+                      ),
+              ),
+              const SizedBox(height: 16),
+              // Field + labelled action on one 48dp row; the field's hint and
+              // the Add label name the row's purpose.
+              SizedBox(
+                height: 48,
+                child: Row(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    Expanded(
+                      child: FTextField(
+                        control: .managed(controller: textController),
+                        hint: 'favorite.enter_group_name'.i18n,
+                        onSubmit: (_) => addGroup(),
+                        // Explicit stroke: the default 10%-white border
+                        // disappears against the card fill on a dark surface.
+                        style: .delta(
+                          border: FVariantsValueDelta.delta([
+                            FVariantValueDeltaOperation.base(
+                              OutlineInputBorder(
+                                borderSide: BorderSide(
+                                  color: colors.mutedForeground.withValues(
+                                    alpha: 0.35,
+                                  ),
+                                  width: context.theme.style.borderWidth,
+                                ),
+                                borderRadius:
+                                    context.theme.style.borderRadius.md,
+                              ),
+                            ),
+                          ]),
+                        ),
+                      ),
+                    ),
+                    const SizedBox(width: 12),
+                    FButton(
+                      mainAxisSize: .min,
+                      prefix: const Icon(FLucideIcons.plus, size: 16),
+                      // Disabled while empty, taken or saving (no doubles).
+                      onPress: canAdd ? addGroup : null,
+                      style: .delta(
+                        contentStyle: FButtonContentStyleDelta.delta(
+                          constraints: const BoxConstraints(minHeight: 48),
+                        ),
+                      ),
+                      child: Text('common.add'.i18n),
+                    ),
+                  ],
+                ),
+              ),
+              AnimatedSize(
+                duration: motionDuration(context, 160),
+                alignment: Alignment.topLeft,
+                child: nameTaken
+                    ? Padding(
+                        padding: const EdgeInsets.only(top: 6),
+                        child: Text(
+                          'favorite.name_exists'.i18n,
+                          style: typography.body.xs2.copyWith(
+                            color: colors.destructive,
+                          ),
+                        ),
+                      )
+                    : const SizedBox(width: double.infinity),
+              ),
+            ],
           ),
-        ],
+        ),
       ),
     );
   }
@@ -265,77 +532,311 @@ String favoriteGroupLabel(FavoriteGroup group, Set<String> hidden) {
   return count == 0 ? group.name : '${group.name} ($count)';
 }
 
-/// A group chip with the removal trigger INSIDE the chip boundary.
-///
-/// The chip is an [FButton] (forui's own pill + selected/unselected
-/// variants); the ✕ rides in the button's `suffix` slot as its own 44×44
-/// tap target, 12px from the label. The inner target wins the gesture arena,
-/// so tapping ✕ deletes while tapping the label toggles selection.
-class _GroupChip extends StatelessWidget {
-  const _GroupChip({
+/// Short hold once Edit is on (intent is clear); the platform long-press
+/// otherwise, so scrolling the list never starts a drag.
+const _editDragDelay = Duration(milliseconds: 150);
+
+/// One chip: drag source (long-press) and reorder target at once.
+class _DraggableChip extends StatelessWidget {
+  const _DraggableChip({
     required this.group,
     required this.selected,
+    required this.editing,
+    required this.lifted,
+    required this.isFirst,
+    required this.isLast,
     required this.onToggle,
     required this.onDelete,
+    required this.onMove,
+    required this.onDragStart,
+    required this.onDragUpdate,
+    required this.onDragEnd,
+    required this.onHover,
   });
+
   final FavoriteGroup group;
   final bool selected;
+  final bool editing;
+
+  /// This chip is the one being dragged: render its landing hole.
+  final bool lifted;
+  final bool isFirst;
+  final bool isLast;
   final VoidCallback onToggle;
   final VoidCallback onDelete;
+  final ValueChanged<int> onMove;
+  final VoidCallback onDragStart;
+  final ValueChanged<Offset> onDragUpdate;
+  final VoidCallback onDragEnd;
+  final ValueChanged<String> onHover;
 
   @override
   Widget build(BuildContext context) {
-    return FButton(
-      variant: selected ? .primary : .outline,
-      mainAxisSize: .min,
-      size: .sm,
-      onPress: onToggle,
-      // The ✓ gets its own 6px margin — the row's spacing is 0 (the ✕ gap
-      // is hand-tuned below), which otherwise sat the check flush against
-      // the label.
-      prefix: selected
-          ? const Padding(
-              padding: EdgeInsets.only(right: 6),
-              child: Icon(FLucideIcons.check, size: 13),
-            )
-          : null,
-      style: .delta(
-        contentStyle: FButtonContentStyleDelta.delta(
-          // The suffix target is 44 tall, so the chip itself is 44 tall and
-          // the vertical padding goes to zero.
-          constraints: const BoxConstraints(minHeight: 44),
-          padding: EdgeInsetsGeometryDelta.value(
-            const EdgeInsets.only(left: 14, right: 8),
-          ),
-          spacing: 0,
-        ),
-      ),
-      suffix: Padding(
-        padding: const EdgeInsets.only(left: 12),
-        child: FTappable(
-          onPress: onDelete,
-          child: SizedBox(
-            width: 44,
-            height: 44,
-            child: Icon(
-              FLucideIcons.x,
-              size: 18,
-              color: selected
-                  ? context.theme.colors.primaryForeground
-                  : context.theme.colors.mutedForeground,
+    final key = favoriteGroupKey(group.name);
+    final chip = _GroupChip(
+      name: group.name,
+      selected: selected,
+      onToggle: onToggle,
+      onDelete: editing ? onDelete : null,
+    );
+    // Lifted: the hole the chip will drop into — same size, dashed.
+    final face = lifted
+        ? CustomPaint(
+            foregroundPainter: DashedBorderPainter(
+              color: context.theme.colors.mutedForeground,
+              radius: context.theme.style.borderRadius.md,
             ),
-          ),
+            child: Opacity(opacity: 0, child: chip),
+          )
+        : chip;
+    return DragTarget<String>(
+      onWillAcceptWithDetails: (_) => false,
+      onMove: (d) {
+        if (d.data != key) onHover(d.data);
+      },
+      builder: (context, _, _) => Semantics(
+        customSemanticsActions: {
+          if (!isFirst)
+            CustomSemanticsAction(label: 'favorite.move_earlier'.i18n): () =>
+                onMove(-1),
+          if (!isLast)
+            CustomSemanticsAction(label: 'favorite.move_later'.i18n): () =>
+                onMove(1),
+          CustomSemanticsAction(label: 'common.delete'.i18n): onDelete,
+        },
+        // Two ways to pick a chip up, one drag: the 6-dot knob grabs at
+        // once (a handle reads as "drag me"); anywhere else needs the
+        // long-press, so scrolling and tapping stay free.
+        child: Stack(
+          children: [
+            LongPressDraggable<String>(
+              data: key,
+              delay: editing ? _editDragDelay : kLongPressTimeout,
+              hapticFeedbackOnStart: true,
+              onDragStarted: onDragStart,
+              onDragUpdate: (d) => onDragUpdate(d.globalPosition),
+              onDragEnd: (_) => onDragEnd(),
+              feedback: _Lifted(child: chip),
+              child: face,
+            ),
+            Positioned(
+              left: 0,
+              top: 0,
+              bottom: 0,
+              width: _knobHit,
+              child: Draggable<String>(
+                data: key,
+                // Translucent: a tap on the knob still reaches the chip.
+                hitTestBehavior: HitTestBehavior.translucent,
+                onDragStarted: () {
+                  HapticFeedback.selectionClick();
+                  onDragStart();
+                },
+                onDragUpdate: (d) => onDragUpdate(d.globalPosition),
+                onDragEnd: (_) => onDragEnd(),
+                feedback: _Lifted(child: chip),
+                child: const SizedBox.expand(),
+              ),
+            ),
+          ],
         ),
       ),
-      child: Text(group.name),
     );
   }
 }
 
-/// Section label — one casing for every section in the sheet.
-///
-/// Same micro-label treatment as the search filter panel
-/// (`filter_dialog_panel.dart`): uppercase, small, muted.
+/// Knob grab area: chip's leading padding + the 16px grip + its gap, so it
+/// ends where the label begins.
+const _knobHit = 36.0;
+
+/// The dragged copy: lives in the Overlay, so it re-provides the theme,
+/// and lifts (scale + shadow) to read as picked up.
+class _Lifted extends StatelessWidget {
+  const _Lifted({required this.child});
+
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    return FTheme(
+      data: context.theme,
+      child: TweenAnimationBuilder<double>(
+        tween: Tween(begin: 1, end: 1.08),
+        duration: motionDuration(context, 160),
+        curve: Curves.easeOutBack,
+        builder: (context, scale, child) =>
+            Transform.scale(scale: scale, child: child),
+        child: DecoratedBox(
+          decoration: BoxDecoration(
+            borderRadius: context.theme.style.borderRadius.md,
+            boxShadow: [
+              BoxShadow(
+                color: context.theme.colors.foreground.withAlpha(45),
+                blurRadius: 18,
+                offset: const Offset(0, 8),
+              ),
+            ],
+          ),
+          child: child,
+        ),
+      ),
+    );
+  }
+}
+
+/// Stock forui chip: solid primary when selected, outline otherwise (fill
+/// vs outline, distinct in greyscale — U-21). The leading 6-dot knob is
+/// the drag handle; it's the same in both states, so a toggle never
+/// reflows the wrap (U-35). [onDelete] (Edit on) adds the × as its own
+/// target in the suffix.
+class _GroupChip extends StatelessWidget {
+  const _GroupChip({
+    required this.name,
+    required this.selected,
+    required this.onToggle,
+    this.onDelete,
+  });
+
+  final String name;
+  final bool selected;
+  final VoidCallback onToggle;
+  final VoidCallback? onDelete;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = context.theme.colors;
+    return FButton(
+      variant: selected ? .primary : .outline,
+      size: .sm,
+      mainAxisSize: .min,
+      onPress: onToggle,
+      prefix: Icon(
+        FLucideIcons.gripVertical,
+        // Recedes behind the label (a signifier, not content); muted is
+        // already at the 3:1 icon floor, so only the solid chip's is eased.
+        color: selected
+            ? colors.primaryForeground.withValues(alpha: 0.7)
+            : colors.mutedForeground,
+      ),
+      // Edit: the 28px × box replaces vertical padding (6 + 28 + 6 = the
+      // stock 40 touch height), so entering Edit doesn't reflow the rows.
+      style: onDelete == null
+          ? const .context()
+          : .delta(
+              contentStyle: FButtonContentStyleDelta.delta(
+                padding: EdgeInsetsGeometryDelta.value(
+                  const EdgeInsets.fromLTRB(12, 6, 4, 6),
+                ),
+              ),
+            ),
+      suffix: onDelete == null
+          ? null
+          : Semantics(
+              button: true,
+              label: 'common.delete'.i18n,
+              child: FTappable(
+                onPress: onDelete,
+                // 28×28: Apple's absolute floor, its own target beside
+                // the label's.
+                child: SizedBox(
+                  width: 28,
+                  height: 28,
+                  child: Icon(
+                    FLucideIcons.x,
+                    size: 16,
+                    color: selected
+                        ? colors.primaryForeground
+                        : colors.mutedForeground,
+                  ),
+                ),
+              ),
+            ),
+      child: Text(name),
+    );
+  }
+}
+
+/// Red dashed drop zone shown above the sheet only while a chip is dragged.
+/// Big, full width and far from the chips: easy to hit on purpose, hard to
+/// hit by accident; hover deepens it and swaps the copy to "Release".
+class _DeleteZone extends StatelessWidget {
+  const _DeleteZone({required this.onDelete});
+
+  final ValueChanged<String> onDelete;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = context.theme.colors;
+    final radius = context.theme.style.borderRadius.lg;
+    return TweenAnimationBuilder<double>(
+      tween: Tween(begin: 0, end: 1),
+      duration: motionDuration(context, 200),
+      curve: Curves.easeOutCubic,
+      builder: (context, t, child) => Opacity(
+        opacity: t,
+        child: Transform.translate(
+          offset: Offset(0, 16 * (1 - t)),
+          child: child,
+        ),
+      ),
+      child: DragTarget<String>(
+        onWillAcceptWithDetails: (_) {
+          HapticFeedback.selectionClick();
+          return true;
+        },
+        onAcceptWithDetails: (d) => onDelete(d.data),
+        builder: (context, candidates, _) {
+          final hot = candidates.isNotEmpty;
+          return AnimatedScale(
+            scale: hot ? 1.03 : 1,
+            duration: motionDuration(context, 140),
+            child: CustomPaint(
+              foregroundPainter: DashedBorderPainter(
+                color: colors.destructive,
+                radius: radius,
+              ),
+              child: AnimatedContainer(
+                duration: motionDuration(context, 140),
+                height: 64,
+                decoration: BoxDecoration(
+                  color: colors.destructive.withAlpha(hot ? 56 : 24),
+                  borderRadius: radius,
+                ),
+                child: Row(
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  children: [
+                    Icon(
+                      FLucideIcons.trash2,
+                      size: 18,
+                      color: colors.destructive,
+                    ),
+                    const SizedBox(width: 8),
+                    Flexible(
+                      child: Text(
+                        hot
+                            ? 'favorite.release_to_delete'.i18n
+                            : 'favorite.drop_to_delete'.i18n,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: context.theme.typography.body.xs.copyWith(
+                          color: colors.destructive,
+                          fontWeight: FontWeight.w600,
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          );
+        },
+      ),
+    );
+  }
+}
+
+/// Section label — uppercase micro-label, same treatment as the search
+/// filter panel.
 class _SectionLabel extends StatelessWidget {
   const _SectionLabel(this.text);
 
@@ -347,8 +848,7 @@ class _SectionLabel extends StatelessWidget {
       text.toUpperCase(),
       maxLines: 1,
       overflow: TextOverflow.ellipsis,
-      style: TextStyle(
-        fontSize: 11,
+      style: context.theme.typography.body.xs3.copyWith(
         fontWeight: FontWeight.w600,
         letterSpacing: 0.6,
         color: context.theme.colors.mutedForeground,

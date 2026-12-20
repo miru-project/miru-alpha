@@ -1364,7 +1364,18 @@
     "remove_favorite_confirm": "从收藏中移除该项？",
     "select_groups": "选择分组",
     "select_groups_desc": "选择要筛选的收藏分组",
-    "title": "收藏"
+    "title": "收藏",
+    "groups_hint": "点按筛选 · 拖动把手可排序或删除",
+    "match": "匹配",
+    "match_any": "任一",
+    "match_all": "全部",
+    "drop_to_delete": "拖到此处删除",
+    "release_to_delete": "松开即删除",
+    "group_deleted": "已删除“{name}”",
+    "no_groups": "还没有分组，请在下方添加",
+    "move_earlier": "前移",
+    "move_later": "后移",
+    "add_group_failed": "无法添加分组"
   },
   "sidebar": {
     "library": "资料库",

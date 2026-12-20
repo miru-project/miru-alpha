@@ -24,6 +24,7 @@ import 'package:miru_alpha/provider/extension_page_notifier_provider.dart';
 import 'package:miru_alpha/provider/home/favorite_page_provider.dart';
 import 'package:miru_alpha/ui/core/widget/miru_card.dart';
 import 'package:miru_alpha/ui/features/favorite/views/favorite_view.dart';
+import 'package:miru_alpha/ui/features/favorite/widget/favorite_group_sheet.dart';
 import 'package:miru_alpha/utils/store/miru_settings.dart';
 import 'package:miru_alpha/utils/theme/miru_themes.dart';
 import 'package:miru_alpha/utils/theme/theme.dart';
@@ -55,6 +56,16 @@ WidgetbookComponent buildFavoriteViewComponent() {
       WidgetbookUseCase(
         name: 'Long-press · remove sheet',
         builder: _removeSheet,
+      ),
+      // Hold a chip: it lifts, the others slide aside, a red delete zone
+      // appears above the sheet. Edit shows the tap-only ×.
+      WidgetbookUseCase(
+        name: 'Group sheet · drag to reorder or delete',
+        builder: (context) => _groupSheet(_groupNames.take(6).toList()),
+      ),
+      WidgetbookUseCase(
+        name: 'Group sheet · many groups (scrolls, auto-scroll on drag)',
+        builder: (context) => _groupSheet(_groupNames),
       ),
     ],
   );
@@ -127,6 +138,77 @@ class _FakeFavoritePageNotifier extends FavoritePageNotifier {
     );
     return true;
   }
+}
+
+/// The real notifier's in-memory paths (toggle, reorder, deferred delete,
+/// undo, add) with the database calls stubbed out.
+class _SheetFavorites extends FavoritePageNotifier {
+  _SheetFavorites(this._initial);
+  final FavoritePageState _initial;
+
+  @override
+  FavoritePageState build() => _initial;
+
+  @override
+  Future<void> refreshFavoritesAndGroup() async {}
+
+  @override
+  Future<bool> deleteFavoriteGroup(FavoriteGroup favoriateGroup) async => true;
+}
+
+const _groupNames = [
+  'Watching',
+  'Plan to watch',
+  'Favourites',
+  'Isekai',
+  'Rewatch',
+  'Seasonal',
+  'Manga',
+  'Completed',
+  'Dropped',
+  'Slice of life',
+  'Mecha',
+  'Light novels',
+  'Weekend',
+  'Kids',
+  'Classics',
+];
+
+/// The sheet docked at the bottom of a phone over a stand-in feed, the way
+/// [showFavoriteGroupSheet] shows it.
+Widget _groupSheet(List<String> names) {
+  MiruSettings.seedDefaults();
+  MiruSettings.setFavoriteGroupOrder(const []);
+  final groups = [
+    for (final n in names) FavoriteGroup(name: n, date: DateTime(2026)),
+  ];
+  return ProviderScope(
+    overrides: [
+      favoritePageProvider.overrideWith(
+        () => _SheetFavorites(
+          FavoritePageState(
+            favorites: const [],
+            favoriteGroups: groups,
+            filteredFavorites: const [],
+            selectedFavoriteGroups: [groups[0], groups[2]],
+          ),
+        ),
+      ),
+    ],
+    child: PhoneFrame(
+      child: MaterialApp(
+        home: Builder(
+          builder: (context) => Scaffold(
+            backgroundColor: context.theme.colors.muted,
+            body: const Align(
+              alignment: Alignment.bottomCenter,
+              child: FavoriteGroupSheet(),
+            ),
+          ),
+        ),
+      ),
+    ),
+  );
 }
 
 class _FakeApplicationController extends ApplicationController {

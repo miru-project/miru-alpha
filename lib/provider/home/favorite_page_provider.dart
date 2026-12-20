@@ -1,3 +1,6 @@
+import 'dart:async';
+
+import 'package:flutter/foundation.dart' show visibleForOverriding;
 import 'package:logging/logging.dart';
 import 'package:miru_alpha/model/anilist_model.dart';
 import 'package:miru_alpha/model/model.dart';
@@ -5,6 +8,7 @@ import 'package:miru_alpha/model/user_data.dart';
 import 'package:miru_alpha/provider/backend_connection_provider.dart';
 import 'package:miru_alpha/provider/tracking/anilist_provider.dart';
 import 'package:miru_alpha/utils/store/database_service.dart';
+import 'package:miru_alpha/utils/store/miru_settings.dart';
 import 'package:miru_alpha/utils/tracking/anilist_provider.dart';
 import 'package:riverpod_annotation/riverpod_annotation.dart';
 
@@ -73,6 +77,38 @@ enum FavoriteFilterMode { and, or }
 /// Trim and case-fold so `あ１`, ` あ１ ` and any case variant all resolve to
 /// ONE key.
 String favoriteGroupKey(String name) => name.trim().toLowerCase();
+
+/// [groups] in the user's drag order ([orderKeys], group keys). Groups the
+/// order doesn't know yet (new, or from before any reorder) lead in their
+/// incoming order — matching new groups being prepended.
+List<FavoriteGroup> orderFavoriteGroups(
+  List<FavoriteGroup> groups,
+  List<String> orderKeys,
+) {
+  if (orderKeys.isEmpty) return groups;
+  final rank = {for (final (i, k) in orderKeys.indexed) k: i};
+  final unknown = [
+    for (final g in groups)
+      if (!rank.containsKey(favoriteGroupKey(g.name))) g,
+  ];
+  final known =
+      [
+        for (final g in groups)
+          if (rank.containsKey(favoriteGroupKey(g.name))) g,
+      ]..sort(
+        (a, b) => rank[favoriteGroupKey(a.name)]!.compareTo(
+          rank[favoriteGroupKey(b.name)]!,
+        ),
+      );
+  return [...unknown, ...known];
+}
+
+/// Outcome of [FavoritePageNotifier.createFavoriteGroup].
+enum FavoriteGroupCreate { created, empty, exists, failed }
+
+/// Undo window for a group delete: the toast's lifetime, the DB delete
+/// runs once it has passed (UI_PRINCIPLES U-70 / undo ruling).
+const kFavoriteGroupUndoWindow = Duration(seconds: 5);
 
 class FavoritePageState {
   final List<Favorite> favorites;
@@ -210,9 +246,84 @@ class FavoritePageNotifier extends _$FavoritePageNotifier {
       DatabaseService.getAllFavoriteGroup(),
       DatabaseService.getAllFavorite(),
     ]);
+    final groups = [
+      for (final g in futures[0] as List<FavoriteGroup>)
+        // Pending (undoable) deletes stay hidden until they land.
+        if (!_pendingGroupDeletes.containsKey(favoriteGroupKey(g.name))) g,
+    ];
     state = state.copyWith(
-      favoriteGroups: futures[0] as List<FavoriteGroup>,
+      favoriteGroups: orderFavoriteGroups(
+        groups,
+        MiruSettings.getFavoriteGroupOrder(),
+      ),
       favorites: futures[1] as List<Favorite>,
+    );
+    _refilter();
+  }
+
+  /// Drag reorder: [keys] is the full new chip order (group keys). Applied
+  /// to every surface that lists groups and persisted.
+  void reorderGroups(List<String> keys) {
+    MiruSettings.setFavoriteGroupOrder(keys);
+    state = state.copyWith(
+      favoriteGroups: orderFavoriteGroups(state.favoriteGroups, keys),
+    );
+  }
+
+  final _pendingGroupDeletes = <String, _PendingGroupDelete>{};
+
+  /// Removes [group] from the UI (and the selection) now; the DB delete
+  /// runs after [delay] unless [undoGroupDelete] comes first.
+  void deleteGroupDeferred(
+    FavoriteGroup group, {
+    Duration delay = kFavoriteGroupUndoWindow,
+  }) {
+    final key = favoriteGroupKey(group.name);
+    final index = state.favoriteGroups.indexWhere(
+      (g) => favoriteGroupKey(g.name) == key,
+    );
+    if (index < 0) return;
+    final wasSelected = state.selectedFavoriteGroups.any(
+      (g) => favoriteGroupKey(g.name) == key,
+    );
+    _pendingGroupDeletes[key]?.timer.cancel();
+    _pendingGroupDeletes[key] = _PendingGroupDelete(
+      group: state.favoriteGroups[index],
+      index: index,
+      wasSelected: wasSelected,
+      timer: Timer(delay, () async {
+        if (_pendingGroupDeletes.remove(key) == null) return;
+        if (!await deleteFavoriteGroup(group)) {
+          // Backend refused: bring it back rather than lose it silently.
+          await refreshFavoritesAndGroup();
+        }
+      }),
+    );
+    state = state.copyWith(
+      favoriteGroups: [
+        for (final g in state.favoriteGroups)
+          if (favoriteGroupKey(g.name) != key) g,
+      ],
+      selectedFavoriteGroups: [
+        for (final g in state.selectedFavoriteGroups)
+          if (favoriteGroupKey(g.name) != key) g,
+      ],
+    );
+    _refilter();
+  }
+
+  /// Puts a pending-delete group back where it was (and re-selects it).
+  void undoGroupDelete(String name) {
+    final pending = _pendingGroupDeletes.remove(favoriteGroupKey(name));
+    if (pending == null) return;
+    pending.timer.cancel();
+    final groups = [...state.favoriteGroups];
+    groups.insert(pending.index.clamp(0, groups.length), pending.group);
+    state = state.copyWith(
+      favoriteGroups: groups,
+      selectedFavoriteGroups: pending.wasSelected
+          ? [...state.selectedFavoriteGroups, pending.group]
+          : null,
     );
     _refilter();
   }
@@ -252,15 +363,6 @@ class FavoritePageNotifier extends _$FavoritePageNotifier {
 
   void addFavorite(Favorite favorite) {
     state = state.copyWith(favorites: [favorite, ...state.favorites]);
-  }
-
-  void addFavoriteGroupbyName(String name) {
-    state = state.copyWith(
-      favoriteGroups: [
-        FavoriteGroup(name: name, date: DateTime.now()),
-        ...state.favoriteGroups,
-      ],
-    );
   }
 
   /// Single derivation: `filteredFavorites` is computed from the CURRENT
@@ -406,9 +508,39 @@ class FavoritePageNotifier extends _$FavoritePageNotifier {
     return groups.first.favorites.where((f) => result.contains(f)).toList();
   }
 
-  Future<void> createFavoriteGroup(String name) async {
-    final newGroup = await DatabaseService.putFavoriteGroup(name);
-    state = state.copyWith(favoriteGroups: [newGroup, ...state.favoriteGroups]);
+  /// The DB write behind [createFavoriteGroup]; the one seam tests stub.
+  @visibleForOverriding
+  Future<FavoriteGroup> persistNewGroup(String name) =>
+      DatabaseService.putFavoriteGroup(name);
+
+  /// Whether [name] (trimmed, case-insensitive) is already a group.
+  bool groupExists(String name) => state.favoriteGroups.any(
+    (g) => favoriteGroupKey(g.name) == favoriteGroupKey(name),
+  );
+
+  /// Persists a new group (DB first, then state, so it survives a refresh /
+  /// restart) and prepends it. Every surface that creates groups uses this.
+  Future<FavoriteGroupCreate> createFavoriteGroup(String name) async {
+    final trimmed = name.trim();
+    if (trimmed.isEmpty) return FavoriteGroupCreate.empty;
+    if (groupExists(trimmed)) return FavoriteGroupCreate.exists;
+    // Re-adding a name still in its undo window: finish that delete first,
+    // or its timer would wipe the new group seconds later.
+    final pending = _pendingGroupDeletes.remove(favoriteGroupKey(trimmed));
+    if (pending != null) {
+      pending.timer.cancel();
+      await deleteFavoriteGroup(pending.group);
+    }
+    try {
+      final newGroup = await persistNewGroup(trimmed);
+      state = state.copyWith(
+        favoriteGroups: [newGroup, ...state.favoriteGroups],
+      );
+      return FavoriteGroupCreate.created;
+    } catch (e, st) {
+      _log.severe('createFavoriteGroup failed', e, st);
+      return FavoriteGroupCreate.failed;
+    }
   }
 
   void updateFavorites({
@@ -420,4 +552,20 @@ class FavoritePageNotifier extends _$FavoritePageNotifier {
       favorites: favorites ?? state.favorites,
     );
   }
+}
+
+/// A group hidden by [FavoritePageNotifier.deleteGroupDeferred], kept so
+/// Undo can restore it in place.
+class _PendingGroupDelete {
+  const _PendingGroupDelete({
+    required this.group,
+    required this.index,
+    required this.wasSelected,
+    required this.timer,
+  });
+
+  final FavoriteGroup group;
+  final int index;
+  final bool wasSelected;
+  final Timer timer;
 }
