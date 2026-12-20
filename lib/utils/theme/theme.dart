@@ -1,3 +1,4 @@
+import 'dart:math' as math;
 import 'package:flutter/services.dart';
 
 import 'package:miru_alpha/utils/theme/download_colors.dart';
@@ -48,6 +49,21 @@ class ThemeUtils {
   static double clampTintStrength(double t) => t.clamp(0.0, 1.0);
 
   /// Blends [from] a [t] fraction (0..1) towards [to] in sRGB.
+  static double _contrast(Color a, Color b) {
+    final la = a.computeLuminance(), lb = b.computeLuminance();
+    return (math.max(la, lb) + 0.05) / (math.min(la, lb) + 0.05);
+  }
+
+  /// Darkens [fg] toward black in 5 % steps until it reaches [min]:1 on
+  /// [bg] (WCAG text floor).
+  static Color _ensureContrast(Color fg, Color bg, [double min = 4.5]) {
+    var c = fg;
+    for (var i = 0; i < 20 && _contrast(c, bg) < min; i++) {
+      c = Color.lerp(c, const Color(0xFF000000), 0.05)!;
+    }
+    return c;
+  }
+
   static int _blend(int from, int to, double t) {
     final a =
         (((from >> 24) & 0xFF) +
@@ -117,6 +133,32 @@ class ThemeUtils {
         ? _blend(baseColors_.card, baseColors_.border, t)
         : baseColors_.card;
 
+    // The tint darkens background/card but not muted/secondary, which
+    // inverted forui's surface order (tabs indicator, skeletons, progress
+    // track ~1.0:1) and dropped mutedForeground / destructive under 4.5:1.
+    // Keep the raised surfaces below the tinted background and lift the two
+    // text colours back over the floor on the darkest surface they sit on.
+    final surface = applyTint
+        ? Color.lerp(
+            Color(tintedBackground),
+            Color(baseColors_.foreground),
+            0.035,
+          )!.toARGB32()
+        : baseColors_.muted;
+    final secondarySurface = applyTint ? surface : baseColors_.secondary;
+    final mutedForeground = applyTint
+        ? _ensureContrast(
+            Color(baseColors_.mutedForeground),
+            Color(surface),
+          )
+        : Color(baseColors_.mutedForeground);
+    final destructive = applyTint
+        ? _ensureContrast(
+            Color(baseColors_.destructive),
+            Color(tintedBackground),
+          )
+        : Color(baseColors_.destructive);
+
     return FColors(
       brightness: light ? Brightness.light : Brightness.dark,
       systemOverlayStyle: light
@@ -129,11 +171,11 @@ class ThemeUtils {
       primaryForeground: Color(
         primaryColors_?.primaryForeground ?? baseColors_.primaryForeground,
       ),
-      secondary: Color(baseColors_.secondary),
+      secondary: Color(secondarySurface),
       secondaryForeground: Color(baseColors_.secondaryForeground),
-      muted: Color(baseColors_.muted),
-      mutedForeground: Color(baseColors_.mutedForeground),
-      destructive: Color(baseColors_.destructive),
+      muted: Color(surface),
+      mutedForeground: mutedForeground,
+      destructive: destructive,
       destructiveForeground: Color(baseColors_.destructiveForeground),
       error: Color(baseColors_.error),
       errorForeground: Color(baseColors_.errorForeground),
