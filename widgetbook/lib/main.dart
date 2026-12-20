@@ -25,6 +25,7 @@ import 'use_cases/app_pages/app_pages.dart';
 import 'use_cases/prototyping/prototyping_folder.dart';
 import 'use_cases/reader/reader_folder.dart';
 import 'use_cases/search/search_folder.dart';
+import 'use_cases/search/search_mockup.dart';
 import 'use_cases/settings/settings_folder.dart';
 import 'use_cases/watch_page/watch_page_folder.dart';
 
@@ -148,6 +149,7 @@ class DesignSystemCatalog extends StatelessWidget {
         buildCoreMirroredFolder(),
         buildHomeMirroredFolder(),
         buildSearchMirroredFolder(),
+        buildSearchMockupFolder(),
         buildSettingsFolder(),
         buildWatchMirroredFolder(),
         buildReaderMirroredFolder(),
