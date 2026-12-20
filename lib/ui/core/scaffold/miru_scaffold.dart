@@ -362,7 +362,21 @@ class _MiruScaffoldState extends ConsumerState<MiruScaffold> {
             ),
           ),
         ),
-        desktopWidget: _buildDesktopWidget(),
+        // Desktop preset: re-apply the forui theme like the mobile branch
+        // does. The Material above carries Material's own defaults, and the
+        // app sets no Material ThemeData — so they're the LIGHT M3 palette
+        // (#1D1B20 text and icons). Without this, every colourless Text and
+        // bare Icon on a desktop page (settings dialog titles, repo table,
+        // log / devtools icons) went dark-on-dark. Mobile is untouched.
+        desktopWidget: FTheme(
+          data: ref.watch(applicationControllerProvider).themeData,
+          child: Builder(
+            builder: (context) => IconTheme.merge(
+              data: IconThemeData(color: context.theme.colors.foreground),
+              child: _buildDesktopWidget(),
+            ),
+          ),
+        ),
       ),
     );
   }

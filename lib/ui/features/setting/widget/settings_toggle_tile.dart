@@ -46,16 +46,21 @@ class SettingsToggleTile extends HookWidget with FTileMixin {
         ),
       );
     }
+    // Desktop: right-aligned in the control slot, flush with the selects'
+    // and the slider badge's right edge (it sat centred in the 300px slot).
     return SettingBaseTile(
       title: title,
       subtitle: subtitle,
-      child: FSwitch(
-        value: val.value,
-        enabled: enabled,
-        onChange: (value) {
-          val.value = value;
-          onChanged(value);
-        },
+      child: Align(
+        alignment: Alignment.centerRight,
+        child: FSwitch(
+          value: val.value,
+          enabled: enabled,
+          onChange: (value) {
+            val.value = value;
+            onChanged(value);
+          },
+        ),
       ),
     );
   }

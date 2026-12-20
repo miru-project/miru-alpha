@@ -143,6 +143,90 @@ void main() {
 
     expect(find.byType(FSlider), findsNothing);
   });
+
+  // Desktop preset: inline slider + readout, no dialog.
+  group('desktop', () {
+    Future<List<double>> pumpDesktop(
+      WidgetTester tester, {
+      bool applyOnConfirm = false,
+      bool enabled = true,
+    }) async {
+      final applied = <double>[];
+      await tester.pumpWidget(
+        FTheme(
+          data: ThemeUtils.resolveDarkTheme('zinc', 'none').desktop,
+          child: MaterialApp(
+            home: Scaffold(
+              body: SettingsSliderTile(
+                title: 'Cap',
+                value: 0.25,
+                stepPercentage: 0.25,
+                applyOnConfirm: applyOnConfirm,
+                enabled: enabled,
+                onChanged: applied.add,
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.pump();
+      return applied;
+    }
+
+    Future<void> clickTrackRight(WidgetTester tester) async {
+      final rect = tester.getRect(find.byType(FSlider));
+      await tester.tapAt(Offset(rect.right - 4, rect.center.dy));
+      await tester.pump(const Duration(milliseconds: 300));
+    }
+
+    testWidgets('slider is inline and the row opens no dialog', (tester) async {
+      await pumpDesktop(tester);
+      expect(find.byType(FSlider), findsOneWidget);
+      expect(find.text('25%'), findsOneWidget);
+
+      await tester.tap(find.text('Cap'));
+      await tester.pumpAndSettle();
+      expect(find.byType(FSlider), findsOneWidget);
+      expect(find.text('common.confirm'.i18n), findsNothing);
+    });
+
+    testWidgets('track click applies live and moves the readout', (
+      tester,
+    ) async {
+      final applied = await pumpDesktop(tester);
+      await clickTrackRight(tester);
+      expect(applied, isNotEmpty);
+      expect(applied.last, 1.0);
+      expect(find.text('100%'), findsWidgets);
+    });
+
+    testWidgets('applyOnConfirm applies once per gesture via onEnd', (
+      tester,
+    ) async {
+      final applied = await pumpDesktop(tester, applyOnConfirm: true);
+      final rect = tester.getRect(find.byType(FSlider));
+      final from = Offset(rect.left + rect.width * 0.25, rect.center.dy);
+
+      // Drag across several stops: ticks preview, release applies once.
+      final gesture = await tester.startGesture(from);
+      for (var i = 1; i <= 6; i++) {
+        await gesture.moveBy(Offset(rect.width * 0.1, 0));
+        await tester.pump();
+      }
+      expect(applied, isEmpty);
+      await gesture.up();
+      await tester.pump(const Duration(milliseconds: 300));
+      expect(applied, hasLength(1));
+      expect(applied.single, greaterThan(0.25));
+    });
+
+    testWidgets('disabled slider ignores clicks', (tester) async {
+      final applied = await pumpDesktop(tester, enabled: false);
+      await clickTrackRight(tester);
+      expect(applied, isEmpty);
+      expect(find.text('25%'), findsOneWidget);
+    });
+  });
 }
 
 void _ignoreValue(double value) {}

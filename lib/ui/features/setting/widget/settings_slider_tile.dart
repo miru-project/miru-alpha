@@ -7,7 +7,9 @@ import 'package:miru_alpha/ui/features/setting/widget/setting_base_tile.dart';
 
 /// A settings tile that edits one value along a discrete or continuous range.
 ///
-/// The tile itself only shows the current value as a small badge — an inline
+/// Desktop: an inline slider + value readout — see [_desktop].
+///
+/// Mobile: the tile itself only shows the current value as a small badge — an inline
 /// track is too loud for a settings list, it dominates the row and its thumb
 /// invites accidental drags while scrolling the list. Tapping the tile opens
 /// a dialog with an [FSlider], where a full-width track makes fine
@@ -75,25 +77,81 @@ class SettingsSliderTile extends HookWidget with FTileMixin {
   Widget build(BuildContext context) {
     final val = useState(value);
 
+    if (!isMobileLayout) return _desktop(context, val);
+
     final badge = FBadge(
       variant: .secondary,
       child: Text(_readout(val.value), maxLines: 1, overflow: .ellipsis),
     );
-    final tile = SettingBaseTile(
-      title: title,
-      subtitle: subtitle,
-      isMobileLayout: isMobileLayout,
-      onTap: enabled ? () => _openSlider(context, val) : null,
-      child: isMobileLayout
-          ? badge
-          : Align(alignment: .centerRight, child: badge),
-    );
-
-    if (!enabled) return tile;
     // The tile row itself carries the tap (SettingBaseTile.onTap), so no
     // FTappable wrapper is needed — and wrapping an FTile in one is what
     // produced stray hit-test areas.
-    return tile;
+    return SettingBaseTile(
+      title: title,
+      subtitle: subtitle,
+      isMobileLayout: true,
+      onTap: enabled ? () => _openSlider(context, val) : null,
+      child: badge,
+    );
+  }
+
+  /// Readout column width: fits "-10.0 s" / "100%" without the track
+  /// shifting as the digits change.
+  static const double _readoutWidth = 56;
+
+  /// Desktop preset: the slider sits INLINE in the control slot with its
+  /// value echoed beside it (slider + readout, Designing Interfaces ch.10).
+  /// The badge-then-dialog flow is a touch answer (fat-finger drags while
+  /// scrolling); with a pointer it only costs two extra clicks and a modal,
+  /// and hides the range. Mouse drag, track click and arrow keys all work
+  /// in place. [applyOnConfirm] maps to forui's `onEnd` — fired once on
+  /// drag release, track click or key step — so the expensive apply still
+  /// runs once per gesture, not per tick, without a Confirm button.
+  Widget _desktop(BuildContext context, ValueNotifier<double> val) {
+    final typography = context.theme.typography;
+    final colors = context.theme.colors;
+    return SettingBaseTile(
+      title: title,
+      subtitle: subtitle,
+      child: Row(
+        children: [
+          Expanded(
+            child: FSlider(
+              enabled: enabled,
+              control: FSliderControl.managedContinuous(
+                initial: FSliderValue(max: val.value.clamp(0, 1)),
+                stepPercentage: stepPercentage > 0 ? stepPercentage : null,
+                onChange: (v) {
+                  val.value = v.max;
+                  if (!applyOnConfirm) onChanged(v.max);
+                },
+              ),
+              onEnd: applyOnConfirm ? (v) => onChanged(v.max) : null,
+              marks: marks,
+              tooltipBuilder: (_, fraction) => Text(_readout(fraction)),
+              semanticValueFormatterCallback: _readout,
+            ),
+          ),
+          const SizedBox(width: 12),
+          SizedBox(
+            width: _readoutWidth,
+            child: ValueListenableBuilder<double>(
+              valueListenable: val,
+              builder: (context, v, _) => Text(
+                _readout(v),
+                textAlign: TextAlign.right,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: typography.body.sm.copyWith(
+                  color: enabled ? colors.foreground : colors.mutedForeground,
+                  fontFeatures: const [FontFeature.tabularFigures()],
+                ),
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
   }
 
   Future<void> _openSlider(BuildContext context, ValueNotifier<double> val) {

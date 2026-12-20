@@ -81,6 +81,10 @@ class SettingBaseTile extends StatelessWidget with FTileMixin {
                 ? (width * _controlShare).clamp(0.0, _controlMaxWidth)
                 : _controlMaxWidth;
 
+            // Desktop type scale (forui tokens, not literals): the label is
+            // lg/600 — the size the row had before the 13px shrink — and the
+            // description sm, so it doesn't read as fine print under it.
+            final typography = context.theme.typography;
             final label = FLabel(
               layout: .vertical,
               description: compact || subtitleText == null
@@ -89,15 +93,15 @@ class SettingBaseTile extends StatelessWidget with FTileMixin {
                       subtitleText,
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
+                      style: typography.body.sm.copyWith(
+                        color: context.theme.colors.mutedForeground,
+                      ),
                     ),
               child: Text(
                 titleText,
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
-                style: const TextStyle(
-                  fontWeight: FontWeight.w600,
-                  fontSize: 13,
-                ),
+                style: typography.body.lg.copyWith(fontWeight: FontWeight.w600),
               ),
             );
 

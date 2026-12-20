@@ -202,7 +202,11 @@ class SettingNetwork extends HookConsumerWidget {
                 child: Row(
                   children: [
                     Spacer(),
+                    // Secondary action beside the switch: outline sm fits the
+                    // 36px control slot; 12px keeps the two targets apart.
                     FButton(
+                      variant: .outline,
+                      size: .sm,
                       onPress: () {
                         showMiruDialog(
                           context: context,
@@ -215,6 +219,7 @@ class SettingNetwork extends HookConsumerWidget {
                       },
                       child: Text('settings.proxy.select'.i18n),
                     ),
+                    const SizedBox(width: 12),
                     FSwitch(
                       value: isActivateProxy.value,
                       onChange: (value) {

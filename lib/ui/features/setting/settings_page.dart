@@ -58,8 +58,18 @@ class SettingsSectionBody extends ConsumerWidget {
 
   final SideBarName name;
 
+  /// Desktop-only host (dialog + deep-link page): the section lists carry no
+  /// side padding of their own (mobile pages get it from their shell), so
+  /// the cards ran flush into the pane's right edge.
+  static const _sideInset = 16.0;
+
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  Widget build(BuildContext context, WidgetRef ref) => Padding(
+    padding: const EdgeInsets.symmetric(horizontal: _sideInset),
+    child: _section(context, ref),
+  );
+
+  Widget _section(BuildContext context, WidgetRef ref) {
     switch (name) {
       case SideBarName.general:
         return SettingScaffold(
@@ -264,10 +274,8 @@ class _SettingItemsState extends ConsumerState<SettingPage> {
                     subtitle: Text('settings.extension.information'.i18n),
                     // details: const Text('Forus Labs (5G)'),
                     suffix: Icon(FLucideIcons.chevronRight),
-                    onPress: () => _pushtoSection(
-                      context,
-                      SideBarName.extension,
-                    ),
+                    onPress: () =>
+                        _pushtoSection(context, SideBarName.extension),
                   ),
                   FTile(
                     prefix: Icon(FLucideIcons.serverCog),
@@ -298,10 +306,8 @@ class _SettingItemsState extends ConsumerState<SettingPage> {
                     title: Text('download.page_title'.i18n),
                     subtitle: Text('settings.download_information'.i18n),
                     suffix: Icon(FLucideIcons.chevronRight),
-                    onPress: () => _pushtoSection(
-                      context,
-                      SideBarName.download,
-                    ),
+                    onPress: () =>
+                        _pushtoSection(context, SideBarName.download),
                   ),
                 ],
               ),
@@ -315,10 +321,7 @@ class _SettingItemsState extends ConsumerState<SettingPage> {
                     title: Text('common.player'.i18n),
                     subtitle: Text('settings.watch.information'.i18n),
                     suffix: Icon(FLucideIcons.chevronRight),
-                    onPress: () => _pushtoSection(
-                      context,
-                      SideBarName.player,
-                    ),
+                    onPress: () => _pushtoSection(context, SideBarName.player),
                   ),
                   FTile(
                     prefix: Icon(FLucideIcons.bookOpen),
@@ -339,10 +342,8 @@ class _SettingItemsState extends ConsumerState<SettingPage> {
                     title: Text('settings.logging.name'.i18n),
                     subtitle: Text('settings.logging.information'.i18n),
                     suffix: Icon(FLucideIcons.chevronRight),
-                    onPress: () => _pushtoSection(
-                      context,
-                      SideBarName.advanced,
-                    ),
+                    onPress: () =>
+                        _pushtoSection(context, SideBarName.advanced),
                   ),
                   FTile(
                     prefix: Icon(FLucideIcons.code),

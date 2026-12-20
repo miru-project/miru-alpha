@@ -182,9 +182,10 @@ class SettingDownload extends HookConsumerWidget {
           ],
         ),
         // QUEUE: the concurrency cap (1..8, one stop per value) — the provider
-        // pushes the new cap to the backend scheduler on CONFIRM, so a
-        // running queue re-plans once the user commits instead of on every
-        // drag tick — and the hide-missing toggle.
+        // pushes the new cap to the backend scheduler on commit (mobile:
+        // Confirm; desktop: drag release), so a running queue re-plans once
+        // per gesture instead of on every drag tick — and the hide-missing
+        // toggle.
         SettingGroup(
           isMobileLayout: isMobileLayout,
           title: 'settings.group_queue',
