@@ -1,12 +1,11 @@
-import 'package:flutter/rendering.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_hooks/flutter_hooks.dart';
 import 'package:forui/forui.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
 import 'package:miru_alpha/model/extension_meta_data.dart';
-import 'package:miru_alpha/ui/features/search/widget/mobile_filter_summary_chip.dart';
 import 'package:miru_alpha/ui/features/search/widget/search_field.dart';
-import 'package:miru_alpha/ui/features/search/widget/search_filter_dialog.dart';
+import 'package:miru_alpha/ui/features/search/widget/single_filter_bar.dart';
+import 'package:miru_alpha/ui/features/search/widget/search_forui.dart';
 import 'package:miru_alpha/provider/extension_provider.dart';
 import 'package:miru_alpha/provider/search/search_page_single_provider.dart';
 import 'package:miru_alpha/provider/search/current_single_extension.dart';
@@ -21,6 +20,12 @@ import 'package:miru_alpha/utils/core/i18n.dart';
 /// Desktop via window global bar. Mobile owns inline fancy search field that
 /// hides on scroll-down (shrink to 0) and reappears on scroll-up, driven by
 /// [MiruScaffold] + inner grid scroll direction.
+/// Hide the search bar after this much continuous downward scroll.
+const double _kHideAfter = 48;
+
+/// Show it again after this much upward scroll, or within this of the top.
+const double _kShowAfter = 24;
+
 class SearchPageSingleView extends HookConsumerWidget {
   const SearchPageSingleView({super.key, this.query, required this.meta});
   final String? query;
@@ -35,6 +40,8 @@ class SearchPageSingleView extends HookConsumerWidget {
     final singleState = ref.watch(searchPageSingleProviderProvider);
     final searchController = useTextEditingController(text: singleState.query);
     final searchVisible = useState(true);
+    // signed scroll travel since the last direction change (no rebuilds)
+    final scrollTravel = useRef(0.0);
 
     // Keep controller in sync when provider query changes externally.
     useEffect(() {
@@ -73,8 +80,10 @@ class SearchPageSingleView extends HookConsumerWidget {
               .read(searchPageSingleProviderProvider.notifier)
               .setQuery(incoming);
         }
+        // deferred too: it notifies the settings-revision provider, which
+        // may not change while this first build runs
+        MiruSettings.addRecentExtension(meta.packageName);
       });
-      MiruSettings.addRecentExtension(meta.packageName);
       return null;
     }, [meta.packageName]);
 
@@ -91,79 +100,47 @@ class SearchPageSingleView extends HookConsumerWidget {
     }
 
     return MiruScaffold.mobile(
+      childPad: false,
       sliverHeaders: [
         SimpleSliverHeaderDelegate(
-          maxExtent: 50,
-          child: Padding(
-            padding: EdgeInsetsGeometry.only(bottom: 10),
-            child: Row(
-              children: [
-                GestureDetector(
-                  onTap: () {
-                    Navigator.of(context).pop();
-                  },
-                  child: Padding(
-                    padding: const EdgeInsets.only(
-                      right: 14.0,
-                      top: 4,
-                      left: 10,
-                    ),
-                    child: Icon(
-                      FLucideIcons.chevronLeft,
-                      size: 28,
-                      color: context.theme.colors.primary,
-                    ),
-                  ),
-                ),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Row(
-                        mainAxisSize: MainAxisSize.min,
+          maxExtent: kSearchHeaderExtent,
+          minExtent: kSearchHeaderExtent,
+          child: ColoredBox(
+            color: context.theme.colors.background,
+            child: SearchHeader(
+              onBack: () => Navigator.of(context).pop(),
+              suffixes: const [SingleFilterHeaderAction()],
+              title: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Flexible(
+                    child: Text.rich(
+                      TextSpan(
                         children: [
-                          Flexible(
-                            child: Text(
-                              meta.name,
-                              style: TextStyle(
-                                fontWeight: FontWeight.bold,
-                                fontSize: showPageNumber ? 20 : 22,
+                          TextSpan(text: meta.name),
+                          if (showPageNumber)
+                            TextSpan(
+                              text:
+                                  '  p.${ref.watch(searchPageSingleProviderProvider.select((v) => v.page))}',
+                              style: context.theme.typography.body.xs.copyWith(
+                                color: context.theme.colors.mutedForeground,
+                                fontWeight: FontWeight.w400,
                               ),
-                              overflow: TextOverflow.ellipsis,
                             ),
-                          ),
-                          if (meta.nsfw) ...[
-                            const SizedBox(width: 8),
-                            FBadge(
-                              variant: .destructive,
-                              child: Text('extension.nsfw'.i18n),
-                            ),
-                          ],
                         ],
                       ),
-                      if (MiruSettings.getSettingSync(
-                        SettingKey.showPageNumber,
-                      ))
-                        Consumer(
-                          builder: (context, ref, _) {
-                            final page = ref.watch(
-                              searchPageSingleProviderProvider.select(
-                                (v) => v.page,
-                              ),
-                            );
-                            return Text(
-                              'page: ${page.toString()}',
-                              style: const TextStyle(fontSize: 13),
-                            );
-                          },
-                        ),
-                    ],
+                      overflow: TextOverflow.ellipsis,
+                    ),
                   ),
-                ),
-                MobileFilterSummaryChip(
-                  onTap: () => _openFilterDialog(context),
-                ),
-              ],
+                  if (meta.nsfw) ...[
+                    const SizedBox(width: 8),
+                    FBadge(
+                      variant: .destructive,
+                      child: Text('extension.nsfw'.i18n),
+                    ),
+                  ],
+                ],
+              ),
             ),
           ),
         ),
@@ -172,52 +149,60 @@ class SearchPageSingleView extends HookConsumerWidget {
       // search field, no hide-on-scroll. Mobile gets the collapsible bar.
       desktopBody: _buildGrid(scrollController),
       body: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           ClipRect(
             child: AnimatedSize(
               duration: const Duration(milliseconds: 250),
               curve: Curves.easeInOutCubic,
               child: searchVisible.value
-                  ? Container(
-                      height: 60,
-                      decoration: BoxDecoration(
-                        color: context.theme.colors.background,
-                        border: Border(
-                          bottom: BorderSide(
-                            color: context.theme.colors.border.withAlpha(40),
-                          ),
-                        ),
+                  ? Padding(
+                      padding: const EdgeInsets.fromLTRB(
+                        kSearchGutter,
+                        8,
+                        kSearchGutter,
+                        0,
                       ),
-                      child: Padding(
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 12,
-                          vertical: 6,
-                        ),
-                        child: searchField(
-                          controller: searchController,
-                          hint: 'common.search_by_keywords'.i18n,
-                          onSubmit: submit,
-                        ),
+                      child: searchField(
+                        controller: searchController,
+                        hint: 'common.search_by_keywords'.i18n,
+                        onSubmit: submit,
+                        style: SearchDeltas.field,
                       ),
                     )
                   : const SizedBox.shrink(),
             ),
           ),
+          // chip per filter + count/clear line (empty without filters)
+          const SingleFilterBar(),
+          const SizedBox(height: 8),
           Expanded(
-            // Hide-on-scroll: drag up (reverse) collapses the search bar,
-            // drag down (forward) brings it back. Declarative notification
-            // instead of a controller listener so no scroll offset math or
-            // effect lifecycle can silently break the toggle.
-            child: NotificationListener<UserScrollNotification>(
-              onNotification: (notification) {
-                if (notification.direction == ScrollDirection.reverse) {
+            // Hide-on-scroll with hysteresis: a slight pan must not toggle
+            // the bar. Hide after kHideAfter px of continuous scroll down,
+            // show after kShowAfter px up or near the top; a direction
+            // change restarts the count.
+            child: NotificationListener<ScrollUpdateNotification>(
+              onNotification: (n) {
+                if (n.depth != 0) return false;
+                final d = n.scrollDelta ?? 0;
+                if (d == 0) return false;
+                final acc = scrollTravel.value;
+                scrollTravel.value = (acc == 0 || acc.sign == d.sign)
+                    ? acc + d
+                    : d;
+                if (n.metrics.pixels <= _kShowAfter) {
+                  if (!searchVisible.value) searchVisible.value = true;
+                } else if (scrollTravel.value >= _kHideAfter) {
                   if (searchVisible.value) searchVisible.value = false;
-                } else if (notification.direction == ScrollDirection.forward) {
+                } else if (scrollTravel.value <= -_kShowAfter) {
                   if (!searchVisible.value) searchVisible.value = true;
                 }
                 return false;
               },
-              child: _buildGrid(scrollController),
+              child: Padding(
+                padding: const EdgeInsets.symmetric(horizontal: kSearchGutter),
+                child: _buildGrid(scrollController),
+              ),
             ),
           ),
         ],
@@ -257,18 +242,6 @@ class SearchPageSingleView extends HookConsumerWidget {
           },
         );
       },
-    );
-  }
-
-  /// Leaving the dialog is the commit: `SearchFilterDialog.close` publishes
-  /// the staged selection before popping, so nothing happens after the await.
-  Future<void> _openFilterDialog(BuildContext context) async {
-    await showMiruDialog(
-      context: context,
-      builder: (context, style, animation) => FTheme(
-        data: context.theme,
-        child: SearchFilterDialog(style: style, animation: animation),
-      ),
     );
   }
 }

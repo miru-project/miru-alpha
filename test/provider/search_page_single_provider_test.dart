@@ -114,4 +114,65 @@ void main() {
       expect(updated.page, 2);
     });
   });
+
+  group('range + default contract', () {
+    late ProviderContainer container;
+    late SearchPageSingleProvider notifier;
+
+    ExtensionFilter mkRange() => ExtensionFilter()
+      ..range = (RangeFilter()
+        ..title = 'Year'
+        ..min = 1990
+        ..max = 2025
+        ..defaultMin = 2000
+        ..defaultMax = 2025);
+
+    setUp(() {
+      container = ProviderContainer();
+      addTearDown(container.dispose);
+      notifier = container.read(searchPageSingleProviderProvider.notifier);
+      notifier.setFileNotifier({
+        'year': mkRange(),
+        'type': mkFilter('Type', 'all', {'all': 'All', 'manga': 'Manga'}),
+      });
+    });
+
+    test('range starts at its declared default, wire [from, to]', () {
+      expect(notifier.state.selected['year'], ['2000', '2025']);
+      expect(notifier.state.isFilterAtDefault('year'), isTrue);
+      expect(
+        notifier.state.filterSelection.selections['year']!.values,
+        ['2000', '2025'],
+      );
+    });
+
+    test('valid range is stored and moves the filter off its default', () {
+      expect(notifier.setRangeFilter('year', 2005, 2010), isTrue);
+      expect(notifier.state.selected['year'], ['2005', '2010']);
+      expect(notifier.state.isFilterAtDefault('year'), isFalse);
+    });
+
+    test('inverted range is refused and leaves the selection as it was', () {
+      notifier.setRangeFilter('year', 2005, 2010);
+      expect(notifier.setRangeFilter('year', 2020, 2005), isFalse);
+      expect(notifier.state.selected['year'], ['2005', '2010']);
+    });
+
+    test('out-of-bounds values clamp; a clamp that inverts is refused', () {
+      expect(notifier.setRangeFilter('year', 1900, 3000), isTrue);
+      expect(notifier.state.selected['year'], ['1990', '2025']);
+      // both clamp to 2025 then 1990: still from > to -> refused
+      expect(notifier.setRangeFilter('year', 2100, 1800), isFalse);
+    });
+
+    test('select at default vs moved; unknown key counts as default', () {
+      expect(notifier.state.isFilterAtDefault('type'), isTrue);
+      notifier.setSelected({
+        ...notifier.state.selected,
+        'type': ['manga'],
+      });
+      expect(notifier.state.isFilterAtDefault('type'), isFalse);
+      expect(notifier.state.isFilterAtDefault('missing'), isTrue);
+    });
+  });
 }

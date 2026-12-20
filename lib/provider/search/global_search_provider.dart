@@ -47,6 +47,7 @@ class GlobalSearchAggregate {
     required this.total,
     required this.failed,
     this.failedPackages = const [],
+    this.pendingPackages = const [],
     this.pages = 1,
     this.hasMore = false,
     this.more = const {},
@@ -67,6 +68,9 @@ class GlobalSearchAggregate {
   /// Package names behind [failed], so a retry can invalidate the right
   /// providers instead of guessing from the label.
   final List<String> failedPackages;
+
+  /// Packages with a request still out, in scope order (By-source rows).
+  final List<String> pendingPackages;
 
   /// Deepest page any source has been asked for — drives the skeleton row
   /// (`pages > 1 && isPending` means a fetch beyond page one is out).
@@ -174,6 +178,7 @@ final globalSearchAggregateProvider =
       final entries = <GlobalSearchEntry>[];
       final failedPackages = <String>[];
       final failedNames = <String>[];
+      final pendingPackages = <String>[];
       final more = <String, bool>{};
       var done = 0;
       var maxDepth = 1;
@@ -227,7 +232,11 @@ final globalSearchAggregateProvider =
         // last requested page still contributed something (a source whose
         // first page came back empty — or errored — is done).
         more[pkg] = lastPageYielded;
-        if (settled) done++;
+        if (settled) {
+          done++;
+        } else {
+          pendingPackages.add(pkg);
+        }
       }
 
       final pending = done < packages.length;
@@ -238,6 +247,7 @@ final globalSearchAggregateProvider =
         total: packages.length,
         failed: failedNames,
         failedPackages: failedPackages,
+        pendingPackages: pendingPackages,
         pages: maxDepth,
         more: more,
         hasMore: !pending && entries.isNotEmpty && more.values.any((v) => v),

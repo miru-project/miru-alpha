@@ -508,6 +508,12 @@ class SearchPageNotifier extends _$SearchPageNotifier {
     MiruSettings.setSettingSync(SettingKey.searchHistory, jsonEncode(next));
   }
 
+  /// Puts back a list taken from [SearchPageState.history] (undo).
+  void restoreHistory(List<String> history) {
+    state = state.copyWith(history: history);
+    MiruSettings.setSettingSync(SettingKey.searchHistory, jsonEncode(history));
+  }
+
   void clearHistory() {
     state = state.copyWith(history: const []);
     MiruSettings.setSettingSync(

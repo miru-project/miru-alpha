@@ -1,20 +1,27 @@
 import 'package:forui/forui.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:miru_alpha/model/model.dart';
+import 'package:miru_alpha/model/user_data.dart';
 import 'package:miru_alpha/provider/home/favorite_page_provider.dart';
 import 'package:miru_alpha/provider/home/history_page_provider.dart';
-import 'package:miru_alpha/model/user_data.dart';
 import 'package:miru_alpha/provider/search/search_page_provider.dart';
+import 'package:miru_alpha/ui/core/core/toast.dart';
+import 'package:miru_alpha/ui/core/dialog/dialog.dart';
+import 'package:miru_alpha/ui/core/widget/miru_dialog.dart';
 import 'package:miru_alpha/ui/features/history_favorite/shared/list_helpers.dart';
-import 'package:miru_alpha/utils/watch/history_session.dart';
-import 'package:miru_alpha/ui/features/search/widget/search_filter_controls.dart';
+import 'package:miru_alpha/ui/features/search/widget/search_forui.dart';
+import 'package:miru_alpha/ui/features/search/widget/search_settings_sheet.dart';
 import 'package:miru_alpha/utils/core/i18n.dart';
+import 'package:miru_alpha/utils/watch/history_session.dart';
 
-/// The state shown while a query is being typed but not yet submitted:
-/// Recent Searches (the only history surface, six entries), the matching
-/// History / Favorite entries, and the query's scope / content-type / sort
-/// filters at the bottom.
-class MobileSearchSuggest extends HookConsumerWidget {
+/// `/search/input` before a query is submitted.
+///
+/// Empty field: where the search runs (scope / content types, both open the
+/// search settings sheet) and Recent Searches. Typing: the submit row, the
+/// recents that match, and the matching History / Favorite entries.
+/// forui tile groups throughout, so every row shares one icon column.
+class MobileSearchSuggest extends ConsumerWidget {
   const MobileSearchSuggest({
     super.key,
     required this.query,
@@ -28,23 +35,24 @@ class MobileSearchSuggest extends HookConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final state = ref.watch(searchPageProvider);
     final notifier = ref.read(searchPageProvider.notifier);
+    final colors = context.theme.colors;
     final needle = query.trim().toLowerCase();
+    final typing = needle.isNotEmpty;
 
-    // One history surface: Recent Searches, truncated to six entries. There is
-    // no separate "Suggestions" section — with a query typed it would just
-    // repeat the same list filtered by the needle.
-    final recents = state.history.take(6).toList();
+    final recents = state.history
+        .where((e) => !typing || e.toLowerCase().contains(needle))
+        .take(6)
+        .toList();
 
-    // The Library halves of the same search: the History and Favorite rows
-    // whose titles contain the needle, so one query reaches every shelf.
-    final histories = needle.isEmpty
+    // the Library halves of the same search
+    final histories = !typing
         ? const <History>[]
         : ref
               .watch(historyPageProvider.select((s) => s.history))
               .where((e) => e.title.toLowerCase().contains(needle))
               .take(4)
               .toList();
-    final favorites = needle.isEmpty
+    final favorites = !typing
         ? const <Favorite>[]
         : ref
               .watch(favoritePageProvider.select((s) => s.favorites))
@@ -52,249 +60,197 @@ class MobileSearchSuggest extends HookConsumerWidget {
               .take(4)
               .toList();
 
-    return ListView(
-      padding: const EdgeInsets.fromLTRB(0, kSearchHeaderGap, 0, 32),
-      children: [
-        if (recents.isNotEmpty) ...[
-          SearchSection(
-            title: 'extension.recent_searches'.i18n,
-            trailing: FTappable(
-              onPress: notifier.clearHistory,
-              child: Padding(
-                padding: const EdgeInsets.symmetric(vertical: 2),
-                child: Text(
-                  'history_tools.clear_all'.i18n,
-                  style: context.theme.typography.body.xs.copyWith(
-                    color: context.theme.colors.mutedForeground,
-                  ),
-                ),
+    // single remove: no prompt, undo toast
+    void remove(String entry) {
+      final before = state.history;
+      notifier.removeHistory(entry);
+      showUndoToast(
+        title: 'search.removed_query'.i18n.fill({'query': entry}),
+        icon: FLucideIcons.history,
+        onUndo: () => notifier.restoreHistory(before),
+      );
+    }
+
+    // bulk: one confirm naming the count
+    Future<void> clearAll() async {
+      final count = '${state.history.length}';
+      final ok = await showMiruDialog<bool>(
+        context: context,
+        builder: (context, style, animation) => MiruDialog(
+          style: style,
+          animation: animation,
+          direction: Axis.vertical,
+          title: Text('search.clear_history_title'.i18n.fill({'count': count})),
+          body: Text('search.clear_history_body'.i18n),
+          actions: [
+            FButton(
+              variant: .destructive,
+              onPress: () => Navigator.of(context).pop(true),
+              child: Text(
+                'search.clear_history_action'.i18n.fill({'count': count}),
               ),
             ),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                for (final entry in recents)
-                  _SuggestionTile(
-                    icon: FLucideIcons.clock,
-                    title: entry,
-                    onTap: () => onSubmit(entry),
-                    onRemove: () => notifier.removeHistory(entry),
-                  ),
-              ],
+            FButton(
+              variant: .outline,
+              onPress: () => Navigator.of(context).pop(false),
+              child: Text('common.cancel'.i18n),
             ),
-          ),
-          const SizedBox(height: kSearchSectionGap),
-        ],
-        if (histories.isNotEmpty) ...[
-          SearchSection(
-            title: 'common.history'.i18n,
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                for (final entry in histories)
-                  _LibraryTile(
-                    icon: FLucideIcons.history,
-                    title: entry.title,
-                    subtitle: findMeta(ref, entry.package)?.name,
-                    onTap: () => openHistoryWatchSession(
-                      context: context,
-                      ref: ref,
-                      history: entry,
-                    ),
-                  ),
-              ],
+          ],
+        ),
+      );
+      if (ok ?? false) notifier.clearHistory();
+    }
+
+    final sections = <Widget>[
+      if (typing)
+        FTileGroup(
+          children: [
+            FTile(
+              prefix: const Icon(FLucideIcons.search),
+              title: Text(
+                searchPlural(
+                  'search.search_in_sources',
+                  state.searchScopePackages.length,
+                ).i18n.fill({
+                  'query': query.trim(),
+                  'count': '${state.searchScopePackages.length}',
+                }),
+              ),
+              suffix: const Icon(FLucideIcons.cornerDownLeft),
+              onPress: () => onSubmit(query),
             ),
-          ),
-          const SizedBox(height: kSearchSectionGap),
-        ],
-        if (favorites.isNotEmpty) ...[
-          SearchSection(
-            title: 'favorite.name'.i18n,
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                for (final entry in favorites)
-                  _LibraryTile(
-                    icon: FLucideIcons.heart,
-                    title: entry.title,
-                    subtitle: findMeta(ref, entry.package)?.name,
-                    onTap: () {
-                      final meta = findMeta(ref, entry.package);
-                      if (meta != null) openDetail(context, meta, entry.url);
-                    },
-                  ),
-              ],
+          ],
+        )
+      else
+        FTileGroup(
+          label: Text('search.search_in'.i18n),
+          divider: .indented,
+          children: [
+            FTile(
+              prefix: const Icon(FLucideIcons.blocks),
+              title: Text('search.sources'.i18n),
+              details: Text(_scopeDetails(state)),
+              suffix: const Icon(FLucideIcons.chevronRight),
+              onPress: showSearchSettingsSheet,
             ),
-          ),
-          const SizedBox(height: kSearchSectionGap),
+            FTile(
+              prefix: const Icon(FLucideIcons.shapes),
+              title: Text('search.content_types'.i18n),
+              details: Text(_typeDetails(state)),
+              suffix: const Icon(FLucideIcons.chevronRight),
+              onPress: showSearchSettingsSheet,
+            ),
+          ],
+        ),
+      if (recents.isNotEmpty)
+        FTileGroup(
+          label: Text('extension.recent_searches'.i18n),
+          divider: .indented,
+          children: [
+            for (final entry in recents)
+              FTile(
+                style: SearchDeltas.compactSuffixTile,
+                prefix: Icon(
+                  FLucideIcons.history,
+                  color: colors.mutedForeground,
+                ),
+                title: Text(entry),
+                suffix: FButton.icon(
+                  variant: .ghost,
+                  semanticsLabel: 'common.delete'.i18n,
+                  onPress: () => remove(entry),
+                  child: Icon(FLucideIcons.x, color: colors.mutedForeground),
+                ),
+                onPress: () => onSubmit(entry),
+              ),
+            // bulk + rare: last row of its own list
+            if (!typing)
+              FTile(
+                variant: .destructive,
+                prefix: const Icon(FLucideIcons.trash2),
+                title: Text('search.clear_history'.i18n),
+                onPress: clearAll,
+              ),
+          ],
+        ),
+      if (histories.isNotEmpty)
+        FTileGroup(
+          label: Text('common.history'.i18n),
+          divider: .indented,
+          children: [
+            for (final entry in histories)
+              FTile(
+                prefix: const Icon(FLucideIcons.history),
+                title: Text(entry.title),
+                subtitle: _sourceName(ref, entry.package),
+                onPress: () => openHistoryWatchSession(
+                  context: context,
+                  ref: ref,
+                  history: entry,
+                ),
+              ),
+          ],
+        ),
+      if (favorites.isNotEmpty)
+        FTileGroup(
+          label: Text('favorite.name'.i18n),
+          divider: .indented,
+          children: [
+            for (final entry in favorites)
+              FTile(
+                prefix: const Icon(FLucideIcons.heart),
+                title: Text(entry.title),
+                subtitle: _sourceName(ref, entry.package),
+                onPress: () {
+                  final meta = findMeta(ref, entry.package);
+                  if (meta != null) openDetail(context, meta, entry.url);
+                },
+              ),
+          ],
+        ),
+    ];
+
+    return ListView(
+      padding: const EdgeInsets.fromLTRB(kSearchGutter, 8, kSearchGutter, 32),
+      children: [
+        for (var i = 0; i < sections.length; i++) ...[
+          if (i > 0) const SizedBox(height: 24),
+          sections[i],
         ],
-        // The query's filters, at the bottom of the page: which sources are
-        // queried, which content types count, and how hits are ordered.
-        SearchSection(
-          title: 'search.scope'.i18n,
-          trailing: SearchSectionCount(state.searchScopePackages.length),
-          child: SearchScopeSegmented(
-            value: state.scopeMode,
-            pinnedCount: state.existedPinnedExtensions.length,
-            allCount: state.visibleMetaData.length,
-            specificCount: state.specificPackages.length,
-            onChanged: notifier.setScopeMode,
-          ),
-        ),
-        const SizedBox(height: kSearchSectionGap),
-        SearchSection(
-          title: 'search.content_type'.i18n,
-          trailing: SearchSectionCount(state.contentTypes.length),
-          child: SearchContentTypeChips(
-            value: state.contentTypes,
-            onChanged: notifier.toggleContentType,
-          ),
-        ),
-        const SizedBox(height: kSearchSectionGap),
-        SearchSection(
-          title: 'search.sort_by'.i18n,
-          child: SearchSortPills(
-            value: state.sort,
-            onChanged: notifier.setSort,
-          ),
-        ),
       ],
     );
   }
-}
 
-/// One Library row in the suggest list: History or Favorite, with the source
-/// it belongs to as the muted trailing text.
-class _LibraryTile extends StatelessWidget {
-  const _LibraryTile({
-    required this.icon,
-    required this.title,
-    required this.onTap,
-    this.subtitle,
-  });
-
-  final IconData icon;
-  final String title;
-  final String? subtitle;
-  final VoidCallback onTap;
-
-  @override
-  Widget build(BuildContext context) {
-    final colors = context.theme.colors;
-    return Padding(
-      padding: const EdgeInsets.only(bottom: kSearchCardGap / 2),
-      child: FTappable(
-        onPress: onTap,
-        child: Container(
-          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 9),
-          decoration: BoxDecoration(
-            color: colors.secondary.withAlpha(50),
-            borderRadius: BorderRadius.circular(10),
-          ),
-          child: Row(
-            children: [
-              Icon(icon, size: 16, color: colors.mutedForeground),
-              const SizedBox(width: 10),
-              Expanded(
-                child: Text(
-                  title,
-                  style: TextStyle(fontSize: 13),
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                ),
-              ),
-              if (subtitle != null) ...[
-                Text(
-                  subtitle!,
-                  style: context.theme.typography.body.xs.copyWith(
-                    color: colors.mutedForeground,
-                  ),
-                ),
-                const SizedBox(width: 6),
-              ],
-              Icon(
-                FLucideIcons.arrowRight,
-                size: 14,
-                color: colors.mutedForeground,
-              ),
-            ],
-          ),
-        ),
-      ),
-    );
+  static Widget? _sourceName(WidgetRef ref, String package) {
+    final name = findMeta(ref, package)?.name;
+    return name == null ? null : Text(name);
   }
-}
 
-/// One tappable recent-search row: clock icon, label, and a remove button.
-class _SuggestionTile extends StatelessWidget {
-  const _SuggestionTile({
-    required this.icon,
-    required this.title,
-    required this.onTap,
-    this.onRemove,
-  });
+  static String _scopeDetails(SearchPageState state) =>
+      switch (state.scopeMode) {
+        SearchScopeMode.pinned => 'search.pinned_count'.i18n.fill({
+          'count': '${state.existedPinnedExtensions.length}',
+        }),
+        SearchScopeMode.all => 'search.all_count'.i18n.fill({
+          'count': '${state.visibleMetaData.length}',
+        }),
+        SearchScopeMode.specific => 'search.selected_short'.i18n.fill({
+          'count': '${state.specificPackages.length}',
+        }),
+      };
 
-  final IconData icon;
-  final String title;
-  final VoidCallback onTap;
-  final VoidCallback? onRemove;
-
-  @override
-  Widget build(BuildContext context) {
-    final colors = context.theme.colors;
-    return Padding(
-      padding: const EdgeInsets.only(bottom: kSearchCardGap / 2),
-      child: Row(
-        children: [
-          Expanded(
-            child: FTappable(
-              onPress: onTap,
-              child: Container(
-                padding: const EdgeInsets.symmetric(
-                  horizontal: 10,
-                  vertical: 9,
-                ),
-                decoration: BoxDecoration(
-                  color: colors.secondary.withAlpha(50),
-                  borderRadius: BorderRadius.circular(10),
-                ),
-                child: Row(
-                  children: [
-                    Icon(icon, size: 16, color: colors.mutedForeground),
-                    const SizedBox(width: 10),
-                    Expanded(
-                      child: Text(
-                        title,
-                        style: context.theme.typography.body.sm,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                      ),
-                    ),
-                    Icon(
-                      FLucideIcons.arrowRight,
-                      size: 14,
-                      color: colors.mutedForeground,
-                    ),
-                  ],
-                ),
-              ),
-            ),
-          ),
-          if (onRemove != null) ...[
-            FTappable(
-              onPress: onRemove,
-              child: Padding(
-                padding: const EdgeInsets.all(6),
-                child: Icon(
-                  FLucideIcons.x,
-                  size: 15,
-                  color: colors.mutedForeground,
-                ),
-              ),
-            ),
-          ],
-        ],
-      ),
-    );
+  static String _typeDetails(SearchPageState state) {
+    if (state.contentTypes.length == kSearchContentTypes.length) {
+      return 'search.all'.i18n;
+    }
+    return [
+      for (final type in kSearchContentTypes)
+        if (state.contentTypes.contains(type))
+          switch (type) {
+            ExtensionType.bangumi => 'search.tab_anime'.i18n,
+            ExtensionType.manga => 'search.tab_manga'.i18n,
+            _ => 'search.tab_novel'.i18n,
+          },
+    ].join(', ');
   }
 }

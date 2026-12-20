@@ -1,5 +1,4 @@
 import 'package:flutter_hooks/flutter_hooks.dart';
-import 'package:forui/forui.dart';
 import 'package:go_router/go_router.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
@@ -10,7 +9,7 @@ import 'package:miru_alpha/ui/features/search/mobile_search_results.dart';
 import 'package:miru_alpha/ui/features/search/mobile_search_suggest.dart';
 import 'package:miru_alpha/ui/features/search/widget/search_field.dart';
 import 'package:miru_alpha/ui/features/search/widget/search_page_header.dart';
-import 'package:miru_alpha/ui/features/search/widget/search_results_header.dart';
+import 'package:miru_alpha/ui/features/search/widget/search_forui.dart';
 import 'package:miru_alpha/utils/core/i18n.dart';
 
 /// The search page pushed as `/search/input`.
@@ -84,37 +83,30 @@ class MobileSearchInputPage extends HookConsumerWidget {
     }
 
     return MiruScaffold.mobile(
+      childPad: false,
       sliverHeaders: [
         searchHeaderSliver(
           context,
-          extent: onResults ? 148 : 116,
-          child: onResults
-              ? SearchResultsHeader(
-                  controller: controller,
-                  focusNode: focusNode,
-                  onSubmit: submit,
-                  onBack: backToQuery,
-                )
-              : SearchPageHeader(
-                  title: 'search.global_search'.i18n,
-                  field: searchField(
-                    controller: controller,
-                    focusNode: focusNode,
-                    autofocus: true,
-                    onSubmit: submit,
-                  ),
-                  trailing: FButton(
-                    variant: .ghost,
-                    size: .sm,
-                    mainAxisSize: .min,
-                    onPress: cancel,
-                    child: Text('common.cancel'.i18n),
-                  ),
-                ),
+          extent: kSearchHeaderExtent,
+          // back: results -> query, query -> leave (system back pops too)
+          child: SearchHeader(
+            onBack: onResults ? backToQuery : cancel,
+            title: searchField(
+              controller: controller,
+              focusNode: focusNode,
+              autofocus: !onResults,
+              onSubmit: submit,
+              hint: 'search.search_all_hint'.i18n,
+              style: SearchDeltas.field,
+            ),
+          ),
         ),
       ],
       body: onResults
-          ? MobileSearchResultsBody(query: submittedQuery.value)
+          ? MobileSearchResultsBody(
+              query: submittedQuery.value,
+              onEditSearch: backToQuery,
+            )
           : MobileSearchSuggest(query: text, onSubmit: submit),
     );
   }

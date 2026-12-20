@@ -14,7 +14,9 @@ Widget searchField({
   ValueChanged<String>? onChange,
   bool autofocus = false,
   String? hint,
+  FTextFieldStyleDelta style = const .context(),
 }) => FTextField(
+  style: style,
   autofocus: autofocus,
   focusNode: focusNode,
   maxLines: 1,

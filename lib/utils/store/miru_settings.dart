@@ -166,6 +166,7 @@ class MiruSettings {
     SettingKey.hiddenExtension: {}.toString(),
     SettingKey.searchHistory: '[]',
     SettingKey.recentExtensions: '[]',
+    SettingKey.pinnedFilters: '{}',
     SettingKey.showPageNumber: "false",
     SettingKey.novelReadingMode: "webToon",
     SettingKey.novelLineHeight: "1.6",
@@ -280,6 +281,40 @@ class MiruSettings {
       }
     } catch (_) {}
     return const [];
+  }
+
+  /// Filter keys pinned for extension [pkg], newest pin first.
+  static List<String> getPinnedFilters(String pkg) {
+    final raw = _settingsCache[SettingKey.pinnedFilters];
+    if (raw == null || raw.isEmpty) return const [];
+    try {
+      final decoded = jsonDecode(raw);
+      if (decoded is Map && decoded[pkg] is List) {
+        return (decoded[pkg] as List).map((e) => e.toString()).toList();
+      }
+    } catch (_) {}
+    return const [];
+  }
+
+  /// Pins [key] to the front of [pkg]'s filter menu, or unpins it.
+  static void togglePinnedFilter(String pkg, String key) {
+    Map<String, dynamic> all = {};
+    try {
+      final decoded = jsonDecode(
+        _settingsCache[SettingKey.pinnedFilters] ?? '{}',
+      );
+      if (decoded is Map) all = Map<String, dynamic>.from(decoded);
+    } catch (_) {}
+    final current = getPinnedFilters(pkg);
+    final next = current.contains(key)
+        ? current.where((k) => k != key).toList()
+        : [key, ...current];
+    if (next.isEmpty) {
+      all.remove(pkg);
+    } else {
+      all[pkg] = next;
+    }
+    setSettingSync(SettingKey.pinnedFilters, jsonEncode(all));
   }
 
   /// Pushes [pkg] to the front of the recent extensions list, dedupes, and
@@ -511,6 +546,9 @@ class SettingKey {
   // JSON array of package names, newest first, capped at [recentExtensionsMax].
   static const recentExtensions = 'RecentExtensions';
   static const recentExtensionsMax = 6;
+  // Filter sections the user pinned to the front of an extension's filter
+  // menu: JSON object {package: [filterKey, ...]}, newest pin first.
+  static const pinnedFilters = 'PinnedFilters';
   // Genre tags starred from a detail page's category chips, stored as a
   // JSON array of tag names.
   static const favoriteTags = 'FavoriteTags';

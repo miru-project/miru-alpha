@@ -56,28 +56,24 @@ class MiruGridTileLoadingBox extends StatelessWidget {
   }
 }
 
+/// Skeleton of [MiruMobileTile]: fills its grid cell (no inset, no fixed
+/// width) with the tile's own card radius, so it is the tile's exact size.
 class MobileTileLoadingBox extends StatelessWidget {
   const MobileTileLoadingBox({super.key, this.width, this.height});
   final double? width;
   final double? height;
   @override
   Widget build(BuildContext context) {
-    return Padding(
-      padding: EdgeInsetsGeometry.all(8),
-      child: Shimmer.fromColors(
-        baseColor: context.theme.colors.background,
-        highlightColor: context.theme.colors.secondary,
-        child: SizedBox(
-          width: width ?? 110,
-          height: height,
-          child: Container(
-            width: width ?? 110,
-            height: height,
-            decoration: BoxDecoration(
-              color: context.theme.colors.mutedForeground,
-              borderRadius: BorderRadius.circular(10),
-            ),
-          ),
+    final colors = context.theme.colors;
+    return Shimmer.fromColors(
+      baseColor: colors.muted,
+      highlightColor: colors.background,
+      child: Container(
+        width: width,
+        height: height,
+        decoration: BoxDecoration(
+          color: colors.muted,
+          borderRadius: context.theme.cardStyle.decoration.borderRadius,
         ),
       ),
     );

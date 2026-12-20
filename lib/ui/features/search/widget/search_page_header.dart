@@ -17,42 +17,6 @@ SliverPersistentHeaderDelegate searchHeaderSliver(
   child: ColoredBox(color: context.theme.colors.background, child: child),
 );
 
-/// Title + field row, shared by the search tab and the pushed input page.
-///
-/// The two screens differ only in which field they show and what sits next to
-/// it, so the block lives here instead of being drawn twice. On the tab the two
-/// halves are separate slivers (the title one collapses on scroll), so
-/// [SearchPageTitle] and [SearchFieldRow] exist on their own as well.
-class SearchPageHeader extends StatelessWidget {
-  const SearchPageHeader({
-    super.key,
-    required this.field,
-    this.trailing,
-    this.title,
-  });
-
-  /// The field: a [SearchFieldStub] on the tab, the editable field on the
-  /// pushed page.
-  final Widget field;
-
-  /// Trailing action (Cancel) — omitted when the field is only a tap target.
-  final Widget? trailing;
-
-  /// Heading override; `null` keeps [SearchPageTitle]'s plain "Search". The
-  /// pushed input page names the aggregate flow it runs ("Global Search").
-  final String? title;
-
-  @override
-  Widget build(BuildContext context) => Column(
-    mainAxisSize: MainAxisSize.min,
-    crossAxisAlignment: CrossAxisAlignment.stretch,
-    children: [
-      SearchPageTitle(title: title),
-      SearchFieldRow(field: field, trailing: trailing),
-    ],
-  );
-}
-
 /// The big heading word ("Search" by default), drawn with the same
 /// [SnapSheetHeader] the Settings, Library and Extension pages use — one
 /// heading language across the app.

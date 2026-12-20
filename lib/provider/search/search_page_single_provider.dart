@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart';
 import 'dart:async';
 
 import 'package:miru_alpha/miru_core/network.dart';
@@ -69,33 +70,13 @@ class SingleSearchPageState {
     );
   }
 
-  /// Human-readable summary of every active filter selection, joining the
-  /// selected option labels (in [filterOrder]) for the filtered-state chip row.
-  ///
-  /// A text filter has no option map to translate through, so its raw value is
-  /// the label — without this branch the typed text would never appear in the
-  /// summary chip.
-  List<String> get filterSummary {
-    final List<String> selectedLabels = [];
-    for (final key in filterOrder) {
-      final extFilter = filter[key];
-      if (extFilter == null) continue;
-      final selectedOptionKeys = selected[key];
-      if (selectedOptionKeys == null || selectedOptionKeys.isEmpty) continue;
-
-      final view = ExtensionFilterView.from(extFilter);
-      if (view.isText) {
-        selectedLabels.addAll(selectedOptionKeys);
-        continue;
-      }
-      final labelByKey = {for (final o in view.options) o.key: o.label};
-      for (final optionKey in selectedOptionKeys) {
-        if (labelByKey.containsKey(optionKey)) {
-          selectedLabels.add(labelByKey[optionKey]!);
-        }
-      }
-    }
-    return selectedLabels;
+  /// Whether [key] still holds its extension-declared default (order of a
+  /// multi-select ignored). A filter the user moved off its default is
+  /// "set" in the chip row.
+  bool isFilterAtDefault(String key) {
+    final f = filter[key];
+    if (f == null) return true;
+    return filterValueIsDefault(f, selected[key] ?? const <String>[]);
   }
 
   /// Flattened wire format of the current selection: single-select keys map to
@@ -135,6 +116,40 @@ class SingleSearchPageState {
     }
     return s;
   }
+}
+
+/// Returns the default selection for a raw filter, covering all four filter
+/// kinds: the pre-selected option for selects, the default list for
+/// multi-selects, the [defaultMin, defaultMax] pair for ranges, and the
+/// default string for text filters.
+List<String> defaultFilterSelection(ExtensionFilter filter) {
+  switch (filter.whichKind()) {
+    case pb.ExtensionFilter_Kind.select:
+      final d = filter.select.default_2;
+      return d.isEmpty ? [] : [d];
+    case pb.ExtensionFilter_Kind.multiSelect:
+      return List.from(filter.multiSelect.default_4);
+    case pb.ExtensionFilter_Kind.range:
+      return [
+        filter.range.defaultMin.toString(),
+        filter.range.defaultMax.toString(),
+      ];
+    case pb.ExtensionFilter_Kind.text:
+      final d = filter.text.default_2;
+      return d.isEmpty ? [] : [d];
+    case pb.ExtensionFilter_Kind.notSet:
+      return const [];
+  }
+}
+
+/// Whether [value] equals [filter]'s declared default: ranges compare in
+/// order (`[from, to]`), option lists as sets.
+bool filterValueIsDefault(ExtensionFilter filter, List<String> value) {
+  final def = defaultFilterSelection(filter);
+  if (filter.whichKind() == pb.ExtensionFilter_Kind.range) {
+    return listEquals(value, def);
+  }
+  return value.length == def.length && value.toSet().containsAll(def);
 }
 
 /// Per-extension search provider backing the `/search/single` page.
@@ -260,7 +275,7 @@ class SearchPageSingleProvider extends _$SearchPageSingleProvider {
     final Map<String, List<String>> newSelected = Map.from(state.selected);
     for (final key in m.keys) {
       if (newSelected[key] == null || newSelected[key]!.isEmpty) {
-        final def = _defaultSelection(m[key]!);
+        final def = defaultFilterSelection(m[key]!);
         newSelected[key] = def;
       }
     }
@@ -269,30 +284,6 @@ class SearchPageSingleProvider extends _$SearchPageSingleProvider {
       filterOrder: m.keys.toList(),
       selected: newSelected,
     );
-  }
-
-  /// Returns the default selection for a raw filter, covering all four filter
-  /// kinds: the pre-selected option for selects, the default list for
-  /// multi-selects, the [defaultMin, defaultMax] pair for ranges, and the
-  /// default string for text filters.
-  List<String> _defaultSelection(ExtensionFilter filter) {
-    switch (filter.whichKind()) {
-      case pb.ExtensionFilter_Kind.select:
-        final d = filter.select.default_2;
-        return d.isEmpty ? [] : [d];
-      case pb.ExtensionFilter_Kind.multiSelect:
-        return List.from(filter.multiSelect.default_4);
-      case pb.ExtensionFilter_Kind.range:
-        return [
-          filter.range.defaultMin.toString(),
-          filter.range.defaultMax.toString(),
-        ];
-      case pb.ExtensionFilter_Kind.text:
-        final d = filter.text.default_2;
-        return d.isEmpty ? [] : [d];
-      case pb.ExtensionFilter_Kind.notSet:
-        return const [];
-    }
   }
 
   void addFileNotifier(Map<String, ExtensionFilter> m) =>
@@ -357,17 +348,23 @@ class SearchPageSingleProvider extends _$SearchPageSingleProvider {
 
   /// Sets a numeric [RangeFilter] value, clamping [from]/[to] to the filter's
   /// declared bounds. Range selections bypass the select/multi count limits.
-  void setRangeFilter(String key, int from, int to) {
+  ///
+  /// The wire value is `[from, to]` and no layer behind the app validates it
+  /// (the Go runtime hands extensions raw strings), so an inverted range is
+  /// refused here: returns false and leaves the selection unchanged.
+  bool setRangeFilter(String key, int from, int to) {
     final filter = state.filter[key];
     if (filter == null || filter.whichKind() != pb.ExtensionFilter_Kind.range) {
-      return;
+      return false;
     }
     final r = filter.range;
     final fromClamped = from.clamp(r.min, r.max);
     final toClamped = to.clamp(r.min, r.max);
+    if (fromClamped > toClamped) return false;
     final newSelected = Map<String, List<String>>.from(state.selected);
     newSelected[key] = [fromClamped.toString(), toClamped.toString()];
     state = state.copyWith(selected: newSelected);
+    return true;
   }
 
   /// Resets a single filter key back to its extension-declared default.
@@ -375,7 +372,7 @@ class SearchPageSingleProvider extends _$SearchPageSingleProvider {
     final filter = state.filter[key];
     if (filter == null) return;
     final newSelected = Map<String, List<String>>.from(state.selected);
-    newSelected[key] = _defaultSelection(filter);
+    newSelected[key] = defaultFilterSelection(filter);
     state = state.copyWith(selected: newSelected);
   }
 
@@ -449,7 +446,7 @@ class SearchPageSingleProvider extends _$SearchPageSingleProvider {
   Future<void> clearFiltersToDefault() async {
     final Map<String, List<String>> defaultSelected = {};
     for (final key in state.filterOrder) {
-      defaultSelected[key] = _defaultSelection(state.filter[key]!);
+      defaultSelected[key] = defaultFilterSelection(state.filter[key]!);
     }
 
     bool changed = false;

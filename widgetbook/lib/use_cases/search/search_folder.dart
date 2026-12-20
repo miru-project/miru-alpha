@@ -6,9 +6,9 @@
 /// - filter_dialog_shell_test -> SearchFilterDialog
 /// - filter_select_controls_test -> FilterSelectField, FilterMultiSelectField
 /// - filter_text_field_test -> FilterTextField, ExtensionFilterBody
-/// - mobile_filter_summary_chip_test -> MobileFilterSummaryChip
+/// - single-source filters -> SingleFilterBar + its sheets
 /// - mobile_search_page_test -> MobileSearchPage, MobileSearchInputPage,
-///   MobileSearchResultsBody, MobileSearchScopeSummary, settings sheet
+///   MobileSearchResultsBody, settings sheet
 /// - search_desktop_content_repro_test / search_view_widget_test -> SearchView
 ///
 /// Skipped states (behaviour-only or no renderable fake):
@@ -62,13 +62,17 @@ import 'package:miru_alpha/ui/features/search/widget/desktop_search_list_tile.da
 import 'package:miru_alpha/ui/features/search/widget/filter_dialog_panel.dart';
 import 'package:miru_alpha/ui/features/search/widget/filter_select_controls.dart';
 import 'package:miru_alpha/ui/features/search/widget/filter_text_tile.dart';
-import 'package:miru_alpha/ui/features/search/widget/mobile_filter_summary_chip.dart';
+import 'package:miru_alpha/ui/features/search/widget/single_filter_bar.dart';
 import 'package:miru_alpha/ui/features/search/widget/search_filter_dialog.dart';
 import 'package:miru_alpha/ui/features/search/widget/search_page_header.dart';
-import 'package:miru_alpha/ui/features/search/widget/search_results_header.dart';
+import 'package:miru_alpha/ui/features/search/widget/search_field.dart';
+import 'package:miru_alpha/ui/features/search/widget/search_forui.dart';
 import 'package:miru_alpha/ui/features/search/widget/search_settings_sheet.dart';
 import 'package:miru_alpha/utils/router/router_util.dart';
 import 'package:miru_alpha/utils/store/miru_settings.dart';
+import 'package:miru_alpha/ui/features/search/widget/search_grid_loading.dart';
+import 'package:miru_alpha/ui/features/search/widget/search_grid_view.dart';
+import 'package:miru_alpha/ui/core/grid_view/index.dart';
 import 'package:widgetbook/widgetbook.dart';
 
 import '../use_case_harness.dart';
@@ -90,11 +94,11 @@ WidgetbookFolder buildSearchMirroredFolder() {
       _filterMultiSelectComponent(),
       _filterTextFieldComponent(),
       _filterBodyComponent(),
-      _summaryChipComponent(),
+      _singleFilterBarComponent(),
+      _singleGridComponent(),
       _mobileSearchPageComponent(),
       _mobileSearchInputComponent(),
       _searchResultsComponent(),
-      _scopeSummaryComponent(),
       _settingsSheetComponent(),
       _searchViewComponent(),
     ],
@@ -565,52 +569,91 @@ WidgetbookComponent _filterBodyComponent() {
 }
 
 // ---------------------------------------------------------------------------
-// mobile_filter_summary_chip_test
+// single-source filter bar (mobile /search/single)
 // ---------------------------------------------------------------------------
 
-WidgetbookComponent _summaryChipComponent() {
+WidgetbookComponent _singleFilterBarComponent() {
+  Widget story(Map<String, List<String>> selected, {String? open}) =>
+      _singleScope(
+        filters: _barFilters(),
+        selected: {..._barDefaults(), ...selected},
+        child: PhoneFrame(child: _FilterBarScreen(open: open)),
+      );
+  const set = {
+    'genre': ['fantasy', 'drama'],
+    'tags': ['tag-002', 'tag-017', 'tag-031'],
+    'year': ['2005', '2010'],
+  };
   return WidgetbookComponent(
-    name: 'MobileFilterSummaryChip',
+    name: 'SingleFilterBar (mobile /search/single)',
     useCases: [
       WidgetbookUseCase(
-        name: 'Two selected (labels only)',
-        builder: (context) => catalogFrame(
-          _singleScope(
-            filters: {'genre': _multi(_genreOptions, title: 'Genre')},
-            selected: const {
-              'genre': ['action', 'comedy'],
-            },
-            child: _summaryHeader(),
+        name: 'All at default',
+        builder: (context) => story(const {}),
+      ),
+      WidgetbookUseCase(
+        name: '3 set (set chips first, count + clear)',
+        builder: (context) => story(set),
+      ),
+      WidgetbookUseCase(
+        name: 'Menu from Genre chip (toggles)',
+        builder: (context) => story(set, open: 'genre'),
+      ),
+      WidgetbookUseCase(
+        name: 'Menu from Tags chip (240, search field)',
+        builder: (context) => story(set, open: 'tags'),
+      ),
+      WidgetbookUseCase(
+        name: 'Menu from Year chip (range)',
+        builder: (context) => story(set, open: 'year'),
+      ),
+      WidgetbookUseCase(
+        name: 'Filters -> menu (all inline)',
+        builder: (context) => story(set, open: '*'),
+      ),
+    ],
+  );
+}
+
+/// Loading skeleton vs result tiles on the shared mobile grid: the two
+/// stories must line up cell for cell.
+WidgetbookComponent _singleGridComponent() {
+  Widget frame(Widget grid) => PhoneFrame(
+    child: Builder(
+      builder: (context) => ColoredBox(
+        color: context.theme.colors.background,
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(16, 16, 16, 0),
+          child: grid,
+        ),
+      ),
+    ),
+  );
+  return WidgetbookComponent(
+    name: 'Single-source grid (mobile)',
+    useCases: [
+      WidgetbookUseCase(
+        name: 'Loading skeleton',
+        builder: (context) => frame(
+          HookBuilder(
+            builder: (context) => SearchGridLoadingWidget(
+              scrollController: useScrollController(),
+            ),
           ),
         ),
       ),
       WidgetbookUseCase(
-        name: 'Four selected (+2 badge)',
-        builder: (context) => catalogFrame(
-          _singleScope(
-            filters: {'genre': _multi(_genreOptions, title: 'Genre')},
-            selected: const {
-              'genre': ['action', 'comedy', 'drama', 'fantasy'],
-            },
-            child: _summaryHeader(),
-          ),
-        ),
-      ),
-      WidgetbookUseCase(
-        name: 'Long labels (+1, header intact)',
-        builder: (context) => catalogFrame(
-          _singleScope(
-            filters: {
-              'genre': _multi(const {
-                'a': 'Unboundedly long option label',
-                'b': 'Another very long option label',
-                'c': 'Third long option label',
-              }, title: 'Genre'),
-            },
-            selected: const {
-              'genre': ['a', 'b', 'c'],
-            },
-            child: _summaryHeader(),
+        name: 'Result tiles',
+        builder: (context) => frame(
+          GridView.builder(
+            padding: EdgeInsets.zero,
+            gridDelegate: kSearchMobileGridDelegate,
+            itemCount: 8,
+            itemBuilder: (context, i) => MiruMobileTile(
+              title: 'Frieren ${i + 1}',
+              subtitle: 'Ep ${i + 1}',
+              imageUrl: 'https://picsum.photos/seed/sg$i/240/360',
+            ),
           ),
         ),
       ),
@@ -618,24 +661,87 @@ WidgetbookComponent _summaryChipComponent() {
   );
 }
 
-/// The `/search/single` header row the chip lives in: fixed back-button box,
-/// flexible title, then the summary. Overflowing this row is what the chip
-/// must never do.
-Widget _summaryHeader() {
-  return SizedBox(
-    width: 383,
-    height: 40,
-    child: Row(
-      children: [
-        const SizedBox(width: 52),
-        const Expanded(
-          child: Text('ExampleB (Go variant)', overflow: TextOverflow.ellipsis),
+Map<String, ExtensionFilter> _barFilters() => {
+  'genre': _multi(_genreOptions, title: 'Genre'),
+  'tags': ExtensionFilter()
+    ..multiSelect = (MultiSelectFilter()
+      ..title = 'Tags'
+      ..min = 0
+      ..max = 10
+      ..options.addAll({
+        for (var i = 1; i <= 240; i++)
+          'tag-${i.toString().padLeft(3, '0')}': (FilterOption()
+            ..label = 'Tag ${i.toString().padLeft(3, '0')}'),
+      })),
+  'status': _select(const {
+    'all': 'All',
+    'airing': 'Airing',
+    'finished': 'Finished',
+  }, def: 'all'),
+  'studio': _select({
+    for (var i = 1; i <= 40; i++)
+      's$i': 'Studio ${i.toString().padLeft(2, '0')}',
+  }, title: 'Studio'),
+  'year': _range(),
+  'uploader': _text(),
+};
+
+Map<String, List<String>> _barDefaults() => {
+  for (final e in _barFilters().entries) e.key: defaultFilterSelection(e.value),
+};
+
+/// The mobile `/search/single` chrome from its public pieces: SearchHeader,
+/// the field, then SingleFilterBar. [open] opens the filter menu after the
+/// first frame ('*' = top, a key = scrolled to that filter).
+class _FilterBarScreen extends HookWidget {
+  const _FilterBarScreen({this.open});
+
+  final String? open;
+
+  @override
+  Widget build(BuildContext context) {
+    final controller = useTextEditingController(text: 'Frieren');
+    useEffect(() {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (!context.mounted || open == null) return;
+        showSingleFilterMenu(context, focus: open == '*' ? null : open);
+      });
+      return null;
+    }, const []);
+    return ColoredBox(
+      color: context.theme.colors.background,
+      child: SafeArea(
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            const SearchHeader(
+              onBack: _noop,
+              title: Text('ExampleA'),
+              suffixes: [SingleFilterHeaderAction()],
+            ),
+            Padding(
+              padding: const EdgeInsets.fromLTRB(
+                kSearchGutter,
+                8,
+                kSearchGutter,
+                0,
+              ),
+              child: searchField(
+                controller: controller,
+                onSubmit: (_) {},
+                style: SearchDeltas.field,
+              ),
+            ),
+            const SingleFilterBar(),
+            const Spacer(),
+          ],
         ),
-        MobileFilterSummaryChip(onTap: () {}),
-      ],
-    ),
-  );
+      ),
+    );
+  }
 }
+
+void _noop() {}
 
 // ---------------------------------------------------------------------------
 // mobile_search_page_test
@@ -778,7 +884,7 @@ WidgetbookComponent _searchResultsComponent() {
 }
 
 /// The results state of `/search/input`, composed from the page's own public
-/// pieces: the results header sliver over `MobileSearchResultsBody`.
+/// pieces: the forui SearchHeader sliver over `MobileSearchResultsBody`.
 class _ResultsScreen extends HookConsumerWidget {
   const _ResultsScreen();
 
@@ -790,48 +896,22 @@ class _ResultsScreen extends HookConsumerWidget {
       sliverHeaders: [
         searchHeaderSliver(
           context,
-          extent: 148,
-          child: SearchResultsHeader(
-            controller: controller,
-            focusNode: focusNode,
-            onSubmit: (value) {},
+          extent: kSearchHeaderExtent,
+          child: SearchHeader(
             onBack: () {},
+            title: searchField(
+              controller: controller,
+              focusNode: focusNode,
+              onSubmit: (value) {},
+              style: SearchDeltas.field,
+            ),
           ),
         ),
       ],
+      childPad: false,
       body: const MobileSearchResultsBody(query: 'Frieren'),
     );
   }
-}
-
-WidgetbookComponent _scopeSummaryComponent() {
-  return WidgetbookComponent(
-    name: 'MobileSearchScopeSummary',
-    useCases: [
-      WidgetbookUseCase(
-        name: 'All-sources scope pill',
-        builder: (context) => catalogFrame(
-          _tabScope(
-            theme: context.theme,
-            metas: _demoSources(),
-            child: _scopePillBox(),
-          ),
-        ),
-      ),
-      WidgetbookUseCase(
-        name: 'Pinned scope pill',
-        builder: (context) => catalogFrame(
-          _tabScope(
-            theme: context.theme,
-            metas: _demoSources(),
-            pinned: const {'a.pkg'},
-            scopeMode: SearchScopeMode.pinned,
-            child: _scopePillBox(),
-          ),
-        ),
-      ),
-    ],
-  );
 }
 
 WidgetbookComponent _settingsSheetComponent() {
@@ -1208,9 +1288,6 @@ Widget _panelBox(double width) =>
     SizedBox(width: width, child: const ExtensionFilterPanel());
 
 Widget _bodyBox() => SizedBox(width: 420, child: const ExtensionFilterBody());
-
-Widget _scopePillBox() =>
-    SizedBox(width: 380, child: const MobileSearchScopeSummary());
 
 /// Live single-select holder so the segmented thumb and the narrow fallback
 /// react to taps the way `onChanged` reporting does in the tests.

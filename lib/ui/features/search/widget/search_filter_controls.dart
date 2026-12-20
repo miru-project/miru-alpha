@@ -186,23 +186,6 @@ double searchSourceFilterBarExtent(BuildContext context) {
   return 45 * scale;
 }
 
-/// The muted "N Selected" counter (suggest page sections).
-class SearchSectionCount extends StatelessWidget {
-  const SearchSectionCount(this.value, {super.key});
-
-  final int value;
-
-  @override
-  Widget build(BuildContext context) {
-    return Text(
-      'search.selected_count'.i18n.fill({'count': '$value'}),
-      style: context.theme.typography.body.xs.copyWith(
-        color: context.theme.colors.mutedForeground,
-      ),
-    );
-  }
-}
-
 /// Wrapping pill strip: every filter group on the search screens is one of
 /// these, so the strip's gap lives in a single place.
 class SearchPillStrip extends StatelessWidget {
@@ -355,17 +338,6 @@ IconData searchSourceSortIcon(SearchSourceSort sort) => switch (sort) {
   SearchSourceSort.lang => FLucideIcons.languages,
 };
 
-/// forui's palette has no semantic "success" colour, so the "this source is
-/// healthy" dot keeps one named green instead of a literal in every card.
-const Color kSearchStatusDot = Color(0xFF34D399);
-
-/// Search result card aspect ratio: width / height = 0.65, matching the
-/// single-extension grid's `MiruMobileTile` poster ratio.
-const double kSearchCardAspectRatio = 0.65;
-
-/// Skeleton cards appended to the relevance grid while the next page loads.
-const int kSearchSkeletonCount = 4;
-
 /// Extension versions already carry their own "v" (manifest publishes "v2.0.0",
 /// not "2.0.0"), so prefixing one more turned every card into "vv2.0.0".
 String searchVersionLabel(String version) {
@@ -375,12 +347,10 @@ String searchVersionLabel(String version) {
 }
 
 /// Vertical rhythm shared by every search screen: 20 between sections, 8 from
-/// a section header to its content, 8 between sibling cards, 6 under the page
-/// header. Named here so the pages stop inventing their own gaps.
+/// a section header to its content, 8 between sibling cards. Named here so the pages stop inventing their own gaps.
 const double kSearchSectionGap = 20;
 const double kSearchLabelGap = 8;
 const double kSearchCardGap = 8;
-const double kSearchHeaderGap = 6;
 
 /// A labelled block: [SearchSectionHeader] with its content [kSearchLabelGap]
 /// below. Every section on the search screens is this shape, so the pair is
@@ -496,6 +466,7 @@ class SearchPill extends StatelessWidget {
     this.leading,
     this.icon,
     this.minHeight = 28,
+    this.tag = false,
   });
 
   final String label;
@@ -509,9 +480,15 @@ class SearchPill extends StatelessWidget {
   /// pass 44 so the touch target meets the mobile minimum.
   final double minHeight;
 
+  /// Filter-menu toggle sized like forui's multi-select tag on touch
+  /// (body.sm, 34 tall as measured in a widget test, 10 sides): Type / Status pills match
+  /// the Genre field's tags in the same sheet.
+  final bool tag;
+
   @override
   Widget build(BuildContext context) {
     final typography = context.theme.typography;
+    final base = tag ? typography.body.sm : typography.body.xs2;
     return FButton(
       variant: selected ? .primary : .outline,
       onPress: onTap,
@@ -528,7 +505,7 @@ class SearchPill extends StatelessWidget {
       // borrows the button's color and keeps only xs2's metrics from
       // typography.
       builder: (context, style, textStyle, iconStyle, progressStyle, child) {
-        final labelStyle = typography.body.xs2.copyWith(
+        final labelStyle = base.copyWith(
           fontWeight: selected ? FontWeight.w600 : FontWeight.w500,
           color: textStyle.color ?? context.theme.colors.foreground,
         );
@@ -585,10 +562,10 @@ class SearchPill extends StatelessWidget {
         contentStyle: FButtonContentStyleDelta.delta(
           // Height comes from the content box, which is what keeps FORUI's
           // 44px touch minimum from inflating every pill in the strip.
-          constraints: BoxConstraints(minHeight: minHeight),
+          constraints: BoxConstraints(minHeight: tag ? 34 : minHeight),
           // Horizontal only: a vertical value would fight minHeight.
           padding: EdgeInsetsGeometryDelta.value(
-            const EdgeInsets.symmetric(horizontal: 11),
+            EdgeInsets.symmetric(horizontal: tag ? 10 : 11),
           ),
         ),
       ),
@@ -638,17 +615,6 @@ String searchSortLabel(SearchSortMode mode) => switch (mode) {
   SearchSortMode.relevance => 'search.sort_relevance'.i18n,
   SearchSortMode.latest => 'search.sort_latest'.i18n,
   SearchSortMode.sourcePriority => 'search.sort_source_priority'.i18n,
-};
-
-/// Short human label of the active scope, used by the "scope" indicator.
-String searchScopeLabel(SearchPageState state) => switch (state.scopeMode) {
-  SearchScopeMode.pinned =>
-    '${'extension.pinned'.i18n} (${state.existedPinnedExtensions.length})',
-  SearchScopeMode.all => 'search.all_extensions'.i18n.fill({
-    'count': '${state.visibleMetaData.length}',
-  }),
-  SearchScopeMode.specific =>
-    '${'search.scope_specific'.i18n} (${state.specificPackages.length})',
 };
 
 /// One row of a [showSearchOptionSheet].
