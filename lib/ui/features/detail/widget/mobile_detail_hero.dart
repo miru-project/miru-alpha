@@ -1,28 +1,24 @@
-import 'package:collection/collection.dart';
 import 'package:extended_image/extended_image.dart';
 // The selection's plain text arrives as `SelectedContent`, which lives in
 // flutter/rendering and is not re-exported by material_ui's widget chain.
 import 'package:flutter/rendering.dart' show SelectedContent;
 import 'package:flutter_hooks/flutter_hooks.dart';
 import 'package:forui/forui.dart';
-import 'package:go_router/go_router.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:miru_alpha/model/extension_meta_data.dart';
 import 'package:miru_alpha/model/index.dart';
-import 'package:miru_alpha/provider/detail_page_provider.dart';
 import 'package:miru_alpha/provider/detial_provider.dart';
 import 'package:miru_alpha/ui/core/index.dart';
 import 'package:miru_alpha/ui/core/widget/miru_card.dart';
+import 'package:miru_alpha/ui/features/detail/widget/detail_resume.dart';
 import 'package:miru_alpha/ui/features/detail/widget/detail_tag_chips.dart';
 import 'package:miru_alpha/ui/features/detail/widget/desktop_detail_image_view.dart';
 import 'package:miru_alpha/ui/features/extension/widget/text_cover.dart';
 import 'package:miru_alpha/ui/features/detail/widget/favorite_dialog.dart';
-import 'package:miru_alpha/utils/core/episode_label.dart';
 import 'package:miru_alpha/utils/core/html_text.dart';
 import 'package:miru_alpha/utils/core/i18n.dart';
 import 'package:miru_alpha/utils/http/request.dart';
-import 'package:miru_alpha/utils/router/page_entry.dart';
 import 'package:share_plus/share_plus.dart';
 
 /// Mobile detail hero, mirroring the reference header block: the cover
@@ -206,40 +202,26 @@ class _PlayCta extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final target = _targetIndex(ref);
-    final episodeName = target == null ? null : _episodeAt(ref, target)?.name;
-    final remaining = _remainingMinutes(ref, target);
-    final pagesLeft = _remainingPages(ref, target);
-    // The trailing badge reads the same for every media type: what is left
-    // of the item. A video counts minutes, a manga or novel counts pages.
-    final badge = remaining > 0
-        ? 'media.remaining_time'.fill({'minutes': '$remaining'})
-        : pagesLeft > 0
-        ? 'detail.remaining_pages'.fill({'pages': '$pagesLeft'})
-        : null;
-
-    // The CTA calls a video's playable item an episode and a manga's or
-    // novel's a chapter, so the button reads "Play Ep. 3" for a video and
-    // "Play Ch. 3" for a manga or novel.
-    final isVideo = meta.type == ExtensionType.bangumi;
-    final playKey = isVideo ? 'media.play_episode' : 'detail.play_chapter';
-    final resumeKey = isVideo ? 'media.resume_episode' : 'detail.resume_chapter';
-
-    // Two-line CTA: the episode-number action on top, the episode's own
-    // name muted underneath (no target renders the bare Play title only).
-    final title = target == null
-        ? 'common.play'.i18n
-        : badge != null
-        ? resumeKey.fill({'ep': '${target + 1}'})
-        : playKey.fill({'ep': '${target + 1}'});
-    final name = target == null ? null : stripEpisodePrefix(episodeName ?? '');
+    final resume = DetailResume(
+      detail: detail,
+      meta: meta,
+      detailUrl: detailUrl,
+      detailPr: detailPr,
+    )..watchDeps(ref);
+    final target = resume.targetIndex(ref);
+    // Trailing badge: what is left — minutes for video, pages otherwise.
+    final badge = resume.remainingBadge(ref, target);
+    // Two-line CTA: "Play Ep. 3" / "Resume Ch. 3" on top, the episode's
+    // own name muted underneath.
+    final title = resume.ctaLabel(ref, target);
+    final name = resume.targetName(ref, target);
 
     // Single full-width CTA — see the class doc: the batch-download icon
     // that used to sit beside it duplicated the per-episode download
     // buttons in the list below.
     return FButton(
       variant: .primary,
-      onPress: enabled ? () => _playNext(context, ref) : null,
+      onPress: enabled ? () => resume.playNext(context, ref) : null,
       prefix: Icon(FLucideIcons.play, size: 18),
       suffix: badge == null
           ? null
@@ -274,7 +256,7 @@ class _PlayCta extends ConsumerWidget {
               color: context.theme.colors.primaryForeground,
             ),
           ),
-          if (name != null && name.isNotEmpty)
+          if (name != null)
             Text(
               name,
               maxLines: 1,
@@ -300,118 +282,6 @@ class _PlayCta extends ConsumerWidget {
     FCircularProgressStyle progressStyle,
     Widget? child,
   ) => Expanded(child: child ?? const SizedBox.shrink());
-
-  /// The pages left in the target chapter, the manga and novel counterpart
-  /// of the minutes a video has left.
-  ///
-  /// Zero for a video (its position is time) and for a chapter with nothing
-  /// saved yet.
-  int _remainingPages(WidgetRef ref, int? target) {
-    if (target == null || meta.type == ExtensionType.bangumi) return 0;
-    final item = _episodeAt(ref, target);
-    if (item == null) return 0;
-    final historyList = ref.read(detailPr.select((s) => s.historyList));
-    final history = historyList.firstWhereOrNull(
-      (el) => el.url == item.url && el.package == meta.packageName,
-    );
-    if (history == null || history.totalProgress <= 0) return 0;
-    final progress = history.progress.clamp(0, history.totalProgress);
-    return history.totalProgress - progress;
-  }
-
-  /// The episode at [index] of the active group.
-  ExtensionEpisode? _episodeAt(WidgetRef ref, int index) {
-    final episodes = detail.episodes;
-    if (episodes == null || episodes.isEmpty) return null;
-    final gpIdx = ref.read(
-      detailPageProviderProvider.select((e) => e.epGroupIdx),
-    );
-    final items = episodes[gpIdx].urls;
-    if (index < 0 || index >= items.length) return null;
-    return items[index];
-  }
-
-  /// Minutes left in the partially watched episode, or 0 when the target is
-  /// unwatched. Only video carries a duration — a manga's "remaining" is a
-  /// page count, which the reference does not show.
-  int _remainingMinutes(WidgetRef ref, int? target) {
-    if (target == null || meta.type != ExtensionType.bangumi) return 0;
-    final item = _episodeAt(ref, target);
-    if (item == null) return 0;
-    final historyList = ref.read(detailPr.select((s) => s.historyList));
-    final history = historyList.firstWhereOrNull((el) => el.url == item.url);
-    if (history == null || history.totalProgress <= 0) return 0;
-    final left = history.totalProgress - history.progress;
-    if (left <= 0) return 0;
-    return (left / 60).ceil();
-  }
-
-  /// Resume-aware target: the first partially watched episode, then the
-  /// first unwatched one, then the first episode — mirroring what the tile
-  /// would do if tapped. Returns null when nothing is playable.
-  int? _targetIndex(WidgetRef ref) {
-    final episodes = detail.episodes;
-    if (episodes == null || episodes.isEmpty) return null;
-    final gpIdx = ref.read(
-      detailPageProviderProvider.select((e) => e.epGroupIdx),
-    );
-    final items = episodes[gpIdx].urls;
-    if (items.isEmpty) return null;
-    final historyList = ref.read(detailPr.select((s) => s.historyList));
-    History? byUrl(ExtensionEpisode e) =>
-        historyList.firstWhereOrNull((el) => el.url == e.url);
-
-    for (var i = 0; i < items.length; i++) {
-      final h = byUrl(items[i]);
-      if (h != null &&
-          h.totalProgress > 0 &&
-          h.progress > 0 &&
-          h.progress < h.totalProgress) {
-        return i;
-      }
-    }
-    for (var i = 0; i < items.length; i++) {
-      if (byUrl(items[i]) == null) return i;
-    }
-    return 0;
-  }
-
-  /// Play action: pushes /watch at the resume target computed above.
-  void _playNext(BuildContext context, WidgetRef ref) {
-    final episodes = detail.episodes;
-    if (episodes == null || episodes.isEmpty) return;
-    final gpIdx = ref.read(
-      detailPageProviderProvider.select((e) => e.epGroupIdx),
-    );
-    final group = episodes[gpIdx];
-    final items = group.urls;
-    final target = _targetIndex(ref);
-    if (target == null || target >= items.length) return;
-
-    final item = items[target];
-    final savePath = ref
-        .read(detailPr.select((v) => v.downloadList))
-        .firstWhereOrNull(
-          (e) => e.key == "${detail.title}-${group.title}-${item.name}",
-        )
-        ?.savePath;
-    context.push<WatchParams>(
-      "/watch",
-      extra: WatchParams(
-        detailPr: detailPr,
-        name: detail.title,
-        savePath: savePath,
-        detailImageUrl: detail.cover ?? '',
-        selectedEpisodeIndex: target,
-        selectedGroupIndex: gpIdx,
-        epGroup: detail.episodes,
-        detailUrl: detailUrl,
-        url: item.url,
-        meta: meta,
-        type: meta.type,
-      ),
-    );
-  }
 }
 
 /// Cover art, matching the reference's plain poster treatment — the

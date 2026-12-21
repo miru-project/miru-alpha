@@ -1,3 +1,4 @@
+import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_hooks/flutter_hooks.dart';
 import 'package:forui/forui.dart';
@@ -238,13 +239,18 @@ class _DetailLoadPageState extends ConsumerState<DetailLoadingPage> {
             },
           ),
         ],
-        desktopBody: _DesktopDetailContent(
-          detail: detial,
+        desktopBody: _DesktopDetailScaffold(
           meta: widget.meta,
-          detailPr: detailPr,
-          detailUrl: widget.detailUrl,
           items: widget.items,
           index: widget.index,
+          detailUrl: widget.detailUrl,
+          title: detial.title.isNotEmpty ? detial.title : _partialTitle,
+          child: DesktopLoadedPage(
+            detail: detial,
+            meta: widget.meta,
+            detailPr: detailPr,
+            detailUrl: widget.detailUrl,
+          ),
         ),
         mobileBody: MobileLoadedPage(
           detail: detial,
@@ -286,6 +292,7 @@ class _DetailLoadPageState extends ConsumerState<DetailLoadingPage> {
           items: widget.items,
           index: widget.index,
           detailUrl: widget.detailUrl,
+          title: _partialTitle,
           child: ErrorDisplay.grpc(
             err: err,
             stack: stack,
@@ -329,6 +336,7 @@ class _DetailLoadPageState extends ConsumerState<DetailLoadingPage> {
           items: widget.items,
           index: widget.index,
           detailUrl: widget.detailUrl,
+          title: _partialTitle,
           child: DesktopDetailSkeletonContent(
             meta: widget.meta,
             items: widget.items,
@@ -403,18 +411,16 @@ class _MobileDetailHeader extends StatelessWidget {
   }
 }
 
-// Desktop detail: header (Back / Prev / Next / Refresh) + breadcrumb, with
-// scaffold loading shown on the present page while the MVVM model re-fetches.
-
-/// Wraps [child] in a desktop scaffold that always renders the detail header
-/// (Back / Prev / Next / Refresh + breadcrumb) so the present page keeps its
-/// chrome while loading or showing an error.
-class _DesktopDetailScaffold extends StatelessWidget {
+/// Desktop detail shell for every phase (loading / error / loaded): header +
+/// body, with page shortcuts (Alt+← back, [ / ] prev / next, F5 / Ctrl+R
+/// refresh).
+class _DesktopDetailScaffold extends ConsumerWidget {
   const _DesktopDetailScaffold({
     required this.meta,
     required this.items,
     required this.index,
     required this.detailUrl,
+    required this.title,
     required this.child,
   });
 
@@ -422,75 +428,52 @@ class _DesktopDetailScaffold extends StatelessWidget {
   final List<ExtensionListItem>? items;
   final int index;
   final String detailUrl;
+  final String title;
   final Widget child;
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
+    final nav = _DetailPager(
+      meta: meta,
+      items: items,
+      index: index,
+      detailUrl: detailUrl,
+    );
+    final prev = nav.neighbor(false);
+    final next = nav.neighbor(true);
     return MiruScaffold.desktop(
-      body: Column(
-        children: [
-          _DesktopDetailHeader(
-            meta: meta,
-            items: items,
-            index: index,
-            detailUrl: detailUrl,
+      body: CallbackShortcuts(
+        bindings: {
+          const SingleActivator(LogicalKeyboardKey.arrowLeft, alt: true): () {
+            if (context.canPop()) context.pop();
+          },
+          const SingleActivator(LogicalKeyboardKey.bracketLeft): () {
+            if (prev != null) nav.goTo(context, prev);
+          },
+          const SingleActivator(LogicalKeyboardKey.bracketRight): () {
+            if (next != null) nav.goTo(context, next);
+          },
+          const SingleActivator(LogicalKeyboardKey.f5): () => nav.refresh(ref),
+          const SingleActivator(LogicalKeyboardKey.keyR, control: true): () =>
+              nav.refresh(ref),
+        },
+        child: Focus(
+          autofocus: true,
+          child: Column(
+            children: [
+              _DesktopDetailHeader(nav: nav, title: title),
+              Expanded(child: child),
+            ],
           ),
-          Expanded(child: child),
-        ],
+        ),
       ),
     );
   }
 }
 
-/// Desktop detail body: header + the loaded [DesktopLoadedPage].
-class _DesktopDetailContent extends StatelessWidget {
-  const _DesktopDetailContent({
-    required this.detail,
-    required this.meta,
-    required this.detailPr,
-    required this.detailUrl,
-    required this.items,
-    required this.index,
-  });
-
-  final Detail detail;
-  final ExtensionMeta meta;
-  final DetialProvider detailPr;
-  final String detailUrl;
-  final List<ExtensionListItem>? items;
-  final int index;
-
-  @override
-  Widget build(BuildContext context) {
-    return MiruScaffold.desktop(
-      body: Column(
-        children: [
-          _DesktopDetailHeader(
-            meta: meta,
-            items: items,
-            index: index,
-            detailUrl: detailUrl,
-          ),
-          Expanded(
-            child: DesktopLoadedPage(
-              detail: detail,
-              meta: meta,
-              detailPr: detailPr,
-              detailUrl: detailUrl,
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-/// Desktop detail header placed above the breadcrumb. Provides Back (pop to the
-/// search/latest list or home), Previous / Next (walk the result list), and a
-/// Refresh that re-runs the [fetchDetailProvider] MVVM model for the present
-/// page.
-class _DesktopDetailHeader extends ConsumerWidget {
-  const _DesktopDetailHeader({
+/// Result-list walking + refresh for the desktop header and shortcuts.
+class _DetailPager {
+  const _DetailPager({
     required this.meta,
     required this.items,
     required this.index,
@@ -502,14 +485,17 @@ class _DesktopDetailHeader extends ConsumerWidget {
   final int index;
   final String detailUrl;
 
-  ExtensionListItem? _neighbor(bool next) {
-    if (items == null) return null;
+  bool get hasList => (items?.length ?? 0) > 1;
+
+  ExtensionListItem? neighbor(bool next) {
+    final list = items;
+    if (list == null) return null;
     final i = index + (next ? 1 : -1);
-    if (i < 0 || i >= items!.length) return null;
-    return items![i];
+    if (i < 0 || i >= list.length) return null;
+    return list[i];
   }
 
-  void _goTo(BuildContext context, ExtensionListItem item) {
+  void goTo(BuildContext context, ExtensionListItem item) {
     context.pushReplacement(
       '/search/single/detail',
       extra: DetailParam(
@@ -521,107 +507,210 @@ class _DesktopDetailHeader extends ConsumerWidget {
     );
   }
 
+  /// Route phase still loading/failed → re-run the fetch; loaded → refresh
+  /// from the extension.
+  void refresh(WidgetRef ref) {
+    final fetch = fetchDetailProvider(meta.packageName, detailUrl);
+    final s = ref.read(fetch);
+    if (s.isLoading) return;
+    if (s.hasError) {
+      ref.invalidate(fetch);
+      return;
+    }
+    ref
+        .read(detialProvider(detailUrl, meta: meta).notifier)
+        .refreshFromExtension();
+  }
+}
+
+/// Desktop detail header: Back | breadcrumb (… › source › title) |
+/// pager (‹ 3 / 20 ›) · refresh. Every icon carries a tooltip + shortcut.
+class _DesktopDetailHeader extends ConsumerWidget {
+  const _DesktopDetailHeader({required this.nav, required this.title});
+
+  final _DetailPager nav;
+  final String title;
+
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final prev = _neighbor(false);
-    final next = _neighbor(true);
-    final isRefreshing = ref.watch(
+    final colors = context.theme.colors;
+    final prev = nav.neighbor(false);
+    final next = nav.neighbor(true);
+    final fetchLoading = ref.watch(
       fetchDetailProvider(
-        meta.packageName,
-        detailUrl,
+        nav.meta.packageName,
+        nav.detailUrl,
       ).select((s) => s.isLoading),
+    );
+    final notifierLoading = ref.watch(
+      detialProvider(
+        nav.detailUrl,
+        meta: nav.meta,
+      ).select((s) => s.status == DetialStatus.loading),
+    );
+    final busy = fetchLoading || notifierLoading;
+    final muted = context.theme.typography.body.sm.copyWith(
+      color: colors.mutedForeground,
+      fontFeatures: const [FontFeature.tabularFigures()],
     );
 
     return Container(
-      height: 50,
-      padding: const EdgeInsets.symmetric(horizontal: 10),
+      height: 52,
+      padding: const EdgeInsets.symmetric(horizontal: 12),
       decoration: BoxDecoration(
-        border: Border(
-          bottom: BorderSide(color: context.theme.colors.border, width: 1),
-        ),
+        color: colors.background,
+        border: Border(bottom: BorderSide(color: colors.border)),
       ),
       child: Row(
         children: [
-          FButton.icon(
-            variant: .ghost,
-            onPress: () => context.pop(),
-            child: Icon(FLucideIcons.chevronLeft),
-          ),
-          FButton.icon(
-            variant: .ghost,
-            onPress: prev == null ? null : () => _goTo(context, prev),
-            child: Icon(FLucideIcons.chevronLeft),
-          ),
-          FButton.icon(
-            variant: .ghost,
-            onPress: next == null ? null : () => _goTo(context, next),
-            child: Icon(FLucideIcons.chevronRight),
-          ),
-          FButton.icon(
-            variant: .ghost,
-            onPress: isRefreshing
-                ? null
-                : () => ref
-                      .read(detialProvider(detailUrl, meta: meta).notifier)
-                      .refreshFromExtension(),
-            child: isRefreshing
-                ? const SizedBox(
-                    width: 16,
-                    height: 16,
-                    child: FCircularProgress(),
-                  )
-                : Icon(FLucideIcons.refreshCw),
+          _HeaderIcon(
+            tip: '${'common.back'.i18n}  ·  Alt+←',
+            icon: FLucideIcons.arrowLeft,
+            onPress: context.canPop() ? () => context.pop() : null,
           ),
           const SizedBox(width: 8),
-          const Expanded(child: _DetailBreadCrumb()),
+          Container(width: 1, height: 20, color: colors.border),
+          const SizedBox(width: 12),
+          Expanded(
+            child: _DetailBreadCrumb(sourceName: nav.meta.name, title: title),
+          ),
+          const SizedBox(width: 12),
+          if (nav.hasList) ...[
+            _HeaderIcon(
+              tip: prev == null
+                  ? 'detail.previous_item'.i18n
+                  : '${'detail.previous_item'.i18n}: ${prev.title}  ·  [',
+              icon: FLucideIcons.chevronLeft,
+              onPress: prev == null ? null : () => nav.goTo(context, prev),
+            ),
+            ConstrainedBox(
+              constraints: const BoxConstraints(minWidth: 56),
+              child: Text(
+                'detail.position'.fill({
+                  'index': '${nav.index + 1}',
+                  'total': '${nav.items!.length}',
+                }),
+                textAlign: TextAlign.center,
+                style: muted,
+              ),
+            ),
+            _HeaderIcon(
+              tip: next == null
+                  ? 'detail.next_item'.i18n
+                  : '${'detail.next_item'.i18n}: ${next.title}  ·  ]',
+              icon: FLucideIcons.chevronRight,
+              onPress: next == null ? null : () => nav.goTo(context, next),
+            ),
+            const SizedBox(width: 8),
+          ],
+          _HeaderIcon(
+            tip: '${'detail.refresh'.i18n}  ·  F5',
+            icon: FLucideIcons.refreshCw,
+            busy: busy,
+            onPress: busy ? null : () => nav.refresh(ref),
+          ),
         ],
       ),
     );
   }
 }
 
-/// Minimal breadcrumb kept local to the detail page to avoid an import cycle
-/// between the detail page and main_page.
-class _DetailBreadCrumb extends HookWidget {
-  const _DetailBreadCrumb();
+/// Ghost icon button with a tooltip; [busy] swaps the glyph for a spinner
+/// in the same box (no reflow).
+class _HeaderIcon extends StatelessWidget {
+  const _HeaderIcon({
+    required this.tip,
+    required this.icon,
+    required this.onPress,
+    this.busy = false,
+  });
+
+  final String tip;
+  final IconData icon;
+  final VoidCallback? onPress;
+  final bool busy;
 
   @override
   Widget build(BuildContext context) {
-    final routeInfo = GoRouter.of(context).routeInformationProvider;
-    useListenable(routeInfo);
+    return FTooltip(
+      tipBuilder: (_, _) => Text(tip),
+      child: FButton.icon(
+        variant: .ghost,
+        onPress: onPress,
+        child: busy
+            ? const SizedBox.square(dimension: 16, child: FCircularProgress())
+            : Icon(icon),
+      ),
+    );
+  }
+}
 
-    final currentLocation =
-        GoRouter.of(context).routerDelegate.state.fullPath ??
-        GoRouter.of(context).routerDelegate.currentConfiguration.fullPath;
+/// Route breadcrumb with readable labels: known sections localized, the
+/// source page shows the source name, the current page shows the title.
+/// Tapping an ancestor pops back to it.
+class _DetailBreadCrumb extends HookWidget {
+  const _DetailBreadCrumb({required this.sourceName, required this.title});
 
-    final segments = currentLocation
-        .split('/')
-        .where((s) => s.isNotEmpty)
-        .toList();
+  final String sourceName;
+  final String title;
+
+  static const _sectionKeys = {
+    'home': 'common.home',
+    'search': 'common.search',
+    'history': 'common.history',
+    'settings': 'common.settings',
+  };
+
+  String _label(String seg, bool last) {
+    if (last) return title;
+    if (seg == 'single') return sourceName;
+    final key = _sectionKeys[seg];
+    if (key != null) return key.i18n;
+    return seg.isEmpty ? seg : seg[0].toUpperCase() + seg.substring(1);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final router = GoRouter.of(context);
+    useListenable(router.routeInformationProvider);
+    final location =
+        router.routerDelegate.state.fullPath ??
+        router.routerDelegate.currentConfiguration.fullPath;
+    final segments = location.split('/').where((s) => s.isNotEmpty).toList();
+    if (segments.isEmpty) {
+      return Text(
+        title,
+        maxLines: 1,
+        overflow: TextOverflow.ellipsis,
+        style: context.theme.typography.body.sm.copyWith(
+          fontWeight: FontWeight.w500,
+        ),
+      );
+    }
 
     return FBreadcrumb(
       children: [
-        for (final seg in segments)
+        for (final (i, seg) in segments.indexed)
           FBreadcrumbItem(
-            onPress: () {
-              if (seg == segments.last) return;
-              if (!context.canPop()) return;
-              if (seg == 'search' && segments.last == 'detail') {
-                context.pop();
-                context.pop();
-                return;
-              }
-              if ((seg == 'single' && segments.last == 'detail') ||
-                  (seg == 'search' && segments.last == 'single')) {
-                context.pop();
-                return;
-              }
-            },
-            child: Text(
-              seg.i18n,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              softWrap: false,
+            current: i == segments.length - 1,
+            onPress: i == segments.length - 1
+                ? null
+                : () {
+                    for (var n = segments.length - 1 - i; n > 0; n--) {
+                      if (!context.canPop()) return;
+                      context.pop();
+                    }
+                  },
+            child: ConstrainedBox(
+              constraints: BoxConstraints(
+                maxWidth: i == segments.length - 1 ? 420 : 160,
+              ),
+              child: Text(
+                _label(seg, i == segments.length - 1),
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                softWrap: false,
+              ),
             ),
           ),
       ],

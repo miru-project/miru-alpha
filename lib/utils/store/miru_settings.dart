@@ -169,6 +169,7 @@ class MiruSettings {
     SettingKey.homeShortcuts: '[]',
     SettingKey.favoriteGroupOrder: '[]',
     SettingKey.pinnedFilters: '{}',
+    SettingKey.detailEpisodeLayout: 'grid',
     SettingKey.showPageNumber: "false",
     SettingKey.novelReadingMode: "webToon",
     SettingKey.novelLineHeight: "1.6",
@@ -586,4 +587,6 @@ class SettingKey {
   // Genre tags starred from a detail page's category chips, stored as a
   // JSON array of tag names.
   static const favoriteTags = 'FavoriteTags';
+  // Desktop detail episode layout: 'grid' (default) or 'list'.
+  static const detailEpisodeLayout = 'DetailEpisodeLayout';
 }

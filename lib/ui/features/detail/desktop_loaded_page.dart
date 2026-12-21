@@ -1,22 +1,17 @@
+import 'package:hooks_riverpod/hooks_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:miru_alpha/ui/core/widget/app_svgs.dart';
-import 'package:miru_alpha/utils/core/i18n.dart';
-import 'package:forui/forui.dart';
+import 'package:miru_alpha/miru_core/network.dart';
 import 'package:miru_alpha/model/extension_meta_data.dart';
 import 'package:miru_alpha/model/index.dart';
 import 'package:miru_alpha/provider/detial_provider.dart';
-import 'package:miru_alpha/utils/router/page_entry.dart';
-
+import 'package:miru_alpha/ui/features/detail/widget/detail_loading_skeleton.dart';
 import 'package:miru_alpha/ui/features/detail/widget/index.dart';
-import 'package:miru_alpha/utils/tracking/anilist_provider.dart';
-import 'package:miru_alpha/ui/core/index.dart';
-import 'package:hooks_riverpod/hooks_riverpod.dart';
+import 'package:miru_alpha/utils/core/i18n.dart';
 
-class DesktopLoadedPage extends HookConsumerWidget {
-  final Detail detail;
-  final ExtensionMeta meta;
-  final String detailUrl;
-  final DetialProvider detailPr;
+/// Desktop detail body: hero over episodes | tracking (sticky) + cast.
+/// Notifier loading → same-shape skeleton fed with the fetched [detail];
+/// notifier error → hero stays (playback greyed) + source-named retry.
+class DesktopLoadedPage extends ConsumerWidget {
   const DesktopLoadedPage({
     super.key,
     required this.detail,
@@ -24,147 +19,75 @@ class DesktopLoadedPage extends HookConsumerWidget {
     required this.detailUrl,
     required this.detailPr,
   });
+
+  final Detail detail;
+  final ExtensionMeta meta;
+  final String detailUrl;
+  final DetialProvider detailPr;
+
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final coverUrl = detail.cover ?? '';
-    final ep = detail.episodes ?? [];
-
-    final detialState = ref.watch(detailPr);
-    final anilistTracker = detialState.detailInfo?.trackers
-        .where((t) => t.provider.toLowerCase() == 'anilist')
-        .firstOrNull;
-
-    return LayoutBuilder(
-      builder: (context, constraints) {
-        final isTablet = constraints.maxWidth < 1100;
-        return MiruListView(
-          padding: EdgeInsets.all(20),
+    return DetailSection<Detail>(
+      detailPr: detailPr,
+      selector: (s) => s.detailInfo != null
+          ? MiruCoreEndpoint.detailFromProto(s.detailInfo!)
+          : detail,
+      skeletonBuilder: (_) =>
+          DesktopDetailSkeletonContent(meta: meta, detail: detail),
+      errorBuilder: (_, state) => DesktopDetailLayout(
+        hero: (compact) => DesktopDetailHero(
+          detail: detail,
+          meta: meta,
+          detailUrl: detailUrl,
+          detailPr: detailPr,
+          compact: compact,
+          playbackEnabled: false,
+        ),
+        main: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            Row(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Expanded(
-                  flex: 7,
-                  child: Column(
-                    children: [
-                      DetailDesktopBox(
-                        isTablet: isTablet,
-                        detail: detail,
-                        detailPr: detailPr,
-                        meta: meta,
-                        detailUrl: detailUrl,
-                        coverUrl: coverUrl,
-                      ),
-
-                      AnimatedBox(
-                        child: DetailTrackingBox(
-                          detailPr: detailPr,
-                          mediaTitle: detail.title,
-                        ),
-                      ),
-                      const SizedBox(height: 30),
-                      if (ep.isEmpty)
-                        DesktopDetailItemBox(
-                          title: 'detail.no_chapters_found'.i18n,
-                          padding: 20,
-                          child: SizedBox(),
-                        )
-                      else
-                        DesktopDetailEpisodeCard(
-                          detail: detail,
-                          ep: ep,
-                          meta: meta,
-                          detailPr: detailPr,
-                          detailUrl: detailUrl,
-                        ),
-                    ],
-                  ),
-                ),
-                if (!isTablet) ...[
-                  Spacer(),
-                  Expanded(
-                    flex: 3,
-                    child: Column(
-                      children: [
-                        DetailImageView(detail: detail, coverUrl: coverUrl),
-                        const SizedBox(height: 30),
-                        AnimatedBox(
-                          child: FTileGroup(
-                            label: Padding(
-                              padding: .only(left: 5, bottom: 10),
-                              child: Text(
-                                'tracking.name'.i18n,
-                                style: TextStyle(
-                                  fontWeight: FontWeight.bold,
-                                  fontSize: 22,
-                                ),
-                              ),
-                            ),
-                            children: [
-                              FTile(
-                                prefix: anilistLogo(
-                                  size: 24,
-                                  color: context.theme.colors.foreground,
-                                ),
-                                title: Text('tracking.anilist.name'.i18n),
-                                suffix: Text(
-                                  anilistTracker != null
-                                      ? '${AniListProvider.mediaListStatusToTranslate(AniListProvider.stringToMediaListStatus(anilistTracker.status), meta.type == ExtensionType.bangumi ? AnilistType.anime : AnilistType.manga)} • ${anilistTracker.progress}${anilistTracker.hasTotalProgress() && anilistTracker.totalProgress != 0 ? ' / ${anilistTracker.totalProgress}' : ''}'
-                                      : 'None',
-                                  style: TextStyle(
-                                    color: context.theme.colors.mutedForeground,
-                                    fontSize: 12,
-                                  ),
-                                ),
-                                onPress: () {
-                                  if (anilistTracker != null) {
-                                    showFDialog(
-                                      context: context,
-                                      builder: (context, style, animation) =>
-                                          AnilistTrackingDialog(
-                                            param: AnilistProgressParam(
-                                              mediaId: int.parse(
-                                                anilistTracker.trackerId,
-                                              ),
-                                              detailUrl: detailUrl,
-                                              package: meta.packageName,
-                                              isLinked: true,
-                                            ),
-                                            detailPr: detailPr,
-                                            style: style,
-                                            animation: animation,
-                                          ),
-                                    );
-                                    return;
-                                  }
-                                  showFDialog(
-                                    context: context,
-                                    builder: (context, style, animation) =>
-                                        AnilistSearchDialog(
-                                          title: detail.title,
-                                          type: meta.type,
-                                          detailUrl: detailUrl,
-                                          package: meta.packageName,
-                                          detailPr: detailPr,
-                                          animation: animation,
-                                          style: style,
-                                        ),
-                                  );
-                                },
-                              ),
-                            ],
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                ],
-              ],
+            DetailRetryTile(
+              title: 'detail.failed_on_source'.i18n.fill({'source': meta.name}),
+              onRetry: () => ref.read(detailPr.notifier).retry(),
             ),
-            SizedBox(height: 40),
+            const SizedBox(height: DesktopDetailSpacing.block),
+            DetailErrorTrace(
+              error: state.lastError,
+              stackTrace: state.lastErrorStack,
+            ),
           ],
-        );
-      },
+        ),
+        side: const SizedBox.shrink(),
+      ),
+      content: (_, d) => DesktopDetailLayout(
+        hero: (compact) => DesktopDetailHero(
+          detail: d,
+          meta: meta,
+          detailUrl: detailUrl,
+          detailPr: detailPr,
+          compact: compact,
+        ),
+        main: DesktopDetailEpisodes(
+          detail: d,
+          meta: meta,
+          detailUrl: detailUrl,
+          detailPr: detailPr,
+        ),
+        sticky: DesktopTrackingGroup(
+          detail: d,
+          meta: meta,
+          detailUrl: detailUrl,
+          detailPr: detailPr,
+        ),
+        stickyBar: (reveal) => DesktopTrackingBar(
+          detail: d,
+          meta: meta,
+          detailUrl: detailUrl,
+          detailPr: detailPr,
+          onReveal: reveal,
+        ),
+        side: DesktopCastGroup(detailPr: detailPr, mediaTitle: d.title),
+      ),
     );
   }
 }

@@ -3,196 +3,239 @@ import 'package:flutter/widgets.dart';
 import 'package:forui/forui.dart';
 import 'package:miru_alpha/model/extension_meta_data.dart';
 import 'package:miru_alpha/model/index.dart';
-import 'package:miru_alpha/ui/core/scroll_view/miru_list_view.dart';
 import 'package:miru_alpha/ui/core/widget/miru_card.dart';
 import 'package:miru_alpha/utils/core/episode_label.dart';
 import 'package:miru_alpha/utils/core/i18n.dart';
 import 'package:miru_alpha/utils/http/request.dart';
 
+import 'desktop_detail_hero.dart';
+import 'desktop_detail_layout.dart';
 import 'detail_section.dart';
 import 'mobile_detail_hero.dart';
 import 'mobile_detail_silverlist.dart';
 
-/// Desktop skeleton content shown while detail data is loading.
-/// Shows partial info (title/img/extension) from MiruCard (/search/single)
-/// plus skeleton episodes, then refreshes to full value.
+/// Desktop skeleton: same [DesktopDetailLayout] frame as the loaded page.
+/// Route phase: tapped card's title/cover real; detail-known phase
+/// ([detail]): real title, cover, description and episode names.
 class DesktopDetailSkeletonContent extends StatelessWidget {
   const DesktopDetailSkeletonContent({
     super.key,
     required this.meta,
-    required this.items,
-    required this.index,
+    this.items,
+    this.index = 0,
+    this.detail,
   });
   final ExtensionMeta meta;
   final List<ExtensionListItem>? items;
   final int index;
+  final Detail? detail;
+
+  ExtensionListItem? get _card {
+    final it = items;
+    if (it != null && index >= 0 && index < it.length) return it[index];
+    return null;
+  }
 
   String get _title {
-    final it = items;
-    if (it != null && index >= 0 && index < it.length) {
-      return it[index].title.isNotEmpty ? it[index].title : meta.name;
-    }
-    return meta.name;
+    final d = detail;
+    if (d != null && d.title.isNotEmpty) return d.title;
+    final c = _card;
+    return c != null && c.title.isNotEmpty ? c.title : meta.name;
   }
 
-  String get _coverUrl {
-    final it = items;
-    if (it != null && index >= 0 && index < it.length) {
-      return it[index].cover;
-    }
-    return meta.icon ?? '';
-  }
+  String get _coverUrl => detail?.cover ?? _card?.cover ?? '';
 
   @override
   Widget build(BuildContext context) {
-    return LayoutBuilder(
-      builder: (context, constraints) {
-        final isTablet = constraints.maxWidth < 1100;
-        return MiruListView(
-          padding: const EdgeInsets.all(20),
+    final colors = context.theme.colors;
+    final desc = detail?.desc?.trim() ?? '';
+    final names = [
+      for (final e in detail?.episodes?.firstOrNull?.urls ?? const []) e.name,
+    ].take(12).toList();
+    return DesktopDetailLayout(
+      hero: (compact) {
+        final w = compact
+            ? DesktopDetailSpacing.coverCompact
+            : DesktopDetailSpacing.coverWide;
+        return Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Row(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Expanded(
-                  flex: 7,
-                  child: Column(
-                    children: [
-                      MiruCard(
-                        child: Padding(
-                          padding: const EdgeInsets.all(25),
-                          child: Row(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              // Partial info from MiruCard: cover image (if available)
-                              ClipRRect(
-                                borderRadius: BorderRadius.circular(8),
-                                child: _coverUrl.isNotEmpty
-                                    ? Image.network(
-                                        MiruRequest.proxyUrl(_coverUrl)
-                                            .toString(),
-                                        width: 120,
-                                        height: 180,
-                                        fit: BoxFit.cover,
-                                        errorBuilder: (ctx, _, _) =>
-                                            const DetailSkeleton(
-                                              width: 120,
-                                              height: 180,
-                                            ),
-                                      )
-                                    : const DetailSkeleton(
-                                        width: 120,
-                                        height: 180,
-                                      ),
-                              ),
-                              const SizedBox(width: 25),
-                              Expanded(
-                                child: Column(
-                                  crossAxisAlignment: CrossAxisAlignment.start,
-                                  children: [
-                                    // Title from MiruCard (/search/single)
-                                    Text(
-                                      _title,
-                                      maxLines: 2,
-                                      style: const TextStyle(
-                                        fontWeight: FontWeight.bold,
-                                        fontSize: 24,
-                                      ),
-                                      overflow: TextOverflow.ellipsis,
-                                    ),
-                                    const SizedBox(height: 6),
-                                    // Extension name
-                                    Text(
-                                      meta.name,
-                                      maxLines: 1,
-                                      style: TextStyle(
-                                        fontSize: 13,
-                                        color: context
-                                            .theme
-                                            .colors
-                                            .mutedForeground,
-                                      ),
-                                      overflow: TextOverflow.ellipsis,
-                                    ),
-                                  ],
-                                ),
-                              ),
-                            ],
-                          ),
-                        ),
-                      ),
-                      const SizedBox(height: 30),
-                      // Episode section skeleton — matches EpisodeList shape
-                      MiruCard(
-                        child: Padding(
-                          padding: const EdgeInsets.all(20),
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Row(
-                                children: [
-                                  Text(
-                                    'detail.chapters'.i18n,
-                                    style: const TextStyle(
-                                      fontWeight: FontWeight.bold,
-                                      fontSize: 20,
-                                    ),
-                                  ),
-                                  const Spacer(),
-                                  // Group selector skeleton
-                                  Container(
-                                    width: 180,
-                                    height: 36,
-                                    decoration: BoxDecoration(
-                                      color: context.theme.colors.muted,
-                                      borderRadius: BorderRadius.circular(8),
-                                    ),
-                                  ),
-                                ],
-                              ),
-                              const SizedBox(height: 16),
-                              // Episode buttons skeleton (rounded, wrap)
-                              Wrap(
-                                spacing: 8,
-                                runSpacing: 8,
-                                children: [
-                                  for (int i = 0; i < 6; i++)
-                                    Container(
-                                      width: 100,
-                                      height: 36,
-                                      decoration: BoxDecoration(
-                                        color: context.theme.colors.muted,
-                                        borderRadius: BorderRadius.circular(18),
-                                      ),
-                                    ),
-                                ],
-                              ),
-                            ],
-                          ),
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-                if (!isTablet) ...[
-                  const Spacer(),
-                  Expanded(
-                    flex: 3,
-                    child: Column(
-                      children: [
-                        const DetailSkeleton(width: 200, height: 280),
-                        const SizedBox(height: 30),
-                        const DetailSkeleton(width: 200, height: 120),
-                      ],
+            Container(
+              width: w,
+              height: w * 1.5,
+              clipBehavior: Clip.antiAlias,
+              decoration: BoxDecoration(
+                borderRadius: BorderRadius.circular(10),
+                border: Border.all(color: colors.border),
+              ),
+              child: _coverUrl.isEmpty
+                  ? DetailSkeleton(width: w, height: w * 1.5, borderRadius: 0)
+                  : ExtendedImage.network(
+                      MiruRequest.proxyUrl(_coverUrl).toString(),
+                      retries: 1,
+                      fit: BoxFit.cover,
+                      loadStateChanged: (state) =>
+                          state.extendedImageLoadState == LoadState.completed
+                          ? null
+                          : DetailSkeleton(
+                              width: w,
+                              height: w * 1.5,
+                              borderRadius: 0,
+                            ),
+                    ),
+            ),
+            const SizedBox(width: DesktopDetailSpacing.gutter),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    _title,
+                    maxLines: 3,
+                    overflow: TextOverflow.ellipsis,
+                    style: context.theme.typography.body.xl3.copyWith(
+                      fontWeight: FontWeight.w700,
+                      height: 1.2,
+                      letterSpacing: -0.4,
+                      color: colors.foreground,
                     ),
                   ),
+                  const SizedBox(height: DesktopDetailSpacing.tight),
+                  Text(
+                    meta.name,
+                    style: context.theme.typography.body.sm.copyWith(
+                      color: colors.mutedForeground,
+                    ),
+                  ),
+                  const SizedBox(height: DesktopDetailSpacing.block),
+                  ConstrainedBox(
+                    constraints: const BoxConstraints(
+                      maxWidth: DesktopDetailSpacing.proseMax,
+                    ),
+                    child: desc.isNotEmpty
+                        ? Text(
+                            desc,
+                            maxLines: 4,
+                            overflow: TextOverflow.ellipsis,
+                            style: context.theme.typography.body.sm.copyWith(
+                              color: colors.mutedForeground,
+                              height: 1.5,
+                            ),
+                          )
+                        : const Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              DetailSkeleton(height: 14),
+                              SizedBox(height: 8),
+                              DetailSkeleton(height: 14),
+                              SizedBox(height: 8),
+                              DetailSkeleton(height: 14, width: 280),
+                            ],
+                          ),
+                  ),
+                  const SizedBox(height: DesktopDetailSpacing.gutter),
+                  const Wrap(
+                    spacing: DesktopDetailSpacing.tight,
+                    runSpacing: DesktopDetailSpacing.tight,
+                    children: [
+                      DetailSkeleton(width: 140, height: 36, borderRadius: 8),
+                      DetailSkeleton(width: 120, height: 36, borderRadius: 8),
+                      DetailSkeleton(width: 120, height: 36, borderRadius: 8),
+                      DetailSkeleton(width: 110, height: 36, borderRadius: 8),
+                    ],
+                  ),
                 ],
-              ],
+              ),
             ),
-            const SizedBox(height: 40),
           ],
         );
       },
+      main: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          SizedBox(
+            height: 36,
+            child: Align(
+              alignment: Alignment.centerLeft,
+              child: Text(
+                meta.type == ExtensionType.bangumi
+                    ? 'media.episodes'.i18n
+                    : 'detail.chapters'.i18n,
+                style: context.theme.typography.body.lg.copyWith(
+                  fontWeight: FontWeight.w600,
+                  color: colors.foreground,
+                ),
+              ),
+            ),
+          ),
+          const SizedBox(height: DesktopDetailSpacing.block),
+          LayoutBuilder(
+            builder: (context, constraints) {
+              const gap = 8.0;
+              final cols = ((constraints.maxWidth + gap) / (168 + gap))
+                  .floor()
+                  .clamp(1, 99);
+              final tileW = (constraints.maxWidth - (cols - 1) * gap) / cols;
+              final count = names.isNotEmpty ? names.length : cols * 2;
+              return Wrap(
+                spacing: gap,
+                runSpacing: gap,
+                children: [
+                  for (var i = 0; i < count; i++)
+                    Container(
+                      width: tileW,
+                      height: 44,
+                      padding: const EdgeInsets.symmetric(horizontal: 12),
+                      alignment: Alignment.centerLeft,
+                      decoration: BoxDecoration(
+                        borderRadius: BorderRadius.circular(8),
+                        border: Border.all(color: colors.border),
+                      ),
+                      child: names.isNotEmpty
+                          ? Text(
+                              names[i],
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: context.theme.typography.body.sm.copyWith(
+                                color: colors.mutedForeground,
+                              ),
+                            )
+                          : const DetailSkeleton(width: 80, height: 12),
+                    ),
+                ],
+              );
+            },
+          ),
+        ],
+      ),
+      sticky: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Text(
+            'tracking.name'.i18n,
+            style: context.theme.typography.body.sm.copyWith(
+              fontWeight: FontWeight.w500,
+              color: colors.foreground,
+            ),
+          ),
+          const SizedBox(height: DesktopDetailSpacing.tight),
+          const DetailSkeleton(height: 56, borderRadius: 8),
+        ],
+      ),
+      side: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Text(
+            'media.cast'.i18n,
+            style: context.theme.typography.body.sm.copyWith(
+              fontWeight: FontWeight.w500,
+              color: colors.foreground,
+            ),
+          ),
+          const SizedBox(height: DesktopDetailSpacing.tight),
+          const DetailSkeleton(height: 168, borderRadius: 8),
+        ],
+      ),
     );
   }
 }

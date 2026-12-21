@@ -28,6 +28,7 @@ import 'package:miru_alpha/utils/store/miru_settings.dart';
 import 'package:miru_alpha/utils/theme/theme.dart';
 import 'package:widgetbook/widgetbook.dart';
 
+import 'desktop_detail.dart';
 import 'mobile_detail_error.dart';
 
 // ---------------------------------------------------------------------------
@@ -680,6 +681,7 @@ WidgetbookFolder buildAppPagesFolder() {
       extensionPageAppComponent(),
       searchPageAppComponent(),
       mobileDetailErrorComponent(),
+      desktopDetailComponent(),
     ],
   );
 }
