@@ -6,15 +6,19 @@
 /// live on here as the fakes' data.
 library;
 
+import 'dart:async';
+
 import 'package:forui/forui.dart';
 import 'package:go_router/go_router.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
+import 'package:hooks_riverpod/misc.dart' show Override;
 import 'package:material_ui/material_ui.dart';
 import 'package:miru_alpha/domain/models/extension.dart' as domain;
 import 'package:miru_alpha/domain/models/extension_view.dart' as domain;
 import 'package:miru_alpha/domain/models/search.dart';
 import 'package:miru_alpha/model/extension_meta_data.dart';
 import 'package:miru_alpha/model/model.dart';
+import 'package:miru_alpha/provider/extension_provider.dart';
 import 'package:miru_alpha/provider/application_controller_provider.dart';
 import 'package:miru_alpha/provider/extension_page_notifier_provider.dart';
 import 'package:miru_alpha/provider/search/search_page_provider.dart';
@@ -29,6 +33,7 @@ import 'package:miru_alpha/utils/theme/theme.dart';
 import 'package:widgetbook/widgetbook.dart';
 
 import 'desktop_detail.dart';
+import 'desktop_search_single.dart';
 import 'mobile_detail_error.dart';
 
 // ---------------------------------------------------------------------------
@@ -490,8 +495,51 @@ class DesktopAppFrame extends StatelessWidget {
   }
 }
 
-ProviderContainer _searchContainer({String query = ''}) => ProviderContainer(
+/// Per-source first pages for the results stories: one loaded, one still
+/// searching, one failed, one empty — every section state on one screen.
+List<ExtensionListItem> _fakeResults(String seed, int n) => [
+  for (var i = 1; i <= n; i++)
+    ExtensionListItem()
+      ..title = i.isEven ? '$seed Season $i' : '$seed: Beyond Journey’s End $i'
+      ..url = 'https://example.com/$seed/$i'
+      ..cover = 'https://picsum.photos/seed/$seed$i/300/450',
+];
+
+List<Override> _mixedResultOverrides(String query) => [
+  fetchExtensionSearchLatestProvider(
+    'ext.miru.miruro',
+    1,
+    query: query,
+  ).overrideWith((ref) async => _fakeResults('frieren', 14)),
+  fetchExtensionSearchLatestProvider(
+    'ext.miru.mangadex',
+    1,
+    query: query,
+  ).overrideWith((ref) => Completer<List<ExtensionListItem>>().future),
+  fetchExtensionSearchLatestProvider(
+    'ext.miru.novelupdates',
+    1,
+    query: query,
+  ).overrideWith(
+    // Error, not Exception: riverpod does not auto-retry Errors
+    (ref) async => throw StateError(
+      'gRPC error 14, UNAVAILABLE: upstream timed out after 15s',
+    ),
+  ),
+  fetchExtensionSearchLatestProvider(
+    'ext.miru.animepahe',
+    1,
+    query: query,
+  ).overrideWith((ref) async => const <ExtensionListItem>[]),
+];
+
+ProviderContainer _searchContainer({
+  String query = '',
+  bool mixedResults = false,
+  ResultsViewMode viewMode = ResultsViewMode.relevance,
+}) => ProviderContainer(
   overrides: [
+    if (mixedResults) ..._mixedResultOverrides(query),
     searchViewModelProvider.overrideWith(() => FakeSearchViewModel()),
     searchPageProvider.overrideWith(
       () => FakeSearchPageNotifier(
@@ -499,6 +547,7 @@ ProviderContainer _searchContainer({String query = ''}) => ProviderContainer(
           metaData: _sourceSeeds,
           pinnedExtensions: _pinnedSources,
           query: query,
+          resultsViewMode: viewMode,
           existedPinnedExtensions: _pinnedSources,
           hiddenExtensions: _hiddenSources,
           history: const [
@@ -606,6 +655,17 @@ WidgetbookComponent searchPageAppComponent() {
           child: const SearchView(),
         ),
       ),
+      WidgetbookUseCase(
+        name: 'Results by source (mixed states)',
+        builder: (context) => DesktopAppFrame(
+          container: _searchContainer(
+            query: 'frieren',
+            mixedResults: true,
+            viewMode: ResultsViewMode.byExtension,
+          ),
+          child: const SearchView(),
+        ),
+      ),
     ],
   );
 }
@@ -682,6 +742,7 @@ WidgetbookFolder buildAppPagesFolder() {
       searchPageAppComponent(),
       mobileDetailErrorComponent(),
       desktopDetailComponent(),
+      desktopSearchSingleComponent(),
     ],
   );
 }

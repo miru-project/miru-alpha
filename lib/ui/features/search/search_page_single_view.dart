@@ -236,8 +236,10 @@ class SearchPageSingleView extends HookConsumerWidget {
                 res: data,
               ),
               error: (err, stack) => ErrorDisplay.grpc(err: err, stack: stack),
-              loading: () =>
-                  SearchGridLoadingWidget(scrollController: scrollController),
+              loading: () => SearchGridLoadingWidget(
+                scrollController: scrollController,
+                meta: meta,
+              ),
             );
           },
         );

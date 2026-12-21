@@ -112,7 +112,7 @@ class SearchResultsBody extends ConsumerWidget {
               ),
             ],
           ),
-          const SizedBox(height: 12),
+          const SizedBox(height: 16),
           if (totalItems == 0 && !isLoading)
             SearchNoResults(
               query: query,
@@ -121,8 +121,19 @@ class SearchResultsBody extends ConsumerWidget {
           else if (state.resultsViewMode == ResultsViewMode.relevance)
             SearchFlatResults(perSource: perSource)
           else
-            for (final source in perSource)
-              SearchSourceSection(source: source, query: query),
+            SearchSkeletonPulse(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  for (final source in perSource)
+                    SearchSourceSection(
+                      key: ValueKey(source.meta.packageName),
+                      source: source,
+                      query: query,
+                    ),
+                ],
+              ),
+            ),
           const SizedBox(height: 24),
         ],
       ),
@@ -138,6 +149,10 @@ class SearchFlatResults extends ConsumerWidget {
 
   final List<SourceResults> perSource;
 
+  static const double _minTile = 168;
+  static const double _gap = 16;
+  static const double _rowGap = 20;
+
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final loaded = perSource
@@ -145,18 +160,19 @@ class SearchFlatResults extends ConsumerWidget {
           (s) => s.snapshot.hasValue && (s.snapshot.value?.isNotEmpty ?? false),
         )
         .toList();
-    if (loaded.isEmpty) return const SizedBox.shrink();
+    final pending = perSource.where((s) => s.snapshot.isLoading).length;
 
     final sort = ref.watch(searchPageProvider.select((e) => e.sort));
     final sources = [...loaded];
     if (sort == SearchSortMode.sourcePriority) {
       sources.sort((a, b) => a.meta.name.compareTo(b.meta.name));
     }
-    final maxLen = sources
-        .map((s) => s.snapshot.value!.length)
-        .reduce((a, b) => a > b ? a : b);
-    // Extensions return duplicate rows (same url twice in one page) — the
-    // merge dedupes or the grid crashes on duplicate item keys.
+    final maxLen = sources.isEmpty
+        ? 0
+        : sources
+              .map((s) => s.snapshot.value!.length)
+              .reduce((a, b) => a > b ? a : b);
+    // round-robin merge; extensions repeat rows, dedupe by package+url
     final seen = <String>{};
     final flat = <(ExtensionListItem, ExtensionMeta)>[];
     for (var i = 0; i < maxLen; i++) {
@@ -168,39 +184,52 @@ class SearchFlatResults extends ConsumerWidget {
         flat.add((list[i], source.meta));
       }
     }
+    if (flat.isEmpty && pending == 0) return const SizedBox.shrink();
 
     return LayoutBuilder(
       builder: (context, constraints) {
-        const gap = 14.0;
-        final columns = (constraints.maxWidth / 175).floor().clamp(3, 8);
-        return GridView.count(
-          crossAxisCount: columns,
-          crossAxisSpacing: gap,
-          mainAxisSpacing: gap,
-          shrinkWrap: true,
-          physics: const NeverScrollableScrollPhysics(),
-          childAspectRatio:
-              175 /
-              (DesktopResultCard.coverHeight(175) +
-                  DesktopResultCard.textBlockHeight),
-          children: [
-            for (final (item, meta) in flat)
-              DesktopResultCard(
-                key: ValueKey('${meta.packageName}${item.url}'),
-                title: item.title,
-                source: meta.name,
-                cover: item.cover,
-                typeLabel: directorySourceTypeLabel(meta.type).toUpperCase(),
-                // The flat grid interleaves every source, so each tile has to
-                // name its extension itself.
-                sourceLabel: meta.name,
-                sourceAccent: SourceColour.accentOf(meta.name),
-                onTap: () => context.push(
-                  '/search/single/detail',
-                  extra: DetailParam(meta: meta, url: item.url),
-                ),
-              ),
-          ],
+        final columns = ((constraints.maxWidth + _gap) / (_minTile + _gap))
+            .floor()
+            .clamp(2, 10);
+        final tileW = (constraints.maxWidth - (columns - 1) * _gap) / columns;
+        // still searching: finish the row, plus one row while nothing shows
+        final rem = flat.length % columns;
+        final skeletons = pending == 0
+            ? 0
+            : flat.isEmpty
+            ? columns * 2
+            : (rem == 0 ? columns : columns - rem);
+        return SearchSkeletonPulse(
+          child: Padding(
+            // hover lift room for the first row
+            padding: const EdgeInsets.only(top: 8),
+            child: Wrap(
+              spacing: _gap,
+              runSpacing: _rowGap,
+              children: [
+                for (final (item, meta) in flat)
+                  DesktopResultCard(
+                    key: ValueKey('${meta.packageName}${item.url}'),
+                    width: tileW,
+                    title: item.title,
+                    cover: item.cover,
+                    sourceLabel: meta.name,
+                    typeLabel: directorySourceTypeLabel(meta.type),
+                    sourceAccent: SourceColour.accentOf(meta.name),
+                    onTap: () => context.push(
+                      '/search/single/detail',
+                      extra: DetailParam(meta: meta, url: item.url),
+                    ),
+                  ),
+                for (var i = 0; i < skeletons; i++)
+                  DesktopResultCardSkeleton(
+                    key: ValueKey('skeleton-$i'),
+                    width: tileW,
+                    withMeta: true,
+                  ),
+              ],
+            ),
+          ),
         );
       },
     );

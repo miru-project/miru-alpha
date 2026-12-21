@@ -1267,7 +1267,12 @@
     "sort_lang": "Language",
     "sort_direction": "Toggle ascending / descending",
     "media_label": "Media",
-    "language_label": "Language"
+    "language_label": "Language",
+    "no_results_short": "No results",
+    "scroll_back": "Scroll back",
+    "scroll_forward": "Scroll forward",
+    "browse_latest": "Latest updates",
+    "results_for": "Results for “{query}”"
   },
   "home": {
     "shortcuts_hint": "Drag or tap to fill the selected tile",

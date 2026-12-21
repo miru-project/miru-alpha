@@ -1,14 +1,9 @@
+import 'package:flutter_hooks/flutter_hooks.dart';
 import 'package:forui/forui.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:miru_alpha/ui/core/core/image_widget.dart';
-import 'package:miru_alpha/ui/core/widget/miru_card.dart';
-import 'package:miru_alpha/ui/core/widget/small_badge.dart';
-import 'package:miru_alpha/ui/features/home/widget/dashboard/home_section_header.dart'
-    show HomeChip;
 
-/// Extension titles come from scraped pages and frequently carry HTML
-/// entities (`&#39;`, `&amp;`, `&quot;`). Decode the common set before the
-/// text hits a label — Text does not interpret entities.
+/// Scraped titles carry HTML entities; decode the common set.
 String _unescapeTitle(String raw) => raw
     .replaceAll('&#39;', "'")
     .replaceAll('&#x27;', "'")
@@ -18,250 +13,443 @@ String _unescapeTitle(String raw) => raw
     .replaceAll('&lt;', '<')
     .replaceAll('&gt;', '>');
 
-/// A badge that stays legible over arbitrary poster art: a dark translucent
-/// container with a hairline border (NLM blueprint #4) instead of a bare
-/// tinted chip that washes out on light covers.
-class ScrimBadge extends StatelessWidget {
-  const ScrimBadge({super.key, required this.label});
-
-  final String label;
-
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
-      decoration: BoxDecoration(
-        // Near-opaque: the badge rides arbitrary poster art, and a bright
-        // cover behind the label erodes legibility at 88% alpha.
-        color: const Color(0xF2121212),
-        borderRadius: BorderRadius.circular(4),
-        border: Border.all(color: const Color(0x26FFFFFF)),
-      ),
-      child: Text(
-        label,
-        style: context.theme.typography.body.sm.copyWith(
-          color: const Color(0xFFFAFAFA),
-          fontWeight: FontWeight.w700,
-          letterSpacing: 0.5,
-        ),
-      ),
-    );
-  }
-}
-
-/// Poster art is arbitrary and the type chip carries no glyph of its own, so
-/// the label picks the same Lucide mark the home posters use.
-IconData? _typeGlyph(String label) {
-  final lower = label.toLowerCase();
-  if (lower.startsWith('video') || lower.startsWith('bangumi')) {
-    return FLucideIcons.play;
-  }
-  if (lower.startsWith('manga')) return FLucideIcons.bookOpen;
-  if (lower.startsWith('novel') || lower.startsWith('fikushon')) {
-    return FLucideIcons.bookMarked;
-  }
-  return null;
-}
-
-/// One result poster card: 2:3 cover, reserved 2-line title, source badge —
-/// the approved prototype's card geometry (the shared MiruDesktopGridTile is
-/// a squarer tile and squashes poster art).
-class DesktopResultCard extends StatefulWidget {
+/// Result poster: borderless 2:3 cover (soft inner edge), reserved 2-line
+/// title, optional source line (mixed-source views only).
+/// Hover lifts the cover + shadow, press scales, focus rings the cover.
+class DesktopResultCard extends StatelessWidget {
   const DesktopResultCard({
     super.key,
     required this.title,
-    required this.source,
     required this.cover,
     required this.onTap,
-    this.typeLabel = '',
     this.sourceLabel = '',
+    this.typeLabel = '',
     this.sourceAccent,
-    this.onHoverChanged,
+    this.subtitle = '',
     this.width,
   });
 
   final double? width;
   final String title;
-  final String source;
   final String? cover;
   final VoidCallback onTap;
 
-  /// Media-type word shown in the poster's scrim badge (uppercased).
-  final String typeLabel;
-
-  /// The result's own source, drawn as a frosted source badge beside the type
-  /// chip so a tile names its extension the way the home posters do. Empty
-  /// hides the badge (the per-source rail already names its source once).
+  /// Source name for the meta line; empty hides the line (rails).
   final String sourceLabel;
 
-  /// Tint for [sourceLabel]; a stable per-package hue at the call site.
+  /// Media type appended to the meta line ("Miruro · Video").
+  final String typeLabel;
+
+  /// Source dot colour on the meta line.
   final Color? sourceAccent;
 
-  /// Chains this tile's hover to the extension group's shared hover state, so
-  /// the group's panel and trailing action track the pointer across the cards.
-  final ValueChanged<bool>? onHoverChanged;
+  /// Plain meta line (e.g. latest chapter) when there is no [sourceLabel].
+  final String subtitle;
+
+  static const double radius = 10;
+  static const double _titleGap = 8;
+  static const double _titleBox = 40;
+  static const double _metaLine = 20;
 
   /// Height of the 2:3 cover for a card of [forWidth].
   static double coverHeight(double forWidth) => forWidth * 1.5;
 
-  /// Height of the text block below the cover: 10px padding above and below
-  /// the reserved two-line title box.
-  static const double textBlockHeight = 54;
+  /// Gap + reserved two-line title box under the cover.
+  static const double textBlockHeight = _titleGap + _titleBox;
 
-  /// The exact height a card needs at [forWidth]. A slot shorter than this
-  /// paints `BOTTOM OVERFLOWED BY N PIXELS` across the card.
-  static double heightForWidth(double forWidth) =>
-      coverHeight(forWidth) + textBlockHeight;
+  /// Text block plus the source line.
+  static const double textBlockHeightWithMeta = textBlockHeight + _metaLine;
 
-  @override
-  State<DesktopResultCard> createState() => _DesktopResultCardState();
-}
-
-class _DesktopResultCardState extends State<DesktopResultCard> {
-  /// Hover on THIS tile only — the second tier of the two the results page
-  /// runs: the extension group tints its background first, and the tile under
-  /// the pointer then lifts its own cover and brightens its outline.
-  bool _hovered = false;
-
-  void _setHovered(bool value) {
-    if (_hovered == value) return;
-    setState(() => _hovered = value);
-  }
+  /// Exact card height at [forWidth] (slot shorter → overflow).
+  static double heightForWidth(double forWidth, {bool withMeta = false}) =>
+      coverHeight(forWidth) +
+      (withMeta ? textBlockHeightWithMeta : textBlockHeight);
 
   @override
   Widget build(BuildContext context) {
     final colors = context.theme.colors;
-    final typography = context.theme.typography;
-    final card = MiruCard(
-      clipBehavior: Clip.antiAlias,
-      style: FCardStyleDelta.delta(
-        decoration: .boxDelta(
-          borderRadius: BorderRadius.circular(12),
-          border: .all(
-            color: _hovered
-                ? colors.foreground.withValues(alpha: 0.32)
-                : colors.border,
-            width: 1,
-          ),
-        ),
-      ),
-      child: FTappable(
-        onPress: widget.onTap,
-        // FTappable owns a MouseRegion internally and it is OPAQUE: a wrapper
-        // region around the card loses hover the moment the pointer crosses
-        // onto a tile. Its own hook keeps the card's highlight continuous.
-        //
-        // Only the ENTER is chained to the group: an exit must not clear the
-        // group's state, because moving from a card back into the panel's
-        // empty area delivers the card's exit and the section's enter in one
-        // batch, and a chained `false` wins that race — the group then stays
-        // dark until the pointer leaves the panel entirely.
-        onHoverChange: (hovered) {
-          _setHovered(hovered);
-          if (hovered) widget.onHoverChanged?.call(true);
-        },
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            AspectRatio(
-              aspectRatio: 2 / 3,
-              // The tile's own hover tier: the cover zooms a touch and the
-              // outline brightens, while the group keeps its background
-              // tint. MiruCard's antiAlias clip keeps the zoom in frame.
-              child: AnimatedScale(
-                scale: _hovered ? 1.04 : 1,
+    final typo = context.theme.typography.body;
+    final hasMeta = sourceLabel.isNotEmpty || subtitle.isNotEmpty;
+    final card = FTappable(
+      onPress: onTap,
+      semanticsLabel: _unescapeTitle(title),
+      builder: (context, states, child) {
+        final hovered = states.contains(FTappableVariant.hovered);
+        final pressed = states.contains(FTappableVariant.pressed);
+        final focused = states.contains(FTappableVariant.focused);
+        return AnimatedScale(
+          scale: pressed ? 0.98 : 1,
+          duration: const Duration(milliseconds: 120),
+          curve: Curves.easeOut,
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              AnimatedSlide(
+                offset: hovered ? const Offset(0, -0.012) : Offset.zero,
                 duration: const Duration(milliseconds: 180),
-                curve: Curves.easeOut,
-                child: Stack(
-                  fit: StackFit.expand,
+                curve: Curves.easeOutCubic,
+                child: AnimatedContainer(
+                  duration: const Duration(milliseconds: 180),
+                  curve: Curves.easeOutCubic,
+                  decoration: BoxDecoration(
+                    borderRadius: BorderRadius.circular(radius),
+                    boxShadow: [
+                      BoxShadow(
+                        color: colors.foreground.withAlpha(hovered ? 40 : 0),
+                        blurRadius: hovered ? 18 : 0,
+                        offset: Offset(0, hovered ? 8 : 0),
+                      ),
+                    ],
+                  ),
+                  foregroundDecoration: BoxDecoration(
+                    borderRadius: BorderRadius.circular(radius),
+                    border: Border.all(
+                      color: focused
+                          ? colors.primary
+                          : colors.foreground.withAlpha(20),
+                      width: focused ? 2 : 1,
+                    ),
+                  ),
+                  child: AspectRatio(
+                    aspectRatio: 2 / 3,
+                    child: ClipRRect(
+                      borderRadius: BorderRadius.circular(radius),
+                      child: AnimatedScale(
+                        scale: hovered ? 1.04 : 1,
+                        duration: const Duration(milliseconds: 240),
+                        curve: Curves.easeOutCubic,
+                        child: ImageWidget(
+                          imageUrl: cover ?? '',
+                          fit: BoxFit.cover,
+                          borderRadius: 0,
+                          loadingChild: const SearchSkeletonBlock(radius: 0),
+                          fadeIn: MediaQuery.disableAnimationsOf(context)
+                              ? null
+                              : const Duration(milliseconds: 200),
+                          errChild: _CoverFallback(
+                            title: _unescapeTitle(title),
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+              const SizedBox(height: _titleGap),
+              // reserved box; meta flows right under a 1-line title
+              SizedBox(
+                height: _titleBox + (hasMeta ? _metaLine : 0),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
-                    ImageWidget(
-                      imageUrl: widget.cover ?? '',
-                      fit: BoxFit.cover,
-                      borderRadius: 0,
-                      errChild: ColoredBox(
-                        color: colors.secondary,
-                        child: Icon(
-                          FLucideIcons.image,
-                          size: 24,
-                          color: colors.mutedForeground,
-                        ),
+                    Text(
+                      _unescapeTitle(title),
+                      style: typo.sm.copyWith(
+                        fontWeight: FontWeight.w500,
+                        height: 1.3,
+                        color: colors.foreground,
                       ),
+                      maxLines: 2,
+                      overflow: TextOverflow.ellipsis,
                     ),
-                    // Same chip vocabulary as the home poster tiles: the
-                    // frosted type chip (HomeChip) plus the source badge,
-                    // which is what makes a result name its extension
-                    // everywhere it appears.
-                    //
-                    // Inset matches the text block's 10px padding so the
-                    // chips and the title below them share one column.
-                    Positioned(
-                      top: 10,
-                      left: 10,
-                      child: Row(
-                        children: [
-                          if (widget.typeLabel.isNotEmpty)
-                            HomeChip(
-                              icon: _typeGlyph(widget.typeLabel),
-                              label: widget.typeLabel,
+                    if (sourceLabel.isEmpty && subtitle.isNotEmpty)
+                      SizedBox(
+                        height: _metaLine,
+                        child: Align(
+                          alignment: Alignment.centerLeft,
+                          child: Text(
+                            subtitle,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: typo.xs.copyWith(
+                              color: colors.mutedForeground,
                             ),
-                          if (widget.sourceLabel.isNotEmpty) ...[
+                          ),
+                        ),
+                      )
+                    else if (sourceLabel.isNotEmpty)
+                      SizedBox(
+                        height: _metaLine,
+                        child: Row(
+                          children: [
+                            Container(
+                              width: 6,
+                              height: 6,
+                              decoration: BoxDecoration(
+                                color: sourceAccent ?? colors.mutedForeground,
+                                shape: BoxShape.circle,
+                              ),
+                            ),
                             const SizedBox(width: 6),
-                            SmallBadge(
-                              label: widget.sourceLabel,
-                              onCover: true,
-                              labelColor: widget.sourceAccent,
+                            Expanded(
+                              child: Text(
+                                typeLabel.isEmpty
+                                    ? sourceLabel
+                                    : '$sourceLabel · $typeLabel',
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: typo.xs.copyWith(
+                                  color: colors.mutedForeground,
+                                ),
+                              ),
                             ),
                           ],
-                        ],
-                      ),
-                    ),
-                    const DecoratedBox(
-                      decoration: BoxDecoration(
-                        gradient: LinearGradient(
-                          begin: Alignment.center,
-                          end: Alignment.bottomCenter,
-                          colors: [
-                            Color(0x00000000),
-                            Color(0x99000000),
-                            Color(0xF2000000),
-                          ],
-                          stops: [0.55, 0.85, 1.0],
                         ),
                       ),
-                    ),
                   ],
                 ),
               ),
-            ),
-            Padding(
-              padding: const EdgeInsets.all(10),
-              child: SizedBox(
-                // The title's line box is RESERVED at two lines so 1-line
-                // and 2-line titles cut at the same height. The source name
-                // is not repeated below: the cover's source badge already
-                // names the extension, and a third "AniGoGo" under every
-                // tile read as noise.
-                height: 34,
-                child: Text(
-                  _unescapeTitle(widget.title),
-                  style: typography.body.sm.copyWith(
-                    fontWeight: FontWeight.w600,
-                    height: 1.25,
-                  ),
-                  maxLines: 2,
-                  overflow: TextOverflow.ellipsis,
-                ),
-              ),
-            ),
-          ],
+            ],
+          ),
+        );
+      },
+    );
+    return _FadeIn(
+      child: width == null ? card : SizedBox(width: width, child: card),
+    );
+  }
+}
+
+/// Missing cover: muted tile with the title's initial.
+class _CoverFallback extends StatelessWidget {
+  const _CoverFallback({required this.title});
+  final String title;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = context.theme.colors;
+    final initial = title.trim().isEmpty
+        ? '?'
+        : title.trim().characters.first.toUpperCase();
+    return ColoredBox(
+      color: colors.secondary,
+      child: Center(
+        child: Text(
+          initial,
+          style: context.theme.typography.body.xl3.copyWith(
+            fontWeight: FontWeight.w600,
+            color: colors.mutedForeground,
+          ),
         ),
       ),
     );
-    if (widget.width != null) {
-      return SizedBox(width: widget.width, child: card);
-    }
-    return card;
   }
+}
+
+/// One-shot fade + rise on first mount (results arriving).
+class _FadeIn extends StatelessWidget {
+  const _FadeIn({required this.child});
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    if (MediaQuery.disableAnimationsOf(context)) return child;
+    return TweenAnimationBuilder<double>(
+      tween: Tween(begin: 0, end: 1),
+      duration: const Duration(milliseconds: 220),
+      curve: Curves.easeOutCubic,
+      builder: (context, t, child) => Opacity(
+        opacity: t,
+        child: Transform.translate(
+          offset: Offset(0, (1 - t) * 6),
+          child: child,
+        ),
+      ),
+      child: child,
+    );
+  }
+}
+
+/// Skeleton twin of [DesktopResultCard]: same cover / title / meta geometry.
+class DesktopResultCardSkeleton extends StatelessWidget {
+  const DesktopResultCardSkeleton({
+    super.key,
+    this.width,
+    this.withMeta = false,
+  });
+
+  final double? width;
+  final bool withMeta;
+
+  @override
+  Widget build(BuildContext context) {
+    final body = Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        const AspectRatio(
+          aspectRatio: 2 / 3,
+          child: SearchSkeletonBlock(radius: DesktopResultCard.radius),
+        ),
+        const SizedBox(height: DesktopResultCard._titleGap + 3),
+        const FractionallySizedBox(
+          widthFactor: 0.9,
+          child: SearchSkeletonBlock(height: 12),
+        ),
+        const SizedBox(height: 8),
+        const FractionallySizedBox(
+          widthFactor: 0.6,
+          child: SearchSkeletonBlock(height: 12),
+        ),
+        const SizedBox(height: DesktopResultCard._titleBox - 32 - 3),
+        if (withMeta)
+          const SizedBox(
+            height: DesktopResultCard._metaLine,
+            child: Align(
+              alignment: Alignment.centerLeft,
+              child: FractionallySizedBox(
+                widthFactor: 0.45,
+                child: SearchSkeletonBlock(height: 10),
+              ),
+            ),
+          ),
+      ],
+    );
+    return width == null ? body : SizedBox(width: width, child: body);
+  }
+}
+
+/// One synced pulse for every skeleton block below it. Ticks only while a
+/// block is mounted; static under reduce-motion.
+class SearchSkeletonPulse extends HookWidget {
+  const SearchSkeletonPulse({super.key, required this.child});
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    final ctrl = useAnimationController(
+      duration: const Duration(milliseconds: 1400),
+      initialValue: 0.5,
+    );
+    final still = MediaQuery.disableAnimationsOf(context);
+    final hub = useMemoized(() => _PulseHub(ctrl));
+    hub.still = still;
+    useEffect(() {
+      hub.sync();
+      return null;
+    }, [still]);
+    return _PulseScope(hub: hub, child: child);
+  }
+}
+
+/// Ref-counted ticker: runs while any block uses it.
+class _PulseHub {
+  _PulseHub(this.ctrl);
+  final AnimationController ctrl;
+  bool still = false;
+  int _users = 0;
+
+  void attach() {
+    _users++;
+    sync();
+  }
+
+  void detach() {
+    _users--;
+    sync();
+  }
+
+  void sync() {
+    final run = _users > 0 && !still;
+    if (run && !ctrl.isAnimating) {
+      ctrl.repeat(reverse: true);
+    } else if (!run && ctrl.isAnimating) {
+      ctrl
+        ..stop()
+        ..value = 0.5;
+    }
+  }
+}
+
+class _PulseScope extends InheritedWidget {
+  const _PulseScope({required this.hub, required super.child});
+  final _PulseHub hub;
+
+  static _PulseHub? of(BuildContext context) =>
+      context.dependOnInheritedWidgetOfExactType<_PulseScope>()?.hub;
+
+  @override
+  bool updateShouldNotify(_PulseScope old) => old.hub != hub;
+}
+
+/// Pulsing placeholder block; synced under a [SearchSkeletonPulse]. Tint is
+/// foreground alpha over the page, so it reads in light and dark alike.
+class SearchSkeletonBlock extends StatefulWidget {
+  const SearchSkeletonBlock({super.key, this.height, this.radius = 4});
+
+  final double? height;
+  final double radius;
+
+  @override
+  State<SearchSkeletonBlock> createState() => _SearchSkeletonBlockState();
+}
+
+class _SearchSkeletonBlockState extends State<SearchSkeletonBlock> {
+  _PulseHub? _hub;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final hub = _PulseScope.of(context);
+    if (hub != _hub) {
+      _hub?.detach();
+      _hub = hub?..attach();
+    }
+  }
+
+  @override
+  void dispose() {
+    _hub?.detach();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final anim = _hub?.ctrl ?? const AlwaysStoppedAnimation(0.5);
+    // Container sizing: fill bounded space, collapse when unbounded
+    return SizedBox(
+      height: widget.height,
+      child: LimitedBox(
+        maxWidth: 0,
+        maxHeight: 0,
+        child: CustomPaint(
+          size: Size.infinite,
+          painter: _BlockPainter(
+            anim: anim,
+            color: context.theme.colors.foreground,
+            radius: widget.radius,
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// Repaint-only pulse (no rebuild per frame).
+class _BlockPainter extends CustomPainter {
+  _BlockPainter({required this.anim, required this.color, required this.radius})
+    : super(repaint: anim);
+
+  final Animation<double> anim;
+  final Color color;
+  final double radius;
+
+  /// Foreground alpha range of the pulse.
+  static const double _lo = 0.045, _hi = 0.09;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final t = Curves.easeInOut.transform(anim.value);
+    final paint = Paint()
+      ..color = color.withValues(alpha: _lo + (_hi - _lo) * t);
+    canvas.drawRRect(
+      RRect.fromRectAndRadius(Offset.zero & size, Radius.circular(radius)),
+      paint,
+    );
+  }
+
+  @override
+  bool shouldRepaint(_BlockPainter old) =>
+      old.anim != anim || old.color != color || old.radius != radius;
 }

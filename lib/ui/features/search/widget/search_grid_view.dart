@@ -15,6 +15,9 @@ import 'package:miru_alpha/ui/features/search/widget/search_forui.dart';
 import 'package:miru_alpha/utils/router/page_entry.dart';
 import 'package:miru_alpha/ui/core/core/toast.dart';
 import 'package:miru_alpha/ui/core/grid_view/index.dart';
+import 'package:miru_alpha/ui/features/search/widget/desktop_result_card.dart';
+import 'package:miru_alpha/ui/features/search/widget/directory_source_card.dart';
+import 'package:miru_alpha/ui/features/search/widget/pinned_extensions_strip.dart';
 import 'package:miru_alpha/ui/core/platform_widget.dart';
 
 /// Mobile `/search/single` grid: results and the loading skeleton share it,
@@ -155,7 +158,8 @@ class SearchGridView extends HookConsumerWidget {
     );
 
     final mobile = DeviceUtil.isMobileLayout(context);
-    final axisCnt = mobile ? 2 : (cons.maxWidth ~/ 200).clamp(1, 99);
+    final desktopGrid = DesktopSearchGrid.of(cons.maxWidth);
+    final axisCnt = mobile ? 2 : desktopGrid.columns;
     // loading: finish the current row, then one more row of skeletons
     final remain = result.length % axisCnt;
     final skeletons = more.value == _More.loading
@@ -164,6 +168,22 @@ class SearchGridView extends HookConsumerWidget {
 
     if (result.isEmpty && more.value == _More.end) {
       final q = ref.read(searchPageSingleProviderProvider).query;
+      if (!mobile) {
+        return CustomScrollView(
+          controller: scrollController,
+          slivers: [
+            SliverToBoxAdapter(child: DesktopSingleHeader(meta: meta)),
+            SliverFillRemaining(
+              hasScrollBody: false,
+              child: _EmptyResults(
+                message: q.isEmpty
+                    ? 'search.no_titles'.i18n
+                    : 'search.no_results'.i18n.fill({'query': q}),
+              ),
+            ),
+          ],
+        );
+      }
       return _EmptyResults(
         message: q.isEmpty
             ? 'search.no_titles'.i18n
@@ -179,29 +199,35 @@ class SearchGridView extends HookConsumerWidget {
     );
 
     return PlatformWidget(
-      desktopWidget: MiruGridView(
-        paddingHeightOffest: 50,
-        scrollController: scrollController,
-        mobileGridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
-          crossAxisCount: axisCnt,
-          childAspectRatio: 0.6,
+      desktopWidget: SearchSkeletonPulse(
+        child: CustomScrollView(
+          controller: scrollController,
+          slivers: [
+            SliverToBoxAdapter(child: DesktopSingleHeader(meta: meta)),
+            SliverPadding(
+              padding: desktopGrid.padding,
+              sliver: SliverGrid.builder(
+                gridDelegate: desktopGrid.delegate,
+                itemCount: result.length + skeletons,
+                itemBuilder: (context, index) {
+                  if (index >= result.length) {
+                    return const DesktopResultCardSkeleton(withMeta: true);
+                  }
+                  final item = result[index];
+                  return DesktopResultCard(
+                    key: ValueKey(item.url),
+                    title: item.title,
+                    cover: item.cover,
+                    subtitle: item.update,
+                    onTap: () => open(index),
+                  );
+                },
+              ),
+            ),
+            SliverToBoxAdapter(child: footer),
+            const SliverToBoxAdapter(child: SizedBox(height: 24)),
+          ],
         ),
-        desktopGridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
-          crossAxisCount: axisCnt,
-          childAspectRatio: 0.7,
-        ),
-        itemBuilder: (context, index) {
-          if (index < result.length) {
-            return MiruDesktopGridTile(
-              onTap: () => open(index),
-              title: result[index].title,
-              imageUrl: result[index].cover,
-              subtitle: result[index].update,
-            );
-          }
-          return const MiruGridTileLoadingBox();
-        },
-        itemCount: result.length + skeletons,
       ),
       mobileWidget: CustomScrollView(
         controller: scrollController,
@@ -320,6 +346,105 @@ class _EmptyResults extends StatelessWidget {
             ),
           ],
         ),
+      ),
+    );
+  }
+}
+
+/// Desktop `/search/single` grid geometry, shared by results and the
+/// first-page skeleton so the swap is tile-for-tile.
+class DesktopSearchGrid {
+  const DesktopSearchGrid._(this.columns, this.tileWidth);
+
+  static const double gutter = 24;
+  static const double gap = 16;
+  static const double rowGap = 24;
+  static const double minTile = 168;
+
+  final int columns;
+  final double tileWidth;
+
+  factory DesktopSearchGrid.of(double width) {
+    final inner = (width - 2 * gutter).clamp(minTile, double.infinity);
+    final cols = ((inner + gap) / (minTile + gap)).floor().clamp(1, 12);
+    return DesktopSearchGrid._(cols, (inner - (cols - 1) * gap) / cols);
+  }
+
+  EdgeInsets get padding => const EdgeInsets.fromLTRB(gutter, 8, gutter, 0);
+
+  SliverGridDelegate get delegate => SliverGridDelegateWithFixedCrossAxisCount(
+    crossAxisCount: columns,
+    crossAxisSpacing: gap,
+    mainAxisSpacing: rowGap,
+    mainAxisExtent: DesktopResultCard.heightForWidth(tileWidth, withMeta: true),
+  );
+}
+
+/// Desktop page header: source mark + name (+ NSFW), then type and what the
+/// grid shows (latest or results for the query).
+class DesktopSingleHeader extends ConsumerWidget {
+  const DesktopSingleHeader({super.key, required this.meta});
+  final ExtensionMeta meta;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final query = ref.watch(
+      searchPageSingleProviderProvider.select((s) => s.query),
+    );
+    final colors = context.theme.colors;
+    final typo = context.theme.typography.body;
+    final what = query.isEmpty
+        ? 'search.browse_latest'.i18n
+        : 'search.results_for'.i18n.fill({'query': query});
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(
+        DesktopSearchGrid.gutter,
+        DesktopSearchGrid.gutter,
+        DesktopSearchGrid.gutter,
+        DesktopSearchGrid.gutter - 8,
+      ),
+      child: Row(
+        children: [
+          RailSourceIcon(meta: meta, size: 36),
+          const SizedBox(width: 12),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Row(
+                  children: [
+                    Flexible(
+                      child: Text(
+                        meta.name,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: typo.xl.copyWith(
+                          fontWeight: FontWeight.w700,
+                          letterSpacing: -0.3,
+                          color: colors.foreground,
+                        ),
+                      ),
+                    ),
+                    if (meta.nsfw) ...[
+                      const SizedBox(width: 8),
+                      FBadge(
+                        variant: .destructive,
+                        child: Text('extension.nsfw'.i18n),
+                      ),
+                    ],
+                  ],
+                ),
+                const SizedBox(height: 2),
+                Text(
+                  '${directorySourceTypeLabel(meta.type)} · $what',
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: typo.sm.copyWith(color: colors.mutedForeground),
+                ),
+              ],
+            ),
+          ),
+        ],
       ),
     );
   }

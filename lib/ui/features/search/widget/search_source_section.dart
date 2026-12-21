@@ -1,8 +1,10 @@
-import 'package:hooks_riverpod/hooks_riverpod.dart';
+import 'package:flutter_hooks/flutter_hooks.dart';
 import 'package:forui/forui.dart';
 import 'package:go_router/go_router.dart';
+import 'package:hooks_riverpod/hooks_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:miru_alpha/utils/core/source_colour.dart';
+import 'package:miru_alpha/model/model.dart';
+import 'package:miru_alpha/provider/extension_provider.dart';
 import 'package:miru_alpha/ui/features/search/widget/desktop_result_card.dart';
 import 'package:miru_alpha/ui/features/search/widget/directory_source_card.dart';
 import 'package:miru_alpha/ui/features/search/widget/extension_load_status.dart';
@@ -11,13 +13,10 @@ import 'package:miru_alpha/ui/features/search/widget/search_results_body.dart';
 import 'package:miru_alpha/utils/core/i18n.dart';
 import 'package:miru_alpha/utils/router/page_entry.dart';
 
-/// One per-source shelf: source header band + horizontal rail of tiles.
-///
-/// The section is a single hover SURFACE: pointing at anywhere in it — the
-/// header or any tile — tints the whole group, which is what signals "these
-/// results are this source" and that the group is clickable. Tiles under the
-/// pointer still lift individually; the group signal is background only.
-class SearchSourceSection extends ConsumerStatefulWidget {
+/// One per-source shelf: header (icon, name, live status, rail arrows,
+/// Open source) + body by state — skeleton rail / result rail / nothing
+/// (empty) / one-line error with Retry.
+class SearchSourceSection extends HookConsumerWidget {
   const SearchSourceSection({
     super.key,
     required this.source,
@@ -27,206 +26,322 @@ class SearchSourceSection extends ConsumerStatefulWidget {
   final SourceResults source;
   final String query;
 
-  @override
-  ConsumerState<SearchSourceSection> createState() =>
-      _SearchSourceSectionState();
-}
-
-class _SearchSourceSectionState extends ConsumerState<SearchSourceSection> {
-  bool _hovered = false;
-
-  void _setHovered(bool value) {
-    if (_hovered == value) return;
-    setState(() => _hovered = value);
-  }
-
-  void _openSource() {
-    final meta = widget.source.meta;
-    if (extensionLoadState(meta)?.failed ?? false) {
-      showExtensionError(context, meta);
-      return;
-    }
-    context.push(
-      '/search/single',
-      extra: SearchPageParam(meta: meta, query: widget.query),
-    );
-  }
+  static const double _gap = 16;
+  static const double _liftRoom = 8;
 
   @override
-  Widget build(BuildContext context) {
-    final source = widget.source;
+  Widget build(BuildContext context, WidgetRef ref) {
     final meta = source.meta;
+    final snap = source.snapshot;
     final colors = context.theme.colors;
-    final count = source.snapshot.value?.length ?? 0;
-    final accent = SourceColour.accentOf(meta.name);
+    final typo = context.theme.typography.body;
+    final scroll = useScrollController();
+    final canBack = useState(false);
+    final canForward = useState(false);
 
-    return MouseRegion(
-      // Any pointer motion inside the panel re-arms the hover, and only
-      // leaving the panel clears it. Entering a card fires the card's exit as
-      // well as the section's enter, in that order, so a card that reported
-      // `false` left the group dead when the pointer came back to the empty
-      // area — this is why the action button only lit up on the first pass.
-      onEnter: (_) => _setHovered(true),
-      onHover: (_) => _setHovered(true),
-      onExit: (_) => _setHovered(false),
-      // Cursor hint: the whole group is clickable (the header opens the
-      // source's own search page).
-      cursor: SystemMouseCursors.click,
-      child: GestureDetector(
-        // The panel is a tap target: a click anywhere that is NOT a card (the
-        // title band, the gaps, the empty area beside a short rail) opens the
-        // extension's own results page. Translucent, not opaque, so a card's
-        // own tap stays the winner for taps that land on a tile.
-        behavior: HitTestBehavior.translucent,
-        onTap: _openSource,
-        child: SizedBox(
-          // Full width: the title band's trailing action only reaches the
-          // row's end if the panel spans it.
-          width: double.infinity,
-          child: AnimatedContainer(
-            duration: const Duration(milliseconds: 160),
-            curve: Curves.easeOut,
-            padding: const EdgeInsets.fromLTRB(10, 8, 10, 10),
-            decoration: BoxDecoration(
-              color: _hovered ? colors.muted.withAlpha(96) : Colors.transparent,
-              borderRadius: BorderRadius.circular(12),
-              border: Border.all(
-                color: _hovered ? colors.border : Colors.transparent,
-              ),
-            ),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
+    void syncArrows() {
+      if (!scroll.hasClients) {
+        canBack.value = false;
+        canForward.value = false;
+        return;
+      }
+      final p = scroll.position;
+      canBack.value = p.pixels > 1;
+      canForward.value = p.pixels < p.maxScrollExtent - 1;
+    }
+
+    useEffect(() {
+      scroll.addListener(syncArrows);
+      return () => scroll.removeListener(syncArrows);
+    }, [scroll]);
+    useEffect(() {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (context.mounted) syncArrows();
+      });
+      return null;
+    });
+
+    void page(int dir) {
+      if (!scroll.hasClients) return;
+      final p = scroll.position;
+      final target = (p.pixels + dir * p.viewportDimension * 0.85).clamp(
+        0.0,
+        p.maxScrollExtent,
+      );
+      scroll.animateTo(
+        target,
+        duration: const Duration(milliseconds: 380),
+        curve: Curves.easeOutCubic,
+      );
+    }
+
+    void openSource() {
+      if (extensionLoadState(meta)?.failed ?? false) {
+        showExtensionError(context, meta);
+        return;
+      }
+      context.push(
+        '/search/single',
+        extra: SearchPageParam(meta: meta, query: query),
+      );
+    }
+
+    void retry() => ref.invalidate(
+      fetchExtensionSearchLatestProvider(meta.packageName, 1, query: query),
+    );
+
+    final kind = directorySourceTypeLabel(meta.type);
+    final items = snap.value ?? const <ExtensionListItem>[];
+    final muted = typo.sm.copyWith(color: colors.mutedForeground);
+
+    // status phrase beside the name
+    final Widget status = switch (snap) {
+      AsyncLoading() => Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          const SizedBox.square(dimension: 12, child: FCircularProgress()),
+          const SizedBox(width: 6),
+          Text('search.source_searching'.fill({'kind': kind}), style: muted),
+        ],
+      ),
+      AsyncError() => Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Icon(FLucideIcons.circleAlert, size: 14, color: colors.destructive),
+          const SizedBox(width: 6),
+          Text(
+            'search.source_failed'.i18n,
+            style: typo.sm.copyWith(color: colors.destructive),
+          ),
+        ],
+      ),
+      _ => Text(
+        items.isEmpty
+            ? '$kind · ${'search.no_results_short'.i18n}'
+            : (items.length == 1
+                      ? 'search.source_results_one'
+                      : 'search.source_results')
+                  .fill({'kind': kind, 'count': '${items.length}'}),
+        style: muted,
+      ),
+    };
+
+    final header = SizedBox(
+      height: 36,
+      child: Row(
+        children: [
+          RailSourceIcon(meta: meta, size: 20),
+          const SizedBox(width: 10),
+          // one flex group: name shrinks first, actions stay at the end
+          Expanded(
+            child: Row(
               children: [
-                // The title band: full width so its Spacer can push the
-                // trailing action to the row's end, zero horizontal inset so
-                // the icon starts on the cards' column.
-                SizedBox(
-                  width: double.infinity,
-                  child: AnimatedContainer(
-                    duration: const Duration(milliseconds: 160),
-                    curve: Curves.easeOut,
-                    padding: const EdgeInsets.symmetric(vertical: 6),
-                    decoration: BoxDecoration(
-                      color: _hovered
-                          ? colors.background.withAlpha(150)
-                          : Colors.transparent,
-                      borderRadius: BorderRadius.circular(8),
-                    ),
-                    child: Row(
-                      children: [
-                        // The source's real icon with the app's TextCover
-                        // fallback — the same mark the pinned rail, the
-                        // extension page and the sidebar use.
-                        RailSourceIcon(meta: meta, size: 22),
-                        const SizedBox(width: 8),
-                        // Plain Text, not Flexible: a Flexible shares flex 1
-                        // with the Spacer below, so the two split the free
-                        // width and the trailing action parked mid-row.
-                        Text(
-                          meta.name,
-                          style: context.theme.typography.body.md.copyWith(
-                            fontWeight: FontWeight.w700,
-                            color: colors.foreground,
-                          ),
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                        ),
-                        const SizedBox(width: 8),
-                        // The result count appears ONCE, next to the name.
-                        Text(
-                          (count == 1
-                                  ? 'search.result_one'
-                                  : 'search.results_count')
-                              .i18n
-                              .fill({'count': '$count'}),
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: context.theme.typography.body.sm.copyWith(
-                            color: colors.mutedForeground,
-                          ),
-                        ),
-                        const Spacer(),
-                        const SizedBox(width: 12),
-                        // Trailing detail action: opens the source's own search
-                        // page (name/desc search, its filter sheet, paging).
-                        AnimatedOpacity(
-                          duration: const Duration(milliseconds: 160),
-                          opacity: _hovered ? 1 : 0.6,
-                          child: FButton(
-                            variant: _hovered ? .primary : .outline,
-                            size: .xs,
-                            mainAxisSize: .min,
-                            onPress: _openSource,
-                            suffix: const Icon(
-                              FLucideIcons.arrowRight,
-                              size: 13,
-                            ),
-                            child: Text('search.open_source'.i18n),
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                ),
-                const SizedBox(height: 10),
-                source.snapshot.when(
-                  // The rail's height must be the card's, not a guess: the
-                  // text block is fixed and the cover takes 2:3 of the width.
-                  data: (data) => data.isEmpty
-                      ? const SizedBox.shrink()
-                      : SizedBox(
-                          height: DesktopResultCard.heightForWidth(
-                            kSearchRailCardWidth,
-                          ),
-                          child: ListView.builder(
-                            scrollDirection: Axis.horizontal,
-                            itemCount: data.length,
-                            itemBuilder: (context, index) {
-                              final item = data[index];
-                              return Padding(
-                                padding: const EdgeInsets.only(right: 14),
-                                child: DesktopResultCard(
-                                  width: kSearchRailCardWidth,
-                                  title: item.title,
-                                  source: meta.name,
-                                  cover: item.cover,
-                                  typeLabel: directorySourceTypeLabel(meta.type)
-                                      .toUpperCase(),
-                                  // No source badge here: the rail is already
-                                  // inside this source's group panel, so
-                                  // repeating the badge on every tile is noise.
-                                  sourceAccent: accent,
-                                  onHoverChanged: _setHovered,
-                                  onTap: () => context.push(
-                                    '/search/single/detail',
-                                    extra: DetailParam(
-                                      meta: meta,
-                                      url: item.url,
-                                      items: data,
-                                      index: index,
-                                    ),
-                                  ),
-                                ),
-                              );
-                            },
-                          ),
-                        ),
-                  error: (error, stack) => Text(
-                    error.toString(),
-                    style: context.theme.typography.body.sm.copyWith(
-                      color: colors.destructive,
-                    ),
-                    maxLines: 2,
+                Flexible(
+                  child: Text(
+                    meta.name,
+                    maxLines: 1,
                     overflow: TextOverflow.ellipsis,
+                    style: typo.md.copyWith(
+                      fontWeight: FontWeight.w600,
+                      color: colors.foreground,
+                    ),
                   ),
-                  loading: () => const Center(child: FCircularProgress()),
                 ),
-                const SizedBox(height: 20),
+                const SizedBox(width: 10),
+                status,
+              ],
+            ),
+          ),
+          const SizedBox(width: 12),
+          if (snap is AsyncError)
+            FButton(
+              variant: .outline,
+              size: .sm,
+              mainAxisSize: .min,
+              prefix: const Icon(FLucideIcons.rotateCw),
+              onPress: retry,
+              child: Text('search.retry'.i18n),
+            ),
+          if (items.isNotEmpty && (canBack.value || canForward.value)) ...[
+            _ArrowButton(
+              icon: FLucideIcons.chevronLeft,
+              tip: 'search.scroll_back'.i18n,
+              onPress: canBack.value ? () => page(-1) : null,
+            ),
+            _ArrowButton(
+              icon: FLucideIcons.chevronRight,
+              tip: 'search.scroll_forward'.i18n,
+              onPress: canForward.value ? () => page(1) : null,
+            ),
+          ],
+          const SizedBox(width: 4),
+          FButton(
+            variant: .ghost,
+            size: .sm,
+            mainAxisSize: .min,
+            onPress: openSource,
+            suffix: const Icon(FLucideIcons.arrowRight),
+            child: Text('search.open_source'.i18n),
+          ),
+        ],
+      ),
+    );
+
+    final railHeight = DesktopResultCard.heightForWidth(kSearchRailCardWidth);
+    final Widget body = switch (snap) {
+      AsyncLoading() => SizedBox(
+        height: railHeight,
+        child: ClipRect(
+          child: OverflowBox(
+            alignment: Alignment.centerLeft,
+            maxWidth: double.infinity,
+            child: Row(
+              children: [
+                for (var i = 0; i < 8; i++) ...[
+                  const DesktopResultCardSkeleton(width: kSearchRailCardWidth),
+                  const SizedBox(width: _gap),
+                ],
               ],
             ),
           ),
         ),
       ),
+      AsyncError(:final error) => Padding(
+        padding: const EdgeInsets.only(left: 30),
+        child: FTooltip(
+          tipBuilder: (_, _) => ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 480),
+            child: Text('$error'),
+          ),
+          child: Text(
+            '$error',
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: typo.xs.copyWith(color: colors.mutedForeground),
+          ),
+        ),
+      ),
+      _ when items.isEmpty => const SizedBox.shrink(),
+      _ => SizedBox(
+        height: railHeight + _liftRoom + 4,
+        child: _EdgeFade(
+          start: canBack.value,
+          end: canForward.value,
+          child: ListView.separated(
+            controller: scroll,
+            scrollDirection: Axis.horizontal,
+            // room for the hover lift + shadow inside the fade mask
+            padding: const EdgeInsets.only(top: _liftRoom, bottom: 4),
+            itemCount: items.length,
+            separatorBuilder: (_, _) => const SizedBox(width: _gap),
+            itemBuilder: (context, index) => DesktopResultCard(
+              key: ValueKey(items[index].url),
+              width: kSearchRailCardWidth,
+              title: items[index].title,
+              cover: items[index].cover,
+              onTap: () => context.push(
+                '/search/single/detail',
+                extra: DetailParam(
+                  meta: meta,
+                  url: items[index].url,
+                  items: items,
+                  index: index,
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),
+    };
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        header,
+        AnimatedSize(
+          duration: const Duration(milliseconds: 220),
+          curve: Curves.easeOutCubic,
+          alignment: Alignment.topCenter,
+          child: AnimatedSwitcher(
+            duration: const Duration(milliseconds: 200),
+            layoutBuilder: (current, previous) => Stack(
+              alignment: Alignment.topLeft,
+              children: [...previous, ?current],
+            ),
+            child: KeyedSubtree(
+              key: ValueKey(switch (snap) {
+                AsyncLoading() => 'loading',
+                AsyncError() => 'error',
+                _ => items.isEmpty ? 'empty' : 'data',
+              }),
+              child: Padding(
+                padding: EdgeInsets.only(
+                  top: snap is AsyncLoading
+                      ? 8
+                      : snap is AsyncError
+                      ? 2
+                      : 0,
+                ),
+                child: body,
+              ),
+            ),
+          ),
+        ),
+        SizedBox(height: items.isEmpty && snap is! AsyncLoading ? 16 : 24),
+      ],
+    );
+  }
+}
+
+class _ArrowButton extends StatelessWidget {
+  const _ArrowButton({required this.icon, required this.tip, this.onPress});
+  final IconData icon;
+  final String tip;
+  final VoidCallback? onPress;
+
+  @override
+  Widget build(BuildContext context) => FTooltip(
+    tipBuilder: (_, _) => Text(tip),
+    child: FButton.icon(
+      variant: .ghost,
+      size: .sm,
+      onPress: onPress,
+      child: Icon(icon),
+    ),
+  );
+}
+
+/// Fades the rail's leading / trailing 40px when more tiles lie that way.
+class _EdgeFade extends StatelessWidget {
+  const _EdgeFade({
+    required this.start,
+    required this.end,
+    required this.child,
+  });
+  final bool start;
+  final bool end;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    if (!start && !end) return child;
+    return LayoutBuilder(
+      builder: (context, c) {
+        final f = (40 / c.maxWidth).clamp(0.0, 0.5);
+        return ShaderMask(
+          blendMode: BlendMode.dstIn,
+          shaderCallback: (rect) => LinearGradient(
+            colors: [
+              start ? const Color(0x00000000) : const Color(0xFF000000),
+              const Color(0xFF000000),
+              const Color(0xFF000000),
+              end ? const Color(0x00000000) : const Color(0xFF000000),
+            ],
+            stops: [0, f, 1 - f, 1],
+          ).createShader(rect),
+          child: child,
+        );
+      },
     );
   }
 }

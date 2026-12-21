@@ -1227,7 +1227,12 @@
     "sort_lang": "语言",
     "sort_direction": "切换升序 / 降序",
     "media_label": "媒体",
-    "language_label": "语言"
+    "language_label": "语言",
+    "no_results_short": "无结果",
+    "scroll_back": "向前滚动",
+    "scroll_forward": "向后滚动",
+    "browse_latest": "最新更新",
+    "results_for": "“{query}” 的搜索结果"
   },
   "history_tools": {
     "clear_all": "清除全部",

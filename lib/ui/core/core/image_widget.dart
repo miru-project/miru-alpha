@@ -41,6 +41,7 @@ class ImageWidget extends StatelessWidget {
     this.clipBehavior = Clip.antiAlias,
     this.retries = 1,
     this.controller,
+    this.fadeIn,
   }) : title = '';
   final String? imageUrl;
   final double? width;
@@ -70,6 +71,9 @@ class ImageWidget extends StatelessWidget {
   /// Drives the inner [ExtendedImage] — see [ImageWidgetController.retry].
   final ImageWidgetController? controller;
 
+  /// Fade a network-loaded image in over this (cache hits stay instant).
+  final Duration? fadeIn;
+
   const ImageWidget.defaultErr({
     super.key,
     this.imageUrl,
@@ -83,6 +87,7 @@ class ImageWidget extends StatelessWidget {
     this.clipBehavior = Clip.antiAlias,
     this.retries = 1,
     this.controller,
+    this.fadeIn,
     required this.title,
   }) : errChild = const Placeholder();
 
@@ -135,7 +140,15 @@ class ImageWidget extends StatelessWidget {
             Size(pixels.width.toDouble(), pixels.height.toDouble()),
           );
         }
-        return null;
+        final fade = fadeIn;
+        if (fade == null || state.wasSynchronouslyLoaded) return null;
+        return TweenAnimationBuilder<double>(
+          tween: Tween(begin: 0, end: 1),
+          duration: fade,
+          curve: Curves.easeOut,
+          builder: (_, t, child) => Opacity(opacity: t, child: child),
+          child: state.completedWidget,
+        );
       case LoadState.failed:
         state.returnLoadStateChangedWidget = true;
         return _sized(buildErrchild());
