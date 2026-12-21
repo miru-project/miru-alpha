@@ -146,10 +146,9 @@ class DesktopSidebar extends HookConsumerWidget {
     // Frequent Extensions (mock): favorites grouped by source package,
     // connected-favorite count DESCENDING — shared with the collapsed rail.
     final frequentExtensions = frequentExtensionsFor(ref);
-    // Tags (mock): every group, connected-favorites count DESCENDING,
-    // unlimited length — the sidebar column scrolls.
-    final sortedGroups = [...groups]
-      ..sort((a, b) => b.favorites.length.compareTo(a.favorites.length));
+    // Tags: every group in the user's drag order (the same order as the
+    // favorites page and the tag sheet); the sidebar column scrolls.
+    final sortedGroups = groups;
 
     final expandedRail = SafeFSidebar(
       autofocus: true,

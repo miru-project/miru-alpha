@@ -1,15 +1,13 @@
-import 'package:collection/collection.dart';
 import 'package:flutter_hooks/flutter_hooks.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:forui/forui.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
 import 'package:miru_alpha/model/model.dart';
 import 'package:miru_alpha/model/user_data.dart';
-import 'package:miru_alpha/provider/extension_page_notifier_provider.dart';
 import 'package:miru_alpha/provider/home/favorite_page_provider.dart';
 import 'package:miru_alpha/ui/core/index.dart';
 import 'package:miru_alpha/ui/core/widget/miru_card.dart';
-import 'package:miru_alpha/ui/features/favorite/widget/desktop_favorite_search_bar.dart';
+import 'package:miru_alpha/ui/features/favorite/widget/desktop_favorite_view.dart';
 import 'package:miru_alpha/ui/features/favorite/widget/favorite_group_sheet.dart';
 import 'package:miru_alpha/ui/features/search/widget/search_filter_controls.dart';
 import 'package:miru_alpha/ui/features/history_favorite/shared/list_helpers.dart';
@@ -73,11 +71,6 @@ class _FavoriteViewState extends ConsumerState<FavoriteView> {
         }
       },
     );
-  }
-
-  Future<void> _manageGroups(BuildContext context) async {
-    if (!context.mounted) return;
-    await showFavoriteGroupSheet(context);
   }
 
   Widget _buildTile(BuildContext context, Favorite favorite) {
@@ -149,252 +142,11 @@ class _FavoriteViewState extends ConsumerState<FavoriteView> {
 
     return DeviceUtil.deviceWidget(
       context: context,
-      desktop: _FavoriteDesktopView(
-        onTap: _openDetail,
-        onManage: () => _manageGroups(context),
+      desktop: FavoriteDesktopView(
+        onOpen: _openDetail,
+        onRemove: _confirmDelete,
       ),
       mobile: _FavoriteMobileView(favorites: favorites, buildTile: _buildTile),
-    );
-  }
-}
-
-class _FavoriteDesktopView extends ConsumerWidget {
-  const _FavoriteDesktopView({required this.onTap, required this.onManage});
-
-  final void Function(BuildContext, Favorite) onTap;
-  final VoidCallback onManage;
-
-  @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final selectedTypes = ref.watch(
-      favoritePageProvider.select((s) => s.selectedTypes),
-    );
-    final typeTabs = <(String, ExtensionType?)>[
-      ('common.all'.i18n, null),
-      ('media.video'.i18n, ExtensionType.bangumi),
-      ('media.manga'.i18n, ExtensionType.manga),
-      ('media.novel'.i18n, ExtensionType.fikushon),
-    ];
-    final initialIndex = typeTabs.indexWhere(
-      (t) =>
-          t.$2 == null ? selectedTypes.isEmpty : selectedTypes.contains(t.$2),
-    );
-
-    return MiruScaffold.desktop(
-      body: CustomScrollView(
-        slivers: [
-          SliverPersistentHeader(
-            pinned: true,
-            delegate: _PinnedBoxDelegate(
-              extent: 60,
-              child: FScaffold(
-                childPad: false,
-                resizeToAvoidBottomInset: false,
-                child: Padding(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 20,
-                    vertical: 10,
-                  ),
-                  child: Row(
-                    crossAxisAlignment: .center,
-                    children: [
-                      Text(
-                        'favorite.name'.i18n,
-                        style: const TextStyle(
-                          fontWeight: FontWeight.bold,
-                          fontSize: 28,
-                        ),
-                      ),
-                      const SizedBox(width: 12),
-                      _GroupBadgeRow(onManage: onManage),
-                      const Spacer(),
-                      _FavoriteTypeTabBar(
-                        tabs: typeTabs,
-                        initialIndex: initialIndex < 0 ? 0 : initialIndex,
-                        onChanged: (index) {
-                          final type = typeTabs[index].$2;
-                          ref
-                              .read(favoritePageProvider.notifier)
-                              .filterWithType(type == null ? {} : {type});
-                        },
-                      ),
-                    ],
-                  ),
-                ),
-              ),
-            ),
-          ),
-          SliverPersistentHeader(
-            pinned: true,
-            delegate: _PinnedBoxDelegate(
-              extent: 60,
-              child: FScaffold(
-                childPad: false,
-                resizeToAvoidBottomInset: false,
-                child: const Padding(
-                  padding: EdgeInsets.symmetric(horizontal: 20),
-                  child: DesktopFavoriteSearchBar(),
-                ),
-              ),
-            ),
-          ),
-          SliverFillRemaining(child: _FavoriteGrid(onTap: onTap)),
-        ],
-      ),
-    );
-  }
-}
-
-/// Pins a fixed-height [child] to the top of a [CustomScrollView] using a
-/// non-collapsing [SliverPersistentHeader].
-class _PinnedBoxDelegate extends SliverPersistentHeaderDelegate {
-  const _PinnedBoxDelegate({required this.extent, required this.child});
-
-  final double extent;
-  final Widget child;
-
-  @override
-  double get minExtent => extent;
-
-  @override
-  double get maxExtent => extent;
-
-  @override
-  Widget build(
-    BuildContext context,
-    double shrinkOffset,
-    bool overlapsContent,
-  ) => SizedBox(height: extent, child: child);
-
-  @override
-  bool shouldRebuild(covariant _PinnedBoxDelegate old) =>
-      old.extent != extent || old.child != child;
-}
-
-class _FavoriteTypeTabBar extends StatefulWidget {
-  const _FavoriteTypeTabBar({
-    required this.tabs,
-    required this.initialIndex,
-    required this.onChanged,
-  });
-
-  final List<(String, ExtensionType?)> tabs;
-  final int initialIndex;
-  final void Function(int) onChanged;
-
-  @override
-  State<_FavoriteTypeTabBar> createState() => _FavoriteTypeTabBarState();
-}
-
-class _FavoriteTypeTabBarState extends State<_FavoriteTypeTabBar>
-    with SingleTickerProviderStateMixin {
-  late TabController _controller;
-
-  @override
-  void initState() {
-    super.initState();
-    _controller = TabController(
-      length: widget.tabs.length,
-      vsync: this,
-      initialIndex: widget.initialIndex,
-    );
-    _controller.addListener(_handleTabChange);
-  }
-
-  void _handleTabChange() {
-    if (_controller.indexIsChanging) return;
-    widget.onChanged(_controller.index);
-  }
-
-  @override
-  void didUpdateWidget(covariant _FavoriteTypeTabBar oldWidget) {
-    super.didUpdateWidget(oldWidget);
-    // Reflect external filter changes (deep links, group selection) by
-    // repositioning the tab indicator only — never fire [onChanged] here, as
-    // that would mutate the provider mid-build.
-    if (widget.initialIndex != oldWidget.initialIndex &&
-        widget.initialIndex != _controller.index) {
-      _controller.animateTo(widget.initialIndex);
-    }
-  }
-
-  @override
-  void dispose() {
-    _controller
-      ..removeListener(_handleTabChange)
-      ..dispose();
-    super.dispose();
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final style = context.theme.tabsStyle;
-    return DecoratedBox(
-      decoration: style.decoration,
-      child: SizedBox(
-        height: 40,
-        child: TabBar(
-          controller: _controller,
-          tabs: [for (final tab in widget.tabs) Tab(text: tab.$1)],
-          isScrollable: true,
-          tabAlignment: TabAlignment.start,
-          padding: style.padding,
-          indicator: style.indicatorDecoration,
-          indicatorSize: TabBarIndicatorSize.tab,
-          dividerColor: Colors.transparent,
-          dividerHeight: 0,
-          splashFactory: NoSplash.splashFactory,
-          overlayColor: const WidgetStatePropertyAll(Colors.transparent),
-          labelColor: context.theme.colors.foreground,
-          unselectedLabelColor: context.theme.colors.mutedForeground,
-          labelStyle: context.theme.typography.body.sm.copyWith(
-            fontWeight: FontWeight.bold,
-          ),
-          unselectedLabelStyle: context.theme.typography.body.sm,
-        ),
-      ),
-    );
-  }
-}
-
-class _FavoriteGrid extends ConsumerWidget {
-  const _FavoriteGrid({required this.onTap});
-
-  final void Function(BuildContext, Favorite) onTap;
-
-  @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final favorites = ref.watch(
-      favoritePageProvider.select((s) => s.filteredFavorites),
-    );
-    if (favorites.isEmpty) {
-      return Center(child: Text('common.no_results'.i18n));
-    }
-    return GridView.builder(
-      padding: const EdgeInsets.all(15.0),
-      gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
-        crossAxisCount: DeviceUtil.getWidth(context) * .875 ~/ 220,
-        childAspectRatio: 0.6,
-        crossAxisSpacing: 10,
-        mainAxisSpacing: 10,
-      ),
-      itemCount: favorites.length,
-      itemBuilder: (context, index) {
-        final favorite = favorites[index];
-        return MiruDesktopGridTile(
-          title: favorite.title,
-          titleMaxline: 2,
-          subtitle:
-              ref
-                  .watch(extensionPageProvider.select((s) => s.metaData))
-                  .where((e) => e.packageName == favorite.package)
-                  .firstOrNull
-                  ?.name ??
-              'common.package_not_found'.i18n,
-          imageUrl: favorite.cover,
-          onTap: () => onTap(context, favorite),
-        );
-      },
     );
   }
 }
@@ -860,7 +612,7 @@ class _FavoriteCard extends StatelessWidget {
               ImageWidget(
                 imageUrl: imageUrl,
                 fit: BoxFit.cover,
-                errChild: _CoverFallback(title: title, type: type),
+                errChild: FavoriteCoverFallback(title: title, type: type),
               ),
               Positioned.fill(
                 child: DecoratedBox(
@@ -1026,8 +778,8 @@ class _ScoreBadge extends StatelessWidget {
 /// for torrent/fansub sources). A layered charcoal gradient + a media-type
 /// glyph + the title's leading characters — deliberately NOT a bare
 /// "missing image" icon, which reads as a broken UI in the primary focal spot.
-class _CoverFallback extends StatelessWidget {
-  const _CoverFallback({required this.title, this.type});
+class FavoriteCoverFallback extends StatelessWidget {
+  const FavoriteCoverFallback({super.key, required this.title, this.type});
 
   final String title;
   final ExtensionType? type;
@@ -1087,45 +839,6 @@ class _CoverFallback extends StatelessWidget {
           ],
         ),
       ),
-    );
-  }
-}
-
-/// Desktop group badge row (kept for the desktop view's header): shows the
-/// selected favorite-group chips, or "All tags" when none are selected.
-class _GroupBadgeRow extends ConsumerWidget {
-  const _GroupBadgeRow({required this.onManage});
-
-  final VoidCallback onManage;
-
-  @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final selectedGroups = ref.watch(
-      favoritePageProvider.select((s) => s.selectedFavoriteGroups),
-    );
-
-    final badges = <Widget>[];
-    if (selectedGroups.isEmpty) {
-      badges.add(FBadge(child: Text('favorite.all-tags'.i18n)));
-    } else if (selectedGroups.length <= 2) {
-      badges.addAll(
-        selectedGroups.map(
-          (g) => FBadge(variant: .android, child: Text(g.name)),
-        ),
-      );
-    } else {
-      final shown = selectedGroups.take(2).map((g) => g.name).join(', ');
-      badges.add(
-        FBadge(
-          variant: .android,
-          child: Text('$shown +(${selectedGroups.length - 2})'),
-        ),
-      );
-    }
-
-    return FTappable(
-      onPress: onManage,
-      child: Wrap(spacing: 4, runSpacing: 4, children: badges),
     );
   }
 }

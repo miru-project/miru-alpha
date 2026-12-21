@@ -381,8 +381,12 @@ class FavoritePageNotifier extends _$FavoritePageNotifier {
               )
               .toList();
     // 2. Keyword filter.
-    if (state.query.isNotEmpty) {
-      result = result.where((e) => e.title.contains(state.query)).toList();
+    // Trimmed and case-insensitive: "frieren" finds "Frieren".
+    final needle = state.query.trim().toLowerCase();
+    if (needle.isNotEmpty) {
+      result = result
+          .where((e) => e.title.toLowerCase().contains(needle))
+          .toList();
     }
     // 3. Duration filter (added within X days).
     if (state.duration != const Duration(days: 36500)) {
@@ -541,6 +545,61 @@ class FavoritePageNotifier extends _$FavoritePageNotifier {
       _log.severe('createFavoriteGroup failed', e, st);
       return FavoriteGroupCreate.failed;
     }
+  }
+
+  /// The DB write behind [setFavoriteGroups]; the seam tests stub.
+  @visibleForOverriding
+  Future<void> persistGroupMembers(List<FavoriteGroup> groups) =>
+      DatabaseService.putFavoriteByIndex(groups);
+
+  /// Puts [favorite] in exactly the groups named [names] (matched by
+  /// [favoriteGroupKey]). Only groups whose membership changes are written;
+  /// state updates in place (no reload), so open filters stay put.
+  Future<void> setFavoriteGroups(Favorite favorite, Set<String> names) async {
+    final want = {for (final n in names) favoriteGroupKey(n)};
+    bool same(Favorite f) =>
+        f.package == favorite.package && f.url == favorite.url;
+    final changed = <FavoriteGroup>[];
+    final next = [
+      for (final g in state.favoriteGroups)
+        switch ((
+          want.contains(favoriteGroupKey(g.name)),
+          g.favorites.any(same),
+        )) {
+          (true, false) => FavoriteGroup(
+            id: g.id,
+            name: g.name,
+            date: g.date,
+            favorites: [...g.favorites, favorite],
+          ),
+          (false, true) => FavoriteGroup(
+            id: g.id,
+            name: g.name,
+            date: g.date,
+            favorites: [...g.favorites.where((f) => !same(f))],
+          ),
+          _ => g,
+        },
+    ];
+    for (var i = 0; i < next.length; i++) {
+      if (!identical(next[i], state.favoriteGroups[i])) changed.add(next[i]);
+    }
+    if (changed.isEmpty) return;
+    await persistGroupMembers(changed);
+    if (!ref.mounted) return;
+    // Selected groups are matched by name in [_refilter]; swap the
+    // instances so the selection sees the new membership.
+    state = state.copyWith(
+      favoriteGroups: next,
+      selectedFavoriteGroups: [
+        for (final s in state.selectedFavoriteGroups)
+          next.firstWhere(
+            (g) => favoriteGroupKey(g.name) == favoriteGroupKey(s.name),
+            orElse: () => s,
+          ),
+      ],
+    );
+    _refilter();
   }
 
   void updateFavorites({

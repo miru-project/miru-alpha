@@ -21,31 +21,25 @@ class DesktopFavoriteSearchBar extends HookConsumerWidget {
       return null;
     }, [query]);
 
-    return SizedBox(
-      height: 60,
-      child: Row(
-        children: [
-          const SizedBox(width: 16),
-          Expanded(
-            child: FTextField(
-              clearable: (value) => value.text.isNotEmpty,
-              focusNode: focusNode,
-              control: FTextFieldControl.managed(
-                controller: controller,
-                onChange: (value) => ref
-                    .read(favoritePageProvider.notifier)
-                    .filterWithKeyword(value.text),
-              ),
-              hint: 'common.search_for_favorites'.i18n,
-              onSubmit: (value) {
-                ref
-                    .read(favoritePageProvider.notifier)
-                    .filterWithKeyword(value);
-              },
-            ),
-          ),
-          const SizedBox(width: 16),
-        ],
+    final t = context.theme;
+    return FTextField(
+      size: .sm,
+      clearable: (value) => value.text.isNotEmpty,
+      focusNode: focusNode,
+      control: FTextFieldControl.managed(
+        controller: controller,
+        onChange: (value) => ref
+            .read(favoritePageProvider.notifier)
+            .filterWithKeyword(value.text),
+      ),
+      hint: 'favorite.filter_hint'.i18n,
+      prefixBuilder: (context, style, variants) => Padding(
+        padding: const EdgeInsetsDirectional.only(start: 10),
+        child: Icon(
+          FLucideIcons.search,
+          size: 14,
+          color: t.colors.mutedForeground,
+        ),
       ),
     );
   }
