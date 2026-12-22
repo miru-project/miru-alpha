@@ -27,7 +27,12 @@ class DesktopResultCard extends StatelessWidget {
     this.sourceAccent,
     this.subtitle = '',
     this.width,
+    this.growWithText = false,
   });
+
+  /// Text block follows the text scale; only for hosts that size to the card
+  /// (fixed slots use [heightForWidth]).
+  final bool growWithText;
 
   final double? width;
   final String title;
@@ -69,6 +74,9 @@ class DesktopResultCard extends StatelessWidget {
   Widget build(BuildContext context) {
     final colors = context.theme.colors;
     final typo = context.theme.typography.body;
+    final scale = growWithText
+        ? MediaQuery.textScalerOf(context).scale(1)
+        : 1.0;
     final hasMeta = sourceLabel.isNotEmpty || subtitle.isNotEmpty;
     final card = FTappable(
       onPress: onTap,
@@ -139,7 +147,7 @@ class DesktopResultCard extends StatelessWidget {
               const SizedBox(height: _titleGap),
               // reserved box; meta flows right under a 1-line title
               SizedBox(
-                height: _titleBox + (hasMeta ? _metaLine : 0),
+                height: (_titleBox + (hasMeta ? _metaLine : 0)) * scale,
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
@@ -155,7 +163,7 @@ class DesktopResultCard extends StatelessWidget {
                     ),
                     if (sourceLabel.isEmpty && subtitle.isNotEmpty)
                       SizedBox(
-                        height: _metaLine,
+                        height: _metaLine * scale,
                         child: Align(
                           alignment: Alignment.centerLeft,
                           child: Text(
@@ -170,7 +178,7 @@ class DesktopResultCard extends StatelessWidget {
                       )
                     else if (sourceLabel.isNotEmpty)
                       SizedBox(
-                        height: _metaLine,
+                        height: _metaLine * scale,
                         child: Row(
                           children: [
                             Container(

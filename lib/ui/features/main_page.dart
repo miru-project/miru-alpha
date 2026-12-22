@@ -14,6 +14,7 @@ import 'package:miru_alpha/ui/core/widget/miru_dialog.dart';
 import 'package:miru_alpha/utils/core/device_util.dart';
 import 'package:miru_alpha/utils/core/i18n.dart';
 import 'package:miru_alpha/ui/core/index.dart';
+import 'package:miru_alpha/ui/core/scaffold/window_drag_bar.dart';
 import 'package:miru_alpha/ui/features/detail/widget/detail_nav_buttons.dart';
 import 'package:miru_alpha/ui/features/search/widget/desktop_search_overlay.dart';
 import 'package:miru_alpha/ui/features/search/widget/search_scope.dart';
@@ -72,7 +73,7 @@ class _UnifiedHeader extends ConsumerWidget {
         color: colors.background,
         border: Border.fromBorderSide(BorderSide(color: colors.border)),
       ),
-      child: DragToMoveArea(
+      child: WindowDragBar(
         child: SizedBox(
           height: 44,
           child: Padding(
@@ -92,28 +93,30 @@ class _UnifiedHeader extends ConsumerWidget {
                     child: _PanelToggleIcon(collapsed: sidebarCollapsed),
                   ),
                 ),
-                Row(
-                  crossAxisAlignment: CrossAxisAlignment.baseline,
-                  textBaseline: TextBaseline.alphabetic,
-                  children: [
-                    Text(
-                      'common.miru'.i18n,
-                      style: context.theme.typography.body.md.copyWith(
-                        fontWeight: FontWeight.w700,
+                IgnorePointer(
+                  child: Row(
+                    crossAxisAlignment: CrossAxisAlignment.baseline,
+                    textBaseline: TextBaseline.alphabetic,
+                    children: [
+                      Text(
+                        'common.miru'.i18n,
+                        style: context.theme.typography.body.md.copyWith(
+                          fontWeight: FontWeight.w700,
+                        ),
                       ),
-                    ),
-                    const SizedBox(width: 3),
-                    Text(
-                      'common.alpha'.i18n,
-                      style: context.theme.typography.body.md.copyWith(
-                        fontWeight: FontWeight.w700,
-                        color: colors.mutedForeground,
+                      const SizedBox(width: 3),
+                      Text(
+                        'common.alpha'.i18n,
+                        style: context.theme.typography.body.md.copyWith(
+                          fontWeight: FontWeight.w700,
+                          color: colors.mutedForeground,
+                        ),
                       ),
-                    ),
-                  ],
+                    ],
+                  ),
                 ),
                 const SizedBox(width: 8),
-                const SmallBadge(label: 'Desktop'),
+                const IgnorePointer(child: SmallBadge(label: 'Desktop')),
                 const SizedBox(width: 12),
                 // Format pills live in the header now (mock: global scope
                 // above the canvas, not home-scoped) — but only ON home;
@@ -639,7 +642,7 @@ class DragWindows extends StatelessWidget {
     // The top search bar is desktop-layout only: in the mobile layout the
     // page's own search surfaces own the entry point.
     final showSearch = !DeviceUtil.isMobileLayout(context);
-    return DragToMoveArea(
+    return WindowDragBar(
       child: Row(
         children: [
           const DetailNavButtons(),

@@ -1,5 +1,7 @@
 import 'package:miru_alpha/model/home_banner_model.dart';
+import 'package:hooks_riverpod/hooks_riverpod.dart';
 import 'package:miru_alpha/model/home_trending_model.dart';
+import 'package:miru_alpha/model/model.dart';
 import 'package:miru_alpha/provider/backend_connection_provider.dart';
 import 'package:miru_alpha/utils/tracking/anilist_provider.dart';
 import 'package:miru_alpha/utils/tracking/tmdb.dart';
@@ -42,6 +44,24 @@ class HomeTrending extends _$HomeTrending {
     );
   }
 
+  /// The selected source's own ranking of one media [type]. The mixed list
+  /// holds only a few manga, so filtering it is not enough.
+  Future<List<HomeTrendingItem>> ofType(ExtensionType type) async =>
+      switch (ref.read(homeTrendingSourceProvider)) {
+        HomeBannerSource.anilist => [
+          for (final media in await AniListProvider.trendingMediaPage(
+            type: type == ExtensionType.manga
+                ? AnilistType.manga
+                : AnilistType.anime,
+            perPage: _perPage,
+          ))
+            HomeTrendingItem.fromAnilistMedia(media),
+        ],
+        // movies and shows only
+        HomeBannerSource.tmdb =>
+          type == ExtensionType.manga ? const [] : await future,
+      };
+
   Future<List<HomeTrendingItem>> _fetch(HomeBannerSource source) async =>
       switch (source) {
         HomeBannerSource.anilist => [
@@ -56,3 +76,15 @@ class HomeTrending extends _$HomeTrending {
         ],
       };
 }
+
+/// [HomeTrending] narrowed to one media type; kept, so switching back is
+/// instant. Follows the source and refreshes with the mixed list.
+final homeTypedTrendingProvider =
+    FutureProvider.family<List<HomeTrendingItem>, ExtensionType>((
+      ref,
+      type,
+    ) async {
+      final mixed = await ref.watch(homeTrendingProvider.future);
+      if (type == ExtensionType.all) return mixed;
+      return ref.read(homeTrendingProvider.notifier).ofType(type);
+    });

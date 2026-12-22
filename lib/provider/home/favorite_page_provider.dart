@@ -125,6 +125,9 @@ class FavoritePageState {
   // unlinked or nothing matches. Kept in the same state so the favorite page
   // is ONE service (no separate anilist lookup provider).
   final Map<String, FavoriteAnilist> anilistByTitle;
+
+  /// First DB read still running.
+  final bool loading;
   FavoritePageState({
     required this.favorites,
     required this.favoriteGroups,
@@ -136,6 +139,7 @@ class FavoritePageState {
     this.duration = const Duration(days: 36500),
     this.filterSummary = '',
     this.anilistByTitle = const {},
+    this.loading = false,
   });
 
   FavoritePageState copyWith({
@@ -149,6 +153,7 @@ class FavoritePageState {
     Duration? duration,
     String? filterSummary,
     Map<String, FavoriteAnilist>? anilistByTitle,
+    bool? loading,
   }) {
     return FavoritePageState(
       filteredFavorites: filteredFavorites ?? this.filteredFavorites,
@@ -162,6 +167,7 @@ class FavoritePageState {
       duration: duration ?? this.duration,
       filterSummary: filterSummary ?? this.filterSummary,
       anilistByTitle: anilistByTitle ?? this.anilistByTitle,
+      loading: loading ?? this.loading,
     );
   }
 }
@@ -184,6 +190,7 @@ class FavoritePageNotifier extends _$FavoritePageNotifier {
       selectedTypes: {},
       filterMode: FavoriteFilterMode.or,
       anilistByTitle: _joinAnilist(anime, manga),
+      loading: true,
     );
   }
 
@@ -235,10 +242,13 @@ class FavoritePageNotifier extends _$FavoritePageNotifier {
   Future<void> init() async {
     // Favorites read the backend DB; hold on the connection gate so a cold
     // start shows the section's loading state instead of a failed fetch.
-    await ref.read(backendConnectionProvider.future);
-    if (!ref.mounted) return;
-    await refreshFavoritesAndGroup();
-    _refilter();
+    try {
+      await ref.read(backendConnectionProvider.future);
+      if (!ref.mounted) return;
+      await refreshFavoritesAndGroup();
+    } finally {
+      if (ref.mounted) state = state.copyWith(loading: false);
+    }
   }
 
   Future<void> refreshFavoritesAndGroup() async {

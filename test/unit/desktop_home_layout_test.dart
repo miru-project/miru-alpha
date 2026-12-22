@@ -1,13 +1,14 @@
 import 'package:flutter_test/flutter_test.dart';
+import 'package:miru_alpha/model/model.dart';
+import 'package:miru_alpha/model/user_data.dart';
 import 'package:miru_alpha/ui/features/home/widget/dashboard/home_banner.dart';
 import 'package:miru_alpha/ui/features/home/widget/desktop_dashboard/display_title.dart';
 import 'package:miru_alpha/ui/features/home/widget/desktop_dashboard/home_desktop_continue.dart';
-import 'package:miru_alpha/ui/features/home/widget/desktop_dashboard/home_desktop_feed.dart';
 
 /// Pure conversion logic behind the desktop main page.
 ///
 /// These are the derived values the page's layout depends on: the scraped
-/// title cleanup, the two grid column resolvers, and the hero dock's slot
+/// title cleanup, the resume order, and the hero dock's slot
 /// count. They are computed, not rendered, so they stay covered while the
 /// render tests below only assert the page builds.
 void main() {
@@ -46,23 +47,88 @@ void main() {
     });
   });
 
-  group('grid column resolvers', () {
-    test('continue row grows with the canvas, clamped 2..7', () {
-      expect(HomeDesktopContinue.columnsFor(0), 2);
-      expect(HomeDesktopContinue.columnsFor(500), 2);
-      expect(HomeDesktopContinue.columnsFor(1036), 5);
-      expect(HomeDesktopContinue.columnsFor(1400), 6);
-      expect(HomeDesktopContinue.columnsFor(1624), 7);
-      expect(HomeDesktopContinue.columnsFor(4000), 7);
+  group('continue queue', () {
+    History row(String url, int progress) => History(
+      package: 'p',
+      url: url,
+      detailUrl: 'd',
+      type: 'bangumi',
+      episodeGroupId: 0,
+      episodeId: 0,
+      title: url,
+      episodeTitle: url,
+      progress: progress,
+      totalProgress: 100,
+      date: DateTime(2026),
+    );
+    final detail = Detail(
+      title: 't',
+      detailUrl: 'd',
+      package: 'p',
+      episodes: [
+        ExtensionEpisodeGroup(
+          title: 'g',
+          urls: [
+            ExtensionEpisode(name: 'One', url: 'e1'),
+            ExtensionEpisode(name: 'Two', url: 'e2'),
+          ],
+        ),
+      ],
+    );
+
+    test('unfinished rows lead, order kept inside each part', () {
+      final rows = [row('a', 100), row('b', 10), row('c', 95), row('d', 0)];
+      expect(continueOrder(rows).map((h) => h.url), ['b', 'd', 'a', 'c']);
     });
 
-    test('poster grid follows the 2/4/5/7 breakpoint ladder', () {
-      expect(HomeDesktopFeed.columnsFor(700), 2);
-      expect(HomeDesktopFeed.columnsFor(900), 4);
-      expect(HomeDesktopFeed.columnsFor(1036), 5);
-      expect(HomeDesktopFeed.columnsFor(1400), 5);
-      expect(HomeDesktopFeed.columnsFor(1624), 7);
-      expect(HomeDesktopFeed.columnsFor(2200), 7);
+    test('next episode starts from zero; none after the last', () {
+      final next = nextEpisodeOf(row('e1', 100), detail)!;
+      expect((next.url, next.episodeTitle, next.episodeId), ('e2', 'Two', 1));
+      expect(next.progress, 0);
+      expect(nextEpisodeOf(row('e2', 100), detail), isNull);
+      expect(nextEpisodeOf(row('gone', 100), detail), isNull);
+      expect(nextEpisodeOf(row('e1', 100), null), isNull);
+    });
+  });
+
+  group('next follows the story, not the list', () {
+    History at(String url) => History(
+      package: 'p',
+      url: url,
+      detailUrl: 'd',
+      type: 'manga',
+      episodeGroupId: 0,
+      episodeId: 0,
+      title: 't',
+      episodeTitle: url,
+      progress: 1,
+      totalProgress: 10,
+      date: DateTime(2026),
+    );
+    Detail list(List<String> names) => Detail(
+      title: 't',
+      detailUrl: 'd',
+      package: 'p',
+      episodes: [
+        ExtensionEpisodeGroup(
+          title: 'g',
+          urls: [for (final n in names) ExtensionEpisode(name: n, url: n)],
+        ),
+      ],
+    );
+
+    test('newest first', () {
+      final d = list(['Chapter 290', 'Chapter 289', 'Chapter 288.5', 'Ch 288']);
+      expect(nextEpisodeOf(at('Chapter 289'), d)!.url, 'Chapter 290');
+      expect(nextEpisodeOf(at('Chapter 289'), d)!.episodeId, 0);
+      expect(nextEpisodeOf(at('Chapter 290'), d), isNull, reason: 'latest');
+    });
+
+    test('oldest first, volumes and unnumbered names', () {
+      final d = list(['Vol.1 Ch.1', 'Vol.1 Ch.2', 'Vol.2 Ch.3', 'Extra']);
+      expect(nextEpisodeOf(at('Vol.1 Ch.2'), d)!.url, 'Vol.2 Ch.3');
+      expect(nextEpisodeOf(at('Vol.2 Ch.3'), d)!.url, 'Extra');
+      expect(isNewestFirst(list(['One', 'Two']).episodes!.first.urls), isFalse);
     });
   });
 

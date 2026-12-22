@@ -1,481 +1,666 @@
-import 'dart:math' as math;
+import 'dart:async';
+import 'dart:ui' show ImageFilter;
 
-import 'package:collection/collection.dart';
-import 'package:material_ui/material_ui.dart' show Tooltip;
 import 'package:flutter/widgets.dart';
-import 'package:forui/forui.dart';
-import 'package:go_router/go_router.dart';
 import 'package:flutter_hooks/flutter_hooks.dart';
+import 'package:forui/forui.dart';
+import 'package:forui_hooks/forui_hooks.dart';
+import 'package:go_router/go_router.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
+import 'package:miru_alpha/model/home_banner_model.dart' show stripHtml;
 import 'package:miru_alpha/model/model.dart';
 import 'package:miru_alpha/model/user_data.dart';
 import 'package:miru_alpha/provider/home/history_page_provider.dart';
-import 'package:miru_alpha/provider/home/home_dashboard_provider.dart';
-import 'package:miru_alpha/ui/core/amination/animated_box.dart';
+import 'package:miru_alpha/provider/home/home_stage_provider.dart';
 import 'package:miru_alpha/ui/core/core/image_widget.dart';
+import 'package:miru_alpha/ui/core/core/toast.dart';
 import 'package:miru_alpha/ui/core/widget/miru_card.dart';
+import 'package:miru_alpha/ui/features/extension/widget/extension_icon.dart';
 import 'package:miru_alpha/ui/features/history_favorite/shared/list_helpers.dart';
-import 'package:miru_alpha/ui/features/home/widget/dashboard/home_poster_rail.dart';
-import 'package:miru_alpha/ui/features/home/widget/desktop_dashboard/home_cover_fallback.dart';
-import 'package:miru_alpha/ui/features/home/widget/desktop_dashboard/display_title.dart';
 import 'package:miru_alpha/ui/features/home/widget/dashboard/home_section_header.dart';
+import 'package:miru_alpha/ui/features/home/widget/desktop_dashboard/display_title.dart';
+import 'package:miru_alpha/ui/features/home/widget/desktop_dashboard/home_cover_fallback.dart';
+import 'package:miru_alpha/ui/features/home/widget/desktop_dashboard/home_desktop_dashboard.dart';
+import 'package:miru_alpha/ui/features/home/widget/desktop_dashboard/home_desktop_filter.dart';
+import 'package:miru_alpha/ui/features/search/widget/desktop_result_card.dart';
 import 'package:miru_alpha/utils/core/i18n.dart';
 import 'package:miru_alpha/utils/watch/history_session.dart';
 
-/// "Continue Progress" — the newest in-progress history entries as a
-/// responsive 16:9 card grid (the mockup's `lg:grid-cols-4`), driven by the
-/// same [historyPageProvider] + type filter as the mobile resume rail.
-class HomeDesktopContinue extends ConsumerWidget {
+double _progressOf(History h) =>
+    h.totalProgress > 0 ? (h.progress / h.totalProgress).clamp(0.0, 1.0) : 0.0;
+
+/// Same threshold as the detail page's "watched".
+bool isHistoryFinished(History h) => _progressOf(h) >= 0.95;
+
+/// Resume order: unfinished first, each part newest first ([rows] order).
+List<History> continueOrder(List<History> rows) => [
+  ...rows.where((h) => !isHistoryFinished(h)),
+  ...rows.where(isHistoryFinished),
+];
+
+/// Last number in an episode name: "Vol.3 Chapter 12.5" is 12.5.
+double? _episodeNumber(String name) {
+  final all = RegExp(r'\d+(?:\.\d+)?').allMatches(name);
+  return all.isEmpty ? null : double.tryParse(all.last[0]!);
+}
+
+/// Whether [urls] runs newest first, by the numbers in the names. A list
+/// without usable numbers counts as oldest first.
+bool isNewestFirst(List<ExtensionEpisode> urls) {
+  var down = 0, up = 0;
+  double? previous;
+  for (final e in urls) {
+    final n = _episodeNumber(e.name);
+    if (n == null) continue;
+    if (previous != null && n != previous) n < previous ? down++ : up++;
+    previous = n;
+  }
+  return down > up;
+}
+
+/// The episode after [h] inside [detail], as a row that opens at its start.
+/// Follows the story, not the list: some sources list newest first.
+History? nextEpisodeOf(History h, Detail? detail) {
+  if (detail == null) return null;
+  final at = resolveHistoryEpisode(detail: detail, history: h);
+  if (at == null) return null;
+  final urls = detail.episodes![at.groupIndex].urls;
+  final index = at.episodeIndex + (isNewestFirst(urls) ? -1 : 1);
+  final next = index < 0 ? null : urls.elementAtOrNull(index);
+  if (next == null) return null;
+  return History(
+    package: h.package,
+    url: next.url,
+    detailUrl: h.detailUrl,
+    cover: h.cover,
+    type: h.type,
+    episodeGroupId: at.groupIndex,
+    episodeId: index,
+    title: h.title,
+    episodeTitle: next.name,
+    progress: 0,
+    totalProgress: 0,
+    date: h.date,
+  );
+}
+
+/// Stage + queue. The queue lists what is in progress; pointing at (or
+/// focusing) a row shows it on the stage, pressing it resumes.
+class HomeDesktopContinue extends HookConsumerWidget {
   const HomeDesktopContinue({super.key});
 
-  static const _gap = 14.0;
+  static const _height = 316.0;
 
-  /// Column count by content width — 4 at the mock's `lg` canvas, then it
-  /// keeps growing with the window (ceil(width / 340), capped at 6) so the
-  /// 16:9 tiles never balloon past ~320px on large monitors. A fixed 4-col
-  /// grid made every tile ~395px wide at 1920.
-  static int _columnsFor(double width) => (width / 250).ceil().clamp(2, 7);
+  /// Whole rows beside the stage; the rest is one press away in History.
+  static const _maxItems = 5;
 
-  /// Test seam for the tile-size contract (see the main_page shell tests).
-  @visibleForTesting
-  static int columnsFor(double width) => _columnsFor(width);
+  /// Pointer rest before the stage follows: crossing rows doesn't flicker.
+  static const _previewDelay = Duration(milliseconds: 90);
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final type = ref.watch(homeDashboardProvider.select((s) => s.type));
-    // One card per series at its latest episode (shared consolidation by
-    // package + detail URL; this rail previously deduped by title, which
-    // also collapsed two different series that share a title).
-    final history = ref.watch(
-      historyPageProvider.select((s) => s.latestBySeries),
-    );
-    final hidden = watchHiddenExtensions(ref);
-    final deduped =
-        (type == ExtensionType.all
-                ? history
-                : history.where((h) => h.extensionType == type).toList())
-            .where((h) => !hidden.contains(h.package))
-            .toList();
-    // The count chip reports EVERYTHING in progress (the section is a
-    // single-row strip now); the grid itself renders only the first row.
-    final items = deduped;
-    final colors = context.theme.colors;
+    final type = watchHomeType(ref);
+    final loading = ref.watch(historyPageProvider.select((s) => s.loading));
+    final items = continueOrder(watchHomeHistory(ref)).take(_maxItems).toList();
 
+    final previewed = useState<HistorySeriesKey?>(null);
+    final timer = useRef<Timer?>(null);
+    // a new type starts on its own first title
+    useEffect(() {
+      previewed.value = null;
+      return () => timer.value?.cancel();
+    }, [type]);
+    void preview(History h, {bool now = false}) {
+      timer.value?.cancel();
+      if (now) {
+        previewed.value = historySeriesKey(h);
+        return;
+      }
+      timer.value = Timer(_previewDelay, () {
+        if (context.mounted) previewed.value = historySeriesKey(h);
+      });
+    }
+
+    if (items.isEmpty && !loading) return const SizedBox.shrink();
+    final staged = items
+        .where((h) => historySeriesKey(h) == previewed.value)
+        .firstOrNull;
+    final scale = MediaQuery.textScalerOf(context).scale(1).clamp(1.0, 1.5);
+
+    return Padding(
+      padding: const EdgeInsets.only(bottom: kDesktopSectionGap),
+      child: SizedBox(
+        height: _height * scale,
+        child: items.isEmpty
+            ? const SearchSkeletonPulse(child: SearchSkeletonBlock(radius: 14))
+            : LayoutBuilder(
+                builder: (context, constraints) {
+                  final stage = _Stage(item: staged ?? items.first);
+                  if (items.length == 1) return stage;
+                  return Row(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    spacing: 16,
+                    children: [
+                      Expanded(child: stage),
+                      SizedBox(
+                        width: constraints.maxWidth < 860 ? 248 : 320,
+                        child: _Queue(
+                          items: items,
+                          staged: staged ?? items.first,
+                          onPreview: preview,
+                          onLeave: () => timer.value?.cancel(),
+                        ),
+                      ),
+                    ],
+                  );
+                },
+              ),
+      ),
+    );
+  }
+}
+
+/// Source's episode name; a bare number reads "Ep 12".
+String _episodeName(History h) {
+  final name = h.episodeTitle.trim();
+  final bare = RegExp(r'^\d+(\.\d+)?$').hasMatch(name);
+  if (name.isNotEmpty && !bare) return name;
+  final n = {'n': bare ? name : '${h.episodeId + 1}'};
+  return switch (h.extensionType) {
+    ExtensionType.bangumi => 'home.episode_chip'.fill(n),
+    ExtensionType.manga => 'home.chapter_chip'.fill(n),
+    _ => 'home.volume_chip'.fill(n),
+  };
+}
+
+/// "12m left" / "40% read" / "Finished".
+String? _progressLabel(History h) => switch (h) {
+  _ when isHistoryFinished(h) => 'home.finished'.i18n,
+  _ when h.totalProgress <= 0 => null,
+  _ when h.extensionType == ExtensionType.bangumi => 'home.time_left'.fill({
+    'n': '${((h.totalProgress - h.progress) / 60).ceil()}',
+  }),
+  _ => 'home.percent_read'.fill({
+    'percent': '${(_progressOf(h) * 100).round()}%',
+  }),
+};
+
+void _openDetail(BuildContext context, WidgetRef ref, History h) {
+  final meta = findMeta(ref, h.package);
+  if (meta == null) {
+    showSimpleToast('common.package_not_found'.i18n);
+    return;
+  }
+  openDetail(context, meta, h.detailUrl);
+}
+
+Future<void> _play(BuildContext context, WidgetRef ref, History h) =>
+    openHistoryWatchSession(context: context, ref: ref, history: h);
+
+/// Unfinished: back into the episode. Finished: the next one, or the detail
+/// page when there is none.
+void _continue(BuildContext context, WidgetRef ref, History h) {
+  if (!isHistoryFinished(h)) {
+    _play(context, ref, h);
+    return;
+  }
+  final next = nextEpisodeOf(
+    h,
+    ref.read(homeStageDetailProvider(historySeriesKey(h))).value,
+  );
+  next == null ? _openDetail(context, ref, h) : _play(context, ref, next);
+}
+
+/// Drops the series from history; undo puts every row back.
+void _remove(WidgetRef ref, History h) {
+  final notifier = ref.read(historyPageProvider.notifier);
+  final key = historySeriesKey(h);
+  final rows = [
+    for (final row in ref.read(historyPageProvider).history)
+      if (historySeriesKey(row) == key) row,
+  ];
+  notifier.deleteHistorySeries(h);
+  showUndoToast(
+    title: 'home.removed_from_continue'.i18n,
+    icon: FLucideIcons.trash2,
+    onUndo: () async {
+      for (final row in rows) {
+        await notifier.addHistory(row);
+      }
+    },
+  );
+}
+
+class _Cover extends StatelessWidget {
+  const _Cover({required this.item, required this.radius});
+
+  final History item;
+  final double radius;
+
+  @override
+  Widget build(BuildContext context) => ClipRRect(
+    borderRadius: BorderRadius.circular(radius),
+    child: AspectRatio(
+      aspectRatio: 2 / 3,
+      child: ImageWidget(
+        imageUrl: item.cover ?? '',
+        fit: BoxFit.cover,
+        borderRadius: 0,
+        loadingChild: const SearchSkeletonBlock(radius: 0),
+        errChild: HomeCoverFallback(
+          icon: extensionTypeIcon(item.extensionType),
+        ),
+      ),
+    ),
+  );
+}
+
+/// The staged title: cover, where it stopped, one way back in. The button
+/// keeps its place while titles swap above it.
+class _Stage extends ConsumerWidget {
+  const _Stage({required this.item});
+
+  final History item;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final detail = ref
+        .watch(homeStageDetailProvider(historySeriesKey(item)))
+        .value;
+    final fade = MediaQuery.disableAnimationsOf(context)
+        ? Duration.zero
+        : const Duration(milliseconds: 220);
+    Widget swap(Widget child) => AnimatedSwitcher(
+      duration: fade,
+      layoutBuilder: (current, previous) =>
+          Stack(fit: StackFit.expand, children: [...previous, ?current]),
+      child: KeyedSubtree(key: ValueKey(historySeriesKey(item)), child: child),
+    );
+
+    return MiruCard(
+      clipBehavior: Clip.antiAlias,
+      child: Stack(
+        fit: StackFit.expand,
+        children: [
+          ExcludeSemantics(child: swap(_Backdrop(cover: item.cover))),
+          Padding(
+            padding: const EdgeInsets.all(20),
+            child: LayoutBuilder(
+              builder: (context, constraints) {
+                // the cover yields before the text does
+                final coverWidth = (constraints.maxWidth * 0.36).clamp(
+                  96.0,
+                  constraints.maxHeight * 2 / 3,
+                );
+                return Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  spacing: 24,
+                  children: [
+                    SizedBox(
+                      width: coverWidth,
+                      // full height: both edges carry the text column
+                      height: constraints.maxHeight,
+                      // covers open the detail page everywhere
+                      child: FTappable(
+                        onPress: () => _openDetail(context, ref, item),
+                        semanticsLabel: 'home.details'.i18n,
+                        child: swap(_Cover(item: item, radius: 10)),
+                      ),
+                    ),
+                    Flexible(
+                      child: ConstrainedBox(
+                        constraints: const BoxConstraints(maxWidth: 520),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          children: [
+                            Expanded(
+                              child: swap(
+                                _StageText(
+                                  item: item,
+                                  synopsis: stripHtml(detail?.desc)
+                                      .replaceAll(RegExp(r'\s+'), ' ')
+                                      .trim(),
+                                ),
+                              ),
+                            ),
+                            const SizedBox(height: 16),
+                            FDeterminateProgress(value: _progressOf(item)),
+                            const SizedBox(height: 16),
+                            _StageActions(
+                              key: ValueKey(historySeriesKey(item)),
+                              item: item,
+                              next: nextEpisodeOf(item, detail),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
+                  ],
+                );
+              },
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+/// Title, where it stopped, synopsis: hangs from the cover's top edge, as the
+/// actions rest on its bottom edge. The slack sits between the two.
+class _StageText extends StatelessWidget {
+  const _StageText({required this.item, required this.synopsis});
+
+  final History item;
+
+  /// Three lines at most; empty hides it.
+  final String synopsis;
+
+  @override
+  Widget build(BuildContext context) {
+    final color = context.theme.colors.foreground;
+    final typography = context.theme.typography.body;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        HomeSectionHeader(
-          leading: FLucideIcons.circlePlay,
-          title: 'home.continue_reading'.i18n,
-          // The mock's count chip hugs the title; the View-all action pins to
-          // the row's right edge.
-          titleTrailing: items.isEmpty
-              ? null
-              : FBadge(
-                  variant: .outline,
-                  style: .delta(
-                    labelTextStyle: .delta(fontSize: 12, height: 1),
-                    padding: EdgeInsetsGeometryDelta.value(
-                      const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
-                    ),
-                  ),
-                  child: Text(
-                    items.length == 1
-                        ? 'home.in_progress_one'.i18n
-                        : 'home.in_progress'.i18n.fill({
-                            'count': '${items.length}',
-                          }),
-                  ),
-                ),
-          trailing: items.isEmpty
-              ? null
-              : HomeSectionAction(
-                  label: 'home.view_history'.i18n,
-                  onPress: () => context.push('/home/history'),
-                ),
-        ),
-        const SizedBox(height: 12),
-        if (items.isEmpty)
-          // Mock empty card (2026-11-12): bordered inset panel, 48px icon
-          // chip, title + subtitle, secondary Explore CTA — not a bare
-          // column on the canvas.
-          Container(
-            width: double.infinity,
-            padding: const EdgeInsets.all(32),
-            decoration: BoxDecoration(
-              color: colors.background.withAlpha(102),
-              borderRadius: context.theme.style.borderRadius.md,
-              border: Border.fromBorderSide(
-                BorderSide(color: colors.border.withAlpha(153)),
-              ),
+        Flexible(
+          child: Text(
+            displayTitle(item.title),
+            maxLines: 2,
+            overflow: TextOverflow.ellipsis,
+            // glyphs, not line spacing, meet the cover's edge
+            textHeightBehavior: const TextHeightBehavior(
+              applyHeightToFirstAscent: false,
             ),
-            child: Column(
-              children: [
-                Container(
-                  width: 48,
-                  height: 48,
-                  decoration: BoxDecoration(
-                    color: colors.muted.withAlpha(153),
-                    shape: BoxShape.circle,
-                    border: Border.fromBorderSide(
-                      BorderSide(color: colors.border),
-                    ),
-                  ),
-                  alignment: Alignment.center,
-                  child: Icon(
-                    FLucideIcons.history,
-                    size: 24,
-                    color: colors.mutedForeground,
-                  ),
-                ),
-                const SizedBox(height: 12),
-                Text(
-                  'home.resume_empty_title'.i18n,
-                  style: context.theme.typography.body.sm.copyWith(
-                    fontWeight: FontWeight.w600,
-                    color: colors.foreground,
-                  ),
-                ),
-                const SizedBox(height: 4),
-                ConstrainedBox(
-                  constraints: const BoxConstraints(maxWidth: 448),
-                  child: Text(
-                    'home.resume_empty_subtitle'.i18n,
-                    textAlign: .center,
-                    style: context.theme.typography.body.xs2.copyWith(
-                      color: colors.mutedForeground,
-                    ),
-                  ),
-                ),
-                const SizedBox(height: 16),
-                FButton(
-                  variant: .secondary,
-                  mainAxisSize: .min,
-                  onPress: () => context.push('/search'),
-                  prefix: const Icon(FLucideIcons.compass, size: 15),
-                  child: Text('home.explore'.i18n),
-                ),
-              ],
+            style: typography.xl2.copyWith(
+              fontWeight: FontWeight.w600,
+              height: 1.3,
+              color: color,
             ),
-          )
-        else
-          LayoutBuilder(
-            builder: (context, constraints) {
-              var columns = _columnsFor(constraints.maxWidth);
-              // Degenerate-width guard: during route transitions the grid can
-              // receive a near-zero width where the fixed gaps alone exceed
-              // it — that drives Expandeds negative (w=-7 crash). Shrink the
-              // column count so tiles never go below 160px and the gaps
-              // always fit.
-              columns = math.max(
-                1,
-                math.min(
-                  columns,
-                  ((constraints.maxWidth + _gap) / (160 + _gap)).floor(),
-                ),
-              );
-              // Single row only (user directive): the bottom row was pure
-              // space consumption on the dashboard.
-              final firstRow = items.take(columns).toList();
-              return Column(
-                spacing: _gap,
-                children: [
-                  for (final row in firstRow.slices(columns))
-                    Row(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        // Slots are always the full column width — a partial
-                        // row keeps empty Expandeds instead of stretching the
-                        // remaining cards (the mock's grid behavior).
-                        for (final (i, item) in row.indexed) ...[
-                          Expanded(
-                            child: _ContinueCard(
-                              key: ValueKey(item.url),
-                              item: item,
-                              widthOverride: math.max(
-                                0.0,
-                                (constraints.maxWidth - _gap * (columns - 1)) /
-                                    columns,
-                              ),
-                            ),
-                          ),
-                          if (i != row.length - 1) const SizedBox(width: _gap),
-                        ],
-                        // Empty trailing slots (single row, fewer items than
-                        // columns) hold the grid's column width.
-                        for (var e = row.length; e < columns; e++) ...[
-                          const Expanded(child: SizedBox()),
-                          if (e != columns - 1) const SizedBox(width: _gap),
-                        ],
-                      ],
-                    ),
-                ],
-              );
-            },
           ),
+        ),
+        const SizedBox(height: 8),
+        Text(
+          [_episodeName(item), ?_progressLabel(item)].join('  ·  '),
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
+          style: typography.sm.copyWith(
+            color: color,
+            fontWeight: FontWeight.w600,
+          ),
+        ),
+        if (synopsis.isNotEmpty) ...[
+          const SizedBox(height: 8),
+          Text(
+            synopsis,
+            maxLines: 3,
+            overflow: TextOverflow.ellipsis,
+            style: typography.sm.copyWith(color: color, height: 1.5),
+          ),
+        ],
       ],
     );
   }
 }
 
-/// Desktop-native continue card — element-wise its own layout, not the
-/// mobile rail's: 16:9 cover with type + episode chips and a progress
-/// hairline; the footer carries title + remaining/position text on one line
-/// and the episode-title x source line under it.
-class _ContinueCard extends HookConsumerWidget {
-  const _ContinueCard({super.key, required this.item, this.widthOverride});
+/// One solid button, quiet ones beside it; the menu holds the rare removal.
+class _StageActions extends HookConsumerWidget {
+  const _StageActions({super.key, required this.item, required this.next});
 
   final History item;
-
-  /// Card width; the grid passes its per-row column share so the 16:9 cover
-  /// scales with the slot.
-  final double? widthOverride;
+  final History? next;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final colors = context.theme.colors;
-    final typography = context.theme.typography;
-    final hovering = useState(false);
-    final width = widthOverride ?? 280.0;
-    final coverHeight = width * 9 / 16;
-    final total = item.totalProgress;
-    final progress = total > 0 ? (item.progress / total).clamp(0.0, 1.0) : 0.0;
-    final type = item.extensionType;
-
-    return AnimatedBox.nopadding(
-      onTap: () =>
-          openHistoryWatchSession(context: context, ref: ref, history: item),
-      // Long-press offers removal, mirroring the history list's sheet.
-      onLongPress: () => showRemoveSheet(
-        context: context,
-        title: item.title,
-        actionLabel: 'home.remove_from_continue'.i18n,
-        actionIcon: FLucideIcons.trash2,
-        destructive: true,
-        onRemove: () =>
-            ref.read(historyPageProvider.notifier).deleteHistorySeries(item),
+    final menu = useFPopoverController();
+    final next = this.next;
+    final finished = isHistoryFinished(item);
+    final (icon, label, onPress) = switch (next) {
+      _ when !finished => (
+        FLucideIcons.play,
+        'home.resume'.i18n,
+        () => _play(context, ref, item),
       ),
-      child: SizedBox(
-        width: width,
-        child: MiruCard(
-          clipBehavior: Clip.antiAlias,
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            mainAxisSize: MainAxisSize.min,
+      final next? => (
+        FLucideIcons.play,
+        'home.play_next'.fill({'name': _episodeName(next)}),
+        () => _play(context, ref, next),
+      ),
+      null => (
+        FLucideIcons.listVideo,
+        'home.pick_next'.i18n,
+        () => _openDetail(context, ref, item),
+      ),
+    };
+
+    final skip = finished ? null : next;
+    void details() => _openDetail(context, ref, item);
+
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        // visible while they fit; only a narrow stage folds them away
+        final room =
+            constraints.maxWidth / MediaQuery.textScalerOf(context).scale(1);
+        final showDetails = room >= 250;
+        final showSkip = room >= 390;
+        return Row(
+          spacing: 8,
+          children: [
+            // own width first; the slack below takes the rest
+            ConstrainedBox(
+              constraints: BoxConstraints(
+                maxWidth: showDetails
+                    ? constraints.maxWidth * 0.55
+                    : constraints.maxWidth - 52,
+              ),
+              child: FButton(
+                mainAxisSize: .min,
+                onPress: onPress,
+                prefix: Icon(icon),
+                child: Flexible(
+                  child: Text(
+                    label,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                  ),
+                ),
+              ),
+            ),
+            if (showDetails)
+              FButton(
+                variant: .ghost,
+                mainAxisSize: .min,
+                onPress: details,
+                child: Text('home.details'.i18n),
+              ),
+            // fills the slack, so arriving late moves nothing
+            Expanded(
+              child: showSkip && skip != null
+                  ? Align(
+                      alignment: Alignment.centerLeft,
+                      child: FButton(
+                        variant: .ghost,
+                        mainAxisSize: .min,
+                        onPress: () => _play(context, ref, skip),
+                        child: Flexible(
+                          child: Text(
+                            'home.play_next'.fill({'name': _episodeName(skip)}),
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                          ),
+                        ),
+                      ),
+                    )
+                  : const SizedBox.shrink(),
+            ),
+            FPopoverMenu(
+              control: .managed(controller: menu),
+              menuAnchor: .bottomRight,
+              childAnchor: .topRight,
+              menu: [
+                FItemGroup(
+                  children: [
+                    if (!showDetails)
+                      FItem(
+                        prefix: const Icon(FLucideIcons.info),
+                        title: Text('home.details'.i18n),
+                        onPress: () {
+                          menu.hide();
+                          details();
+                        },
+                      ),
+                    if (!showSkip && skip != null)
+                      FItem(
+                        prefix: const Icon(FLucideIcons.skipForward),
+                        title: Text(
+                          'home.play_next'.fill({'name': _episodeName(skip)}),
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                        ),
+                        onPress: () {
+                          menu.hide();
+                          _play(context, ref, skip);
+                        },
+                      ),
+                    FItem(
+                      prefix: Icon(
+                        FLucideIcons.trash2,
+                        color: colors.destructive,
+                      ),
+                      title: Text(
+                        'home.remove_from_continue'.i18n,
+                        style: TextStyle(color: colors.destructive),
+                      ),
+                      onPress: () {
+                        menu.hide();
+                        _remove(ref, item);
+                      },
+                    ),
+                  ],
+                ),
+              ],
+              child: FButton.icon(
+                variant: .ghost,
+                onPress: menu.toggle,
+                child: Icon(
+                  FLucideIcons.ellipsis,
+                  semanticLabel: 'home.more_actions'.i18n,
+                ),
+              ),
+            ),
+          ],
+        );
+      },
+    );
+  }
+}
+
+/// The cover, blurred past recognition under an even card-coloured veil: hue
+/// only, so text contrast holds anywhere on the stage.
+class _Backdrop extends StatelessWidget {
+  const _Backdrop({required this.cover});
+
+  final String? cover;
+
+  @override
+  Widget build(BuildContext context) {
+    final url = cover ?? '';
+    if (url.isEmpty) return const SizedBox.shrink();
+    return RepaintBoundary(
+      child: Stack(
+        fit: StackFit.expand,
+        children: [
+          ImageFiltered(
+            imageFilter: ImageFilter.blur(
+              sigmaX: 60,
+              sigmaY: 60,
+              tileMode: TileMode.mirror,
+            ),
+            child: ImageWidget(
+              imageUrl: url,
+              fit: BoxFit.cover,
+              borderRadius: 0,
+              loadingChild: const SizedBox.shrink(),
+              errChild: const SizedBox.shrink(),
+            ),
+          ),
+          ColoredBox(color: context.theme.colors.card.withValues(alpha: 0.86)),
+        ],
+      ),
+    );
+  }
+}
+
+/// Everything in progress, one compact row each.
+class _Queue extends StatelessWidget {
+  const _Queue({
+    required this.items,
+    required this.staged,
+    required this.onPreview,
+    required this.onLeave,
+  });
+
+  final List<History> items;
+  final History staged;
+  final void Function(History item, {bool now}) onPreview;
+  final VoidCallback onLeave;
+
+  @override
+  Widget build(BuildContext context) => Column(
+    crossAxisAlignment: CrossAxisAlignment.stretch,
+    children: [
+      HomeSectionHeader(
+        title: 'home.continue_reading'.i18n,
+        trailing: HomeSectionAction(
+          label: 'common.history'.i18n,
+          onPress: () => context.push('/home/history'),
+        ),
+      ),
+      const SizedBox(height: 8),
+      Expanded(
+        child: Consumer(
+          builder: (context, ref, _) => FItemGroup(
             children: [
-              // Hover region scoped to the cover: the mock's play circle
-              // fades in over a 50% black scrim.
-              MouseRegion(
-                onEnter: (_) => hovering.value = true,
-                onExit: (_) => hovering.value = false,
-                child: Stack(
-                  children: [
-                    // Cover chips (2026-11-12 audit: type chip stripped —
-                    // the secondary metadata line under the title owns the
-                    // source/type context): episode top-left, remaining-time
-                    // pill bottom-right. Artwork hover-drifts to 1.05.
-                    AnimatedScale(
-                      scale: hovering.value ? 1.05 : 1.0,
-                      duration: const Duration(milliseconds: 200),
-                      curve: Curves.easeOut,
-                      child: SizedBox(
-                        key: const Key('desktopContinueCover'),
-                        height: coverHeight,
-                        width: double.infinity,
-                        child: ImageWidget(
-                          imageUrl: item.cover,
-                          fit: BoxFit.cover,
-                          borderRadius: 0,
-                          loadingChild: const HomeMediaSkeletonBox(
-                            borderRadius: 0,
-                          ),
-                          // Structured placeholder for a missing cover: gradient
-                          // tile + type glyph + "no preview" hint, framed by a
-                          // hairline so dark artwork never bleeds into the
-                          // canvas.
-                          // Glyph-only fallback (no raw "No cover" text on
-                          // dense tiles — the gradient ramp + type glyph read
-                          // as a standby state, not a broken image).
-                          errChild: HomeCoverFallback(
-                            icon: switch (type) {
-                              ExtensionType.bangumi => FLucideIcons.play,
-                              ExtensionType.manga => FLucideIcons.bookOpen,
-                              _ => FLucideIcons.bookMarked,
-                            },
-                            showLabel: false,
-                          ),
-                        ),
+              for (final h in items)
+                FItem(
+                  key: ValueKey(historySeriesKey(h)),
+                  selected: historySeriesKey(h) == historySeriesKey(staged),
+                  onHoverChange: (hovering) =>
+                      hovering ? onPreview(h) : onLeave(),
+                  onFocusChange: (focused) {
+                    if (focused) onPreview(h, now: true);
+                  },
+                  onPress: () => _continue(context, ref, h),
+                  prefix: SizedBox(
+                    height: 42,
+                    child: _Cover(item: h, radius: 4),
+                  ),
+                  title: Text(
+                    displayTitle(h.title),
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                  ),
+                  subtitle: Text(
+                    [_episodeName(h), ?_progressLabel(h)].join('  ·  '),
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    // item subtitle default: 10px on desktop, and its grey
+                    // is 3.9:1 on the light selected row
+                    style: TextStyle(
+                      color: Color.lerp(
+                        context.theme.colors.mutedForeground,
+                        context.theme.colors.foreground,
+                        0.3,
                       ),
+                      fontSize: context.theme.typography.body.xs.fontSize,
                     ),
-                    Positioned.fill(
-                      child: DecoratedBox(
-                        decoration: BoxDecoration(
-                          gradient: LinearGradient(
-                            begin: Alignment.bottomCenter,
-                            end: Alignment.topCenter,
-                            colors: [
-                              colors.background.withAlpha(120),
-                              const Color(0x00000000),
-                            ],
-                          ),
-                        ),
-                      ),
-                    ),
-                    // Cover chips (mock rev 4): source/type + episode
-                    // top-left, remaining-time pill bottom-right.
-                    Positioned(
-                      top: 8,
-                      left: 8,
-                      child: HomeChip(label: _episodeChipLabel()),
-                    ),
-                    Positioned(
-                      bottom: 10,
-                      right: 8,
-                      child: Container(
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 6,
-                          vertical: 2,
-                        ),
-                        decoration: BoxDecoration(
-                          color: colors.background.withAlpha(204),
-                          borderRadius: BorderRadius.circular(4),
-                          border: Border.fromBorderSide(
-                            BorderSide(color: colors.border),
-                          ),
-                        ),
-                        child: Text(
-                          _positionLabel(),
-                          style: typography.body.xs2.copyWith(
-                            color: colors.foreground,
-                            fontFeatures: const [FontFeature.tabularFigures()],
-                          ),
-                        ),
-                      ),
-                    ),
-                    // Hover-only play affordance (one centered circle).
-                    Positioned.fill(
-                      child: IgnorePointer(
-                        child: AnimatedOpacity(
-                          opacity: hovering.value ? 1 : 0,
-                          duration: const Duration(milliseconds: 150),
-                          child: DecoratedBox(
-                            decoration: const BoxDecoration(
-                              color: Color(0x80000000),
-                            ),
-                            child: Center(
-                              child: Container(
-                                width: 36,
-                                height: 36,
-                                decoration: BoxDecoration(
-                                  shape: BoxShape.circle,
-                                  color: colors.foreground,
-                                ),
-                                child: Icon(
-                                  FLucideIcons.play,
-                                  size: 18,
-                                  color: colors.background,
-                                ),
-                              ),
-                            ),
-                          ),
-                        ),
-                      ),
-                    ),
-                    // Neutral progress hairline on the cover's bottom edge.
-                    Positioned(
-                      left: 0,
-                      right: 0,
-                      bottom: 0,
-                      child: SizedBox(
-                        height: 4,
-                        child: DecoratedBox(
-                          decoration: BoxDecoration(color: colors.muted),
-                          child: FractionallySizedBox(
-                            alignment: Alignment.centerLeft,
-                            widthFactor: progress,
-                            child: DecoratedBox(
-                              decoration: BoxDecoration(
-                                color: colors.foreground,
-                                borderRadius: const BorderRadius.horizontal(
-                                  right: Radius.circular(2),
-                                ),
-                              ),
-                            ),
-                          ),
-                        ),
-                      ),
-                    ),
-                  ],
+                  ),
                 ),
-              ),
-              Padding(
-                padding: const EdgeInsets.all(10),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    // Truncated titles keep the full name reachable (hover
-                    // tooltip) — the footer line alone ellipsizes.
-                    Tooltip(
-                      message: displayTitle(item.title),
-                      child: Text(
-                        displayTitle(item.title),
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: typography.body.xs.copyWith(
-                          fontWeight: FontWeight.w600,
-                          color: colors.foreground,
-                        ),
-                      ),
-                    ),
-                    const SizedBox(height: 2),
-                    // The mock's single metadata line: source package (the
-                    // cover pill owns duration/position — no duplication).
-                    Text(
-                      item.package,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: typography.body.xs2.copyWith(
-                        color: colors.mutedForeground,
-                      ),
-                    ),
-                  ],
-                ),
-              ),
             ],
           ),
         ),
       ),
-    );
-  }
-
-  /// Cover chip 2: where the viewer is — Ep/Ch/Vol from the saved episode
-  /// slot, one prefix per media type.
-  String _episodeChipLabel() => switch (item.extensionType) {
-    ExtensionType.bangumi => 'home.episode_chip'.i18n.fill({
-      'n': '${item.episodeId + 1}',
-    }),
-    ExtensionType.manga => 'home.chapter_chip'.i18n.fill({
-      'n': '${item.episodeId + 1}',
-    }),
-    _ => 'home.volume_chip'.i18n.fill({'n': '${item.episodeId + 1}'}),
-  };
-
-  /// Footer-right: remaining minutes for video, saved position for print
-  /// media (same units the reader/watcher stored).
-  String _positionLabel() {
-    final total = item.totalProgress;
-    if (item.extensionType == ExtensionType.bangumi) {
-      if (total > 0) {
-        return 'home.time_left'.i18n.fill({
-          'n': '${((total - item.progress) / 60).ceil()}',
-        });
-      }
-      return '${(item.progress / math.max(total, 1) * 100).round()}%';
-    }
-    return 'home.location_progress'.i18n.fill({
-      'p': '${item.progress}',
-      't': '${item.totalProgress}',
-    });
-  }
+    ],
+  );
 }

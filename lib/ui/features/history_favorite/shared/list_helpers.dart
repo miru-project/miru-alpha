@@ -6,7 +6,9 @@ import 'package:hooks_riverpod/hooks_riverpod.dart';
 import 'package:miru_alpha/model/extension_meta_data.dart';
 import 'package:miru_alpha/model/user_data.dart';
 import 'package:miru_alpha/provider/extension_page_notifier_provider.dart';
+import 'package:miru_alpha/provider/home/favorite_page_provider.dart';
 import 'package:miru_alpha/provider/search/search_page_provider.dart';
+import 'package:miru_alpha/ui/core/core/toast.dart';
 import 'package:miru_alpha/ui/core/dialog/dialog.dart';
 import 'package:miru_alpha/ui/core/widget/miru_card.dart';
 import 'package:miru_alpha/utils/core/i18n.dart';
@@ -73,6 +75,26 @@ Future<void> showDeleteConfirmDialog({
   );
   if (confirmed == true) onConfirm();
 }
+
+/// Confirms, then removes [favorite]; a failed delete is toasted.
+Future<void> confirmRemoveFavorite(
+  BuildContext context,
+  WidgetRef ref,
+  Favorite favorite,
+) => showDeleteConfirmDialog(
+  context: context,
+  ref: ref,
+  title: 'common.remove_favorite'.i18n,
+  body: 'favorite.remove_favorite_confirm'.i18n,
+  onConfirm: () async {
+    final removed = await ref
+        .read(favoritePageProvider.notifier)
+        .deleteFavorite(favorite);
+    if (!removed && context.mounted) {
+      showSimpleToast('favorite.remove_favorite_failed'.i18n);
+    }
+  },
+);
 
 /// One entry in a [showActionsSheet] bottom sheet.
 class SheetAction {

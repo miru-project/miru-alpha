@@ -56,22 +56,8 @@ class _FavoriteViewState extends ConsumerState<FavoriteView> {
     openDetail(context, meta, favorite.url);
   }
 
-  Future<void> _confirmDelete(BuildContext context, Favorite favorite) async {
-    await showDeleteConfirmDialog(
-      context: context,
-      ref: ref,
-      title: 'common.remove_favorite'.i18n,
-      body: 'favorite.remove_favorite_confirm'.i18n,
-      onConfirm: () async {
-        final removed = await ref
-            .read(favoritePageProvider.notifier)
-            .deleteFavorite(favorite);
-        if (!removed && context.mounted) {
-          showSimpleToast('favorite.remove_favorite_failed'.i18n);
-        }
-      },
-    );
-  }
+  Future<void> _confirmDelete(BuildContext context, Favorite favorite) =>
+      confirmRemoveFavorite(context, ref, favorite);
 
   Widget _buildTile(BuildContext context, Favorite favorite) {
     // AniList progress line: "WATCHING · Ep 8/12" when the account

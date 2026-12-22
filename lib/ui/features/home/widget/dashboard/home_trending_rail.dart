@@ -31,7 +31,7 @@ class HomeTrendingRail extends ConsumerWidget {
           padding: const EdgeInsets.symmetric(horizontal: 16),
           child: HomeSectionHeader(
             title: 'home.trending'.i18n,
-            trailing: const _SourcePicker(),
+            trailing: const HomeTrendingSourcePicker(),
           ),
         ),
         const SizedBox(height: 12),
@@ -40,7 +40,7 @@ class HomeTrendingRail extends ConsumerWidget {
         if (trending.hasError)
           Padding(
             padding: const EdgeInsets.symmetric(horizontal: 16),
-            child: _TrendingError(error: trending.error),
+            child: HomeTrendingError(error: trending.error),
           )
         else if (trending.isLoading)
           const _TrendingSkeleton()
@@ -53,8 +53,8 @@ class HomeTrendingRail extends ConsumerWidget {
 
 /// Source picker in the header's action slot: forui popover menu, one row
 /// per catalogue with its media kinds, check on the active one.
-class _SourcePicker extends HookConsumerWidget {
-  const _SourcePicker();
+class HomeTrendingSourcePicker extends HookConsumerWidget {
+  const HomeTrendingSourcePicker({super.key});
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -97,8 +97,8 @@ class _SourcePicker extends HookConsumerWidget {
 
 /// Failure state: TMDB without a key gets the key hint and a way to the
 /// setting; anything else is "unreachable" plus retry.
-class _TrendingError extends ConsumerWidget {
-  const _TrendingError({required this.error});
+class HomeTrendingError extends ConsumerWidget {
+  const HomeTrendingError({super.key, required this.error});
 
   final Object? error;
 

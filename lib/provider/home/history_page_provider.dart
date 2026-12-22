@@ -37,7 +37,15 @@ List<History> consolidateLatestBySeries(List<History> rows) {
 class HistoryPageState {
   final List<History> history;
   final List<History> filteredHistory;
-  HistoryPageState({required this.history, required this.filteredHistory});
+
+  /// First DB read still running.
+  final bool loading;
+
+  HistoryPageState({
+    required this.history,
+    required this.filteredHistory,
+    this.loading = false,
+  });
 
   /// [filteredHistory] collapsed to one entry per series (see
   /// [consolidateLatestBySeries]) — what the History page and the home
@@ -50,10 +58,12 @@ class HistoryPageState {
   HistoryPageState copyWith({
     List<History>? history,
     List<History>? filteredHistory,
+    bool? loading,
   }) {
     return HistoryPageState(
       filteredHistory: filteredHistory ?? this.filteredHistory,
       history: history ?? this.history,
+      loading: loading ?? this.loading,
     );
   }
 }
@@ -77,6 +87,7 @@ class HistoryPageNotifier extends _$HistoryPageNotifier {
           for (final entry in state.history) (entry.package, entry.url),
         };
         state = state.copyWith(
+          loading: false,
           history: [
             ...state.history,
             ...history.where(
@@ -87,9 +98,10 @@ class HistoryPageNotifier extends _$HistoryPageNotifier {
         filter(_type, keyword, duration);
       } catch (error, stack) {
         logger.severe('Failed to load history', error, stack);
+        if (ref.mounted) state = state.copyWith(loading: false);
       }
     });
-    return HistoryPageState(history: [], filteredHistory: []);
+    return HistoryPageState(history: [], filteredHistory: [], loading: true);
   }
 
   Future<void> addHistory(History history) async {

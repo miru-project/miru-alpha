@@ -171,9 +171,12 @@ class HomeEmpty extends StatelessWidget {
               Text(
                 text,
                 textAlign: TextAlign.center,
-                style: context.theme.typography.body.xs2.copyWith(
-                  color: colors.mutedForeground,
-                ),
+                // 12 touch / 14 desktop (desktop xs2 is 10)
+                style:
+                    (context.platformVariant.touch
+                            ? context.theme.typography.body.xs2
+                            : context.theme.typography.body.sm)
+                        .copyWith(color: colors.mutedForeground),
               ),
               if (action case final action?) ...[
                 const SizedBox(height: 10),

@@ -62,19 +62,6 @@ class HomeViewDesktop extends ConsumerWidget {
       applicationControllerProvider.select((s) => s.themeData),
     );
 
-    return FTheme(
-      data: themeData,
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          const FDivider(
-            style: FDividerStyleDelta.delta(
-              padding: EdgeInsetsGeometryDelta.value(EdgeInsets.zero),
-            ),
-          ),
-          const Expanded(child: HomeDesktopDashboard()),
-        ],
-      ),
-    );
+    return FTheme(data: themeData, child: const HomeDesktopDashboard());
   }
 }

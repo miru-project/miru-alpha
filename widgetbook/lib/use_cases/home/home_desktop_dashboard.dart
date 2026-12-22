@@ -23,18 +23,13 @@ import 'package:miru_alpha/utils/theme/miru_themes.dart';
 import 'package:miru_alpha/utils/theme/theme.dart';
 import 'package:widgetbook/widgetbook.dart';
 
-/// Mirrors test/ui/features/home/home_desktop_dashboard_test.dart states
+/// Mirrors test/ui/home/home_desktop_dashboard_test.dart states
 /// for the catalog.
 ///
-/// The 1400x900 desktop pump: banner → Continue Playing & Reading →
-/// shelves strip + favorites grid. Same fake provider set as the test; i18n
+/// The 1400x900 desktop pump: stage + queue → Favorites → Trending. Same fake provider set as the test; i18n
 /// renders raw keys (`home.continue_reading`) — the bare-harness regime.
 /// Rendered bare — the viewport addon picks the canvas size (pick a wide
 /// one).
-///
-/// skipped: the dock-retirement and dropped-section checks are absence
-/// assertions with no visual state of their own — both use-cases render the
-/// retired state (no dock, no text hero, no metrics bento).
 class _FakeFavoritePageNotifier extends FavoritePageNotifier {
   _FakeFavoritePageNotifier(this._state);
   final FavoritePageState _state;
@@ -256,7 +251,7 @@ WidgetbookComponent buildHomeDesktopDashboardComponent() {
     name: 'HomeDesktopDashboard',
     useCases: [
       WidgetbookUseCase(
-        name: 'Populated · banner + continue + shelves',
+        name: 'Populated · continue + favorites',
         builder: (context) => _desktopDashboard(
           favoriteItems: [
             _favorite('Manga A', 'manga'),
@@ -285,8 +280,7 @@ WidgetbookComponent buildHomeDesktopDashboardComponent() {
           ],
         ),
       ),
-      // The empty-library invite: the dashed Favorites panel and the
-      // continue section's bordered empty card (the dock-retired canvas).
+      // Continue is hidden; Favorites shows its invite.
       WidgetbookUseCase(
         name: 'Empty · library invite',
         builder: (context) => _desktopDashboard(),

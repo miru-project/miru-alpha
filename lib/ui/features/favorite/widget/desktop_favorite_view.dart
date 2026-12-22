@@ -141,7 +141,8 @@ class FavoriteDesktopView extends HookConsumerWidget {
                       crossAxisSpacing: gap,
                       mainAxisSpacing: 24,
                       mainAxisExtent:
-                          tileW * 1.5 + FavoriteDesktopTile.textBlockHeight,
+                          tileW * 1.5 +
+                          FavoriteDesktopTile.textBlockHeight(context),
                     ),
                     delegate: SliverChildBuilderDelegate((context, i) {
                       final f = items[i];
@@ -661,14 +662,20 @@ class FavoriteDesktopTile extends HookConsumerWidget {
     required this.favorite,
     required this.onOpen,
     required this.onRemove,
+    this.showTypeBadge = true,
   });
+
+  /// Media-type badge on the cover (a single-type list hides it anyway).
+  final bool showTypeBadge;
 
   final Favorite favorite;
   final VoidCallback onOpen;
   final VoidCallback onRemove;
 
   /// Below-cover text block: gap + two title lines + source line.
-  static const textBlockHeight = 70.0;
+  /// Grows with the text scale.
+  static double textBlockHeight(BuildContext context) =>
+      10 + MediaQuery.textScalerOf(context).scale(60);
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -687,9 +694,11 @@ class FavoriteDesktopTile extends HookConsumerWidget {
       ),
     );
     // One media type showing: the per-cover type badge would repeat it.
-    final showType = ref.watch(
-      favoritePageProvider.select((s) => s.selectedTypes.length != 1),
-    );
+    final showType =
+        showTypeBadge &&
+        ref.watch(
+          favoritePageProvider.select((s) => s.selectedTypes.length != 1),
+        );
     final menu = useFPopoverController();
     final menuOpen = useListenableSelector(
       menu,
@@ -844,7 +853,7 @@ class FavoriteDesktopTile extends HookConsumerWidget {
                 ),
                 const SizedBox(height: 10),
                 SizedBox(
-                  height: textBlockHeight - 10,
+                  height: textBlockHeight(context) - 10,
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
