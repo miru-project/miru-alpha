@@ -1,6 +1,7 @@
 import 'package:collection/collection.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:forui/forui.dart';
+import 'package:miru_alpha/ui/features/detail/widget/episode_download_control.dart';
 import 'package:forui_hooks/forui_hooks.dart';
 import 'package:flutter_hooks/flutter_hooks.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
@@ -263,6 +264,7 @@ class EpisodeList extends HookConsumerWidget {
     // proximity point instead of stacking a second filter band.
     return FTileGroup.builder(
       physics: const NeverScrollableScrollPhysics(),
+      style: episodeTileGroupStyle,
       divider: .full,
       label: Row(
         children: [

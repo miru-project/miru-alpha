@@ -2,6 +2,7 @@ import 'package:collection/collection.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_hooks/flutter_hooks.dart';
 import 'package:forui/forui.dart';
+import 'package:miru_alpha/ui/features/detail/widget/episode_download_control.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
 import 'package:miru_alpha/model/extension_meta_data.dart';
 import 'package:miru_alpha/model/index.dart';
@@ -69,6 +70,7 @@ class MobileDetailSilverlist extends HookConsumerWidget {
           children: [
             FTileGroup.builder(
               physics: NeverScrollableScrollPhysics(),
+              style: episodeTileGroupStyle,
               divider: .full,
               label: Row(
                 children: [

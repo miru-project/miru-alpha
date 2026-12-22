@@ -190,6 +190,7 @@ class DesktopDetailEpisodes extends HookConsumerWidget {
                     child: asList.value
                         ? FTileGroup(
                             key: const ValueKey('list'),
+                            style: episodeTileGroupStyle,
                             children: [
                               for (var i = 0; i < visible; i++)
                                 _episodeRow(

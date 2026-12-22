@@ -21,6 +21,12 @@ import 'package:miru_alpha/utils/core/i18n.dart';
 import 'package:miru_alpha/utils/core/log.dart';
 import 'package:miru_alpha/ui/core/core/toast.dart';
 
+/// Episode lists: no slide-across press. The group recognizer only sees
+/// FTappables, so a held or drifting press on a row's download button fell
+/// through to the row and opened the episode.
+FTileGroupStyleDelta get episodeTileGroupStyle =>
+    .delta(slideableTiles: .delta([.base(false)]));
+
 /// What one episode downloads as: the identity every action needs.
 @immutable
 class EpisodeDownloadTarget {
