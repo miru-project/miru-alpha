@@ -5,6 +5,13 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/painting.dart';
 import 'package:miru_alpha/utils/download/local_chapter_archive.dart';
 
+/// Page keys of a local chapter: `local:<path>:<index>`, one stable identity
+/// per page; ImageWidget resolves each through [LocalPageImageProvider].
+List<String> localPageKeys(String? path, int count) {
+  if (path == null || path.isEmpty) return const [];
+  return List<String>.generate(count, (i) => 'local:$path:$i');
+}
+
 /// The one loader for pages of downloaded chapters.
 ///
 /// A cbz page is not a file — it is a byte range inside the archive — so it

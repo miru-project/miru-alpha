@@ -20,13 +20,6 @@ import 'package:miru_alpha/utils/core/log.dart';
 import 'package:miru_alpha/utils/download/local_page_loader.dart';
 import 'package:miru_alpha/utils/watch/history_session.dart';
 
-/// The page keys a local download feeds the reader with — one stable identity
-/// per page; the canvas resolves each through LocalPageImageProvider.
-List<String> _localPageKeys(String? path, int count) {
-  if (path == null) return const [];
-  return List<String>.generate(count, (i) => 'local:$path:$i');
-}
-
 /// Full-screen manga reader.
 ///
 /// One widget owns the whole surface: the page canvas, the floating HUD (top
@@ -62,7 +55,7 @@ class MiruMangaReader extends HookConsumerWidget {
   final String? localPath;
 
   /// Detail URL of the series; the infinite webtoon window needs it to
-  /// lazily fetch sibling chapters. Null for local downloads.
+  /// lazily fetch sibling chapters (downloaded ones read from their .cbz).
   final String? detailUrl;
 
   @override
@@ -246,7 +239,7 @@ class MiruMangaReader extends HookConsumerWidget {
           totalPage: totalPages,
           resumePage: resumePage,
           episodes: episodes,
-          urls: value?.urls ?? _localPageKeys(localPath, totalPages),
+          urls: value?.urls ?? localPageKeys(localPath, totalPages),
           chapterName: chapterLabel,
           meta: meta,
           detailUrl: detailUrl,

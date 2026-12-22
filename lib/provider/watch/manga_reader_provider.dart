@@ -5,6 +5,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:miru_alpha/model/index.dart';
 import 'package:miru_alpha/model/model.dart';
 import 'package:miru_alpha/utils/core/log.dart';
+import 'package:miru_alpha/utils/download/local_page_loader.dart';
 import 'package:miru_alpha/utils/setting_dir_index.dart';
 import 'package:miru_alpha/ui/features/watch/manga_reader/infinite_window.dart';
 import 'package:miru_alpha/ui/features/watch/manga_reader/widget/reader_zoom_surface.dart';
@@ -1279,7 +1280,13 @@ class MangaReader extends _$MangaReader {
         detailUrl: detailUrl,
         meta: meta,
       );
-      if (result.data is proto.Download) return null;
+      // downloaded neighbour: read its .cbz, never the network
+      final local = result.data;
+      if (local is proto.Download) {
+        final count = LocalPageLoader.instance.pageCount(local.savePath);
+        if (count == 0) return null;
+        return List<String>.unmodifiable(localPageKeys(local.savePath, count));
+      }
       final data = watch_data.toMangaWatch(
         watch_data.unwrapAll(result.data, meta.type),
       );
