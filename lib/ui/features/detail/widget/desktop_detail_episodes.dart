@@ -331,14 +331,8 @@ extension on DesktopDetailEpisodes {
           _DownloadStatusText(target: download, lead: status.isNotEmpty),
         ],
       ),
-      suffix: Row(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          // "Watched" is already in details; play marks the next episode
-          if (upNext) const Icon(FLucideIcons.play),
-          EpisodeDownloadButton(target: download, extent: 32, glyph: 16),
-        ],
-      ),
+      // up next = selected fill + "Up next"; the row itself plays
+      suffix: EpisodeDownloadButton(target: download, extent: 32, glyph: 16),
     );
   }
 }
@@ -479,13 +473,10 @@ class _EpisodeTile extends ConsumerWidget {
                           ),
                         ),
                       ),
-                      if (upNext || watched) ...[
+                      // up next = filled cell; check = watched
+                      if (watched && !upNext) ...[
                         const SizedBox(width: DesktopDetailSpacing.tight),
-                        Icon(
-                          upNext ? FLucideIcons.play : FLucideIcons.check,
-                          size: 14,
-                          color: fg,
-                        ),
+                        Icon(FLucideIcons.check, size: 14, color: fg),
                       ],
                       if (dl.phase != EpisodeDownloadPhase.none) ...[
                         const SizedBox(width: DesktopDetailSpacing.tight),
