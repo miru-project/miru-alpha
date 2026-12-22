@@ -37,7 +37,7 @@ class DesktopDetailEpisodes extends HookConsumerWidget {
   static const _initialListCap = 24;
 
   /// Up to this many groups render as buttons; more use the select.
-  static const _maxGroupButtons = 6;
+  static const maxGroupButtons = 6;
   static const _minTileWidth = 168.0;
   static const _tileHeight = 44.0;
   static const _gap = 8.0;
@@ -94,7 +94,7 @@ class DesktopDetailEpisodes extends HookConsumerWidget {
               ),
               const SizedBox(width: DesktopDetailSpacing.tight),
               if (items.isNotEmpty &&
-                  (groups.length < 2 || groups.length > _maxGroupButtons))
+                  (groups.length < 2 || groups.length > maxGroupButtons))
                 Text(
                   '${items.length}',
                   style: context.theme.typography.body.sm.copyWith(
@@ -106,7 +106,7 @@ class DesktopDetailEpisodes extends HookConsumerWidget {
                 _LayoutToggle(asList: asList.value, onChange: setLayout),
                 const SizedBox(width: DesktopDetailSpacing.tight),
               ],
-              if (groups.length > _maxGroupButtons)
+              if (groups.length > maxGroupButtons)
                 SizedBox(
                   width: 220,
                   child: FSelect<int>(
@@ -139,9 +139,9 @@ class DesktopDetailEpisodes extends HookConsumerWidget {
             ],
           ),
         ),
-        if (groups.length > 1 && groups.length <= _maxGroupButtons) ...[
+        if (groups.length > 1 && groups.length <= maxGroupButtons) ...[
           const SizedBox(height: DesktopDetailSpacing.tight),
-          _GroupButtons(
+          EpisodeGroupButtons(
             groups: groups,
             selected: group,
             onSelect: (v) =>
@@ -328,7 +328,7 @@ extension on DesktopDetailEpisodes {
               child: FDeterminateProgress(value: progress),
             ),
           if (status.isNotEmpty) Text(status),
-          _DownloadStatusText(target: download, lead: status.isNotEmpty),
+          EpisodeDownloadStatusText(target: download, lead: status.isNotEmpty),
         ],
       ),
       // up next = selected fill + "Up next"; the row itself plays
@@ -338,8 +338,9 @@ extension on DesktopDetailEpisodes {
 }
 
 /// Episode groups as buttons (selected filled) with per-group counts.
-class _GroupButtons extends StatelessWidget {
-  const _GroupButtons({
+class EpisodeGroupButtons extends StatelessWidget {
+  const EpisodeGroupButtons({
+    super.key,
     required this.groups,
     required this.selected,
     required this.onSelect,
@@ -530,36 +531,6 @@ class _Empty extends StatelessWidget {
             ),
           ),
         ],
-      ),
-    );
-  }
-}
-
-/// Download phrase in a row's details (live: rebuilds on progress only).
-class _DownloadStatusText extends ConsumerWidget {
-  const _DownloadStatusText({required this.target, required this.lead});
-
-  final EpisodeDownloadTarget target;
-
-  /// Prefix a separator after the read status.
-  final bool lead;
-
-  @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final d = ref.watch(episodeDownloadProvider(target.ref));
-    final label = episodeDownloadLabel(d);
-    if (label == null) return const SizedBox.shrink();
-    final colors = context.theme.colors;
-    return Text(
-      lead ? '·  $label' : label,
-      style: TextStyle(
-        color: switch (d.phase) {
-          EpisodeDownloadPhase.failed => colors.destructive,
-          EpisodeDownloadPhase.downloading ||
-          EpisodeDownloadPhase.downloaded => colors.primary,
-          _ => null,
-        },
-        fontFeatures: const [FontFeature.tabularFigures()],
       ),
     );
   }

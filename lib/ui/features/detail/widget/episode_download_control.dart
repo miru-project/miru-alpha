@@ -50,6 +50,14 @@ class EpisodeDownloadTarget {
       (package: meta.packageName, detailUrl: detailUrl, key: key);
 
   DetailRef get detailRef => (package: meta.packageName, detailUrl: detailUrl);
+
+  DownloadTarget get download => DownloadTarget(
+    meta: meta,
+    title: '$detailTitle-${groupTitle ?? ''}-${episode.name}',
+    detailUrl: detailUrl,
+    watchUrl: episode.url,
+    rowKey: key,
+  );
 }
 
 /// Status phrase for subtitles / details; null when there is nothing to say.
@@ -80,13 +88,7 @@ abstract final class EpisodeDownloadActions {
     EpisodeDownloadTarget t,
   ) async {
     final notifier = ref.read(downloadProvider.notifier);
-    final target = DownloadTarget(
-      meta: t.meta,
-      title: '${t.detailTitle}-${t.groupTitle ?? ''}-${t.episode.name}',
-      detailUrl: t.detailUrl,
-      watchUrl: t.episode.url,
-      rowKey: t.key,
-    );
+    final target = t.download;
     notifier.startPreparing(t.key);
     try {
       int? taskId;
@@ -203,7 +205,8 @@ abstract final class EpisodeDownloadActions {
   }
 }
 
-/// Action groups for [d]; [onOpen] adds a leading "Play" (context menus).
+/// Action groups for [d]; [onOpen] adds a leading "Play" (context menus),
+/// [onLeave] runs before a jump to another page (closes a hosting dialog).
 List<FItemGroup> episodeDownloadMenu(
   BuildContext context,
   WidgetRef ref, {
@@ -211,6 +214,7 @@ List<FItemGroup> episodeDownloadMenu(
   required EpisodeDownload d,
   required VoidCallback close,
   VoidCallback? onOpen,
+  VoidCallback? onLeave,
 }) {
   final colors = context.theme.colors;
   FItem item(
@@ -271,11 +275,10 @@ List<FItemGroup> episodeDownloadMenu(
           ),
         if (d.phase != EpisodeDownloadPhase.none &&
             d.phase != EpisodeDownloadPhase.preparing)
-          item(
-            FLucideIcons.listVideo,
-            'detail.dl_show'.i18n,
-            () => EpisodeDownloadActions.showInDownloads(context, target, d),
-          ),
+          item(FLucideIcons.listVideo, 'detail.dl_show'.i18n, () {
+            onLeave?.call();
+            EpisodeDownloadActions.showInDownloads(context, target, d);
+          }),
         if (task != null && d.inFlight)
           item(
             FLucideIcons.x,
@@ -425,6 +428,40 @@ class _RingPainter extends CustomPainter {
       old.value != value || old.track != track || old.fill != fill;
 }
 
+/// Download phrase in a row's details (live: rebuilds on progress only).
+class EpisodeDownloadStatusText extends ConsumerWidget {
+  const EpisodeDownloadStatusText({
+    super.key,
+    required this.target,
+    this.lead = false,
+  });
+
+  final EpisodeDownloadTarget target;
+
+  /// Prefix a separator after the read status.
+  final bool lead;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final d = ref.watch(episodeDownloadProvider(target.ref));
+    final label = episodeDownloadLabel(d);
+    if (label == null) return const SizedBox.shrink();
+    final colors = context.theme.colors;
+    return Text(
+      lead ? '·  $label' : label,
+      style: TextStyle(
+        color: switch (d.phase) {
+          EpisodeDownloadPhase.failed => colors.destructive,
+          EpisodeDownloadPhase.downloading ||
+          EpisodeDownloadPhase.downloaded => colors.primary,
+          _ => null,
+        },
+        fontFeatures: const [FontFeature.tabularFigures()],
+      ),
+    );
+  }
+}
+
 /// Glyph button: download when idle, otherwise the action menu. Absorbs its
 /// own tap so a row's onPress never fires underneath.
 class EpisodeDownloadButton extends HookConsumerWidget {
@@ -433,6 +470,7 @@ class EpisodeDownloadButton extends HookConsumerWidget {
     required this.target,
     this.extent = 44,
     this.glyph = 18,
+    this.onLeave,
   });
 
   final EpisodeDownloadTarget target;
@@ -440,6 +478,9 @@ class EpisodeDownloadButton extends HookConsumerWidget {
   /// Hit box (44 touch, 32 desktop).
   final double extent;
   final double glyph;
+
+  /// Runs before a menu action opens another page.
+  final VoidCallback? onLeave;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -458,6 +499,7 @@ class EpisodeDownloadButton extends HookConsumerWidget {
         target: target,
         d: d,
         close: controller.hide,
+        onLeave: onLeave,
       ),
       child: Semantics(
         button: true,

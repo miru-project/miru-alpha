@@ -70,8 +70,6 @@ extension ExtensionTypeCategory on ExtensionType {
   }
 }
 
-enum ExtensionWatchBangumiType { hls, mp4, torrent, magnet }
-
 // Maps a raw extension watch type string ("hls", "mp4", "torrent", "magnet")
 // to the download media type proto enum. Unknown/empty values map to
 // [proto.DownloadMediaType.mediaTypeUnspecified] so the backend can infer the
@@ -88,23 +86,6 @@ proto.DownloadMediaType downloadMediaTypeFromString(String type) {
       return proto.DownloadMediaType.magnet;
     default:
       return proto.DownloadMediaType.media_type_unspecified;
-  }
-}
-
-// The download media type as a proto enum. This is the single source of truth
-// for mapping a fixed set of media types onto the wire enum.
-extension ExtensionWatchBangumiTypeMedia on ExtensionWatchBangumiType {
-  proto.DownloadMediaType get downloadMedia {
-    switch (this) {
-      case ExtensionWatchBangumiType.hls:
-        return proto.DownloadMediaType.hls;
-      case ExtensionWatchBangumiType.mp4:
-        return proto.DownloadMediaType.mp4;
-      case ExtensionWatchBangumiType.torrent:
-        return proto.DownloadMediaType.torrent;
-      case ExtensionWatchBangumiType.magnet:
-        return proto.DownloadMediaType.magnet;
-    }
   }
 }
 

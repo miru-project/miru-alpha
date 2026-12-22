@@ -46,6 +46,40 @@ final detailDownloadsProvider = FutureProvider.autoDispose
       ];
     });
 
+/// Task keys of one detail; value equality, so a progress tick is no change.
+@immutable
+class EpisodeKeys {
+  const EpisodeKeys(this.keys);
+  final Set<String> keys;
+
+  bool contains(String key) => keys.contains(key);
+
+  @override
+  bool operator ==(Object other) =>
+      other is EpisodeKeys && setEquals(other.keys, keys);
+
+  @override
+  int get hashCode => Object.hashAllUnordered(keys);
+}
+
+/// Episodes with any download state (live, preparing, saved): not selectable
+/// for a batch. Same precedence sources as [episodeDownloadProvider].
+final busyEpisodeKeysProvider = Provider.autoDispose
+    .family<EpisodeKeys, DetailRef>((ref, d) {
+      final live = ref.watch(
+        downloadProvider.select(
+          (s) => EpisodeKeys({
+            ...?s.value?.preparingKeys,
+            for (final t in s.value?.active ?? const <proto.DownloadProgress>[])
+              if (episodeDownloadFromTask(t).phase != EpisodeDownloadPhase.none)
+                t.key,
+          }),
+        ),
+      );
+      final saved = ref.watch(detailDownloadsProvider(d)).value ?? const [];
+      return EpisodeKeys({...live.keys, for (final r in saved) r.key});
+    });
+
 enum EpisodeDownloadPhase {
   none,
   preparing,

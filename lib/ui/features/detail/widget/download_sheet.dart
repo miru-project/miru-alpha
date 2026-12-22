@@ -4,6 +4,7 @@ import 'package:forui_hooks/forui_hooks.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:miru_alpha/provider/download/download_sheet_provider.dart';
+import 'package:miru_alpha/utils/core/device_util.dart';
 import 'package:miru_alpha/utils/core/i18n.dart';
 import 'package:miru_alpha/utils/download/size_format.dart';
 import 'package:miru_alpha/utils/store/miru_settings.dart';
@@ -19,6 +20,17 @@ Future<int?> showDownloadSheet({
   required BuildContext context,
   required DownloadTarget target,
 }) {
+  // desktop: same flow as a dialog
+  if (!DeviceUtil.isMobileLayout(context)) {
+    return showFDialog<int>(
+      context: context,
+      builder: (context, _, animation) => FDialog(
+        animation: animation,
+        constraints: const BoxConstraints(minWidth: 280, maxWidth: 440),
+        builder: (_, _) => DownloadSheet(target: target, dialog: true),
+      ),
+    );
+  }
   return showFSheet<int>(
     context: context,
     side: .btt,
@@ -39,9 +51,12 @@ Future<int?> showDownloadSheet({
 /// keeps their place. When the extension offers a single source, or the stream
 /// has no ladder, the corresponding control is ABSENT instead of inert.
 class DownloadSheet extends HookConsumerWidget {
-  const DownloadSheet({super.key, required this.target});
+  const DownloadSheet({super.key, required this.target, this.dialog = false});
 
   final DownloadTarget target;
+
+  /// Dialog chrome: no grabber / close glyph, Cancel beside the CTA.
+  final bool dialog;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -103,6 +118,123 @@ class DownloadSheet extends HookConsumerWidget {
             _ => 'download.cta_format'.i18n.fill({'format': format}),
           };
 
+    // On the source page the row tap IS the action; a disabled Download button
+    // beside a list that advances by itself is a dead control the user will
+    // try to press.
+    final confirm = state.step == DownloadSheetStep.mirror
+        ? null
+        : FButton(
+            mainAxisSize: dialog ? .min : .max,
+            // No url yet (still resolving, or the extension returned nothing)
+            // means there is nothing to queue. A held network policy returns -1
+            // (nothing queued): keep the sheet open so the toast explains why.
+            onPress: !canConfirm
+                ? null
+                : () async {
+                    final taskId = await controller.download();
+                    if (taskId >= 0 && context.mounted) {
+                      Navigator.of(context).pop(taskId);
+                    }
+                  },
+            child: Text(cta, maxLines: 1, overflow: TextOverflow.ellipsis),
+          );
+
+    final content = Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        if (!dialog) ...[const _Grabber(), const SizedBox(height: 4)],
+        _Header(
+          title: target.title,
+          state: state,
+          onClose: dialog ? null : () => Navigator.of(context).pop(),
+          onResolve: controller.resolve,
+        ),
+        const SizedBox(height: 12),
+        if (state.error != null)
+          Flexible(
+            child: Padding(
+              padding: const EdgeInsets.symmetric(vertical: 24),
+              child: Text(
+                'download.sheet_failed'.i18n,
+                textAlign: TextAlign.center,
+                style: theme.typography.body.sm.copyWith(
+                  color: colors.mutedForeground,
+                ),
+              ),
+            ),
+          )
+        // Entry page of a multi-source episode: the sources are the
+        // content, because no ladder exists until one resolves.
+        else if (state.step == DownloadSheetStep.mirror)
+          Flexible(
+            child: _SourceList(
+              sources: state.sources,
+              groups: state.groups,
+              onPick: (source) => controller.resolve(source.mirrorUrl),
+            ),
+          )
+        else if (state.choosesResolution)
+          Flexible(
+            child: _Ladder(
+              options: state.ladder!,
+              selected: state.choice?.label,
+              onSelect: controller.select,
+              estimated: state.probeEstimated,
+            ),
+          )
+        // the CTA only says "checking"; a dialog has room to show it
+        else if (dialog && state.loading)
+          const SizedBox(height: 96, child: Center(child: FCircularProgress())),
+        SizedBox(height: dialog ? 16 : 8),
+        // Nothing to remember when the source has one file: hiding the
+        // switch beats showing a control whose value can never apply.
+        if (state.choosesResolution) ...[
+          FSwitch(
+            value: remembering.value,
+            label: Text('download.remember_quality'.i18n),
+            // The description names the quality that would be remembered,
+            // so it reads as a promise about THIS download rather than a
+            // placeholder — and it is absent while nothing is chosen.
+            description: state.choice == null
+                ? null
+                : Text(
+                    'download.remember_quality_desc'.i18n.fill({
+                      'quality': state.choice!.label,
+                    }),
+                    style: theme.typography.body.xs.copyWith(
+                      color: colors.mutedForeground,
+                    ),
+                  ),
+            onChange: (value) {
+              remembering.value = value;
+              controller.rememberQuality(value);
+            },
+          ),
+          SizedBox(height: dialog ? 16 : 12),
+        ],
+        if (dialog)
+          Row(
+            mainAxisAlignment: MainAxisAlignment.end,
+            spacing: 8,
+            children: [
+              FButton(
+                variant: .outline,
+                mainAxisSize: .min,
+                onPress: () => Navigator.of(context).pop(),
+                child: Text('common.cancel'.i18n),
+              ),
+              if (confirm != null) Flexible(child: confirm),
+            ],
+          )
+        else
+          ?confirm,
+      ],
+    );
+    if (dialog) {
+      return Padding(padding: const EdgeInsets.all(16), child: content);
+    }
+
     return DecoratedBox(
       decoration: BoxDecoration(
         color: colors.card,
@@ -117,103 +249,7 @@ class DownloadSheet extends HookConsumerWidget {
         top: false,
         child: Padding(
           padding: const EdgeInsets.fromLTRB(16, 8, 16, 16),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              const _Grabber(),
-              const SizedBox(height: 4),
-              _Header(
-                title: target.title,
-                state: state,
-                onClose: () => Navigator.of(context).pop(),
-                onResolve: controller.resolve,
-              ),
-              const SizedBox(height: 12),
-              if (state.error != null)
-                Flexible(
-                  child: Padding(
-                    padding: const EdgeInsets.symmetric(vertical: 24),
-                    child: Text(
-                      'download.sheet_failed'.i18n,
-                      textAlign: TextAlign.center,
-                      style: theme.typography.body.sm.copyWith(
-                        color: colors.mutedForeground,
-                      ),
-                    ),
-                  ),
-                )
-              // Entry page of a multi-source episode: the sources are the
-              // content, because no ladder exists until one resolves.
-              else if (state.step == DownloadSheetStep.mirror)
-                Flexible(
-                  child: _SourceList(
-                    sources: state.sources,
-                    groups: state.groups,
-                    onPick: (source) => controller.resolve(source.mirrorUrl),
-                  ),
-                )
-              else if (state.choosesResolution)
-                Flexible(
-                  child: _Ladder(
-                    options: state.ladder!,
-                    selected: state.choice?.label,
-                    onSelect: controller.select,
-                    estimated: state.probeEstimated,
-                  ),
-                ),
-              const SizedBox(height: 8),
-              // Nothing to remember when the source has one file: hiding the
-              // switch beats showing a control whose value can never apply.
-              if (state.choosesResolution) ...[
-                FSwitch(
-                  value: remembering.value,
-                  label: Text('download.remember_quality'.i18n),
-                  // The description names the quality that would be remembered,
-                  // so it reads as a promise about THIS download rather than a
-                  // placeholder — and it is absent while nothing is chosen.
-                  description: state.choice == null
-                      ? null
-                      : Text(
-                          'download.remember_quality_desc'.i18n.fill({
-                            'quality': state.choice!.label,
-                          }),
-                          style: theme.typography.body.xs.copyWith(
-                            color: colors.mutedForeground,
-                          ),
-                        ),
-                  onChange: (value) {
-                    remembering.value = value;
-                    controller.rememberQuality(value);
-                  },
-                ),
-                const SizedBox(height: 12),
-              ],
-              // On the source page the row tap IS the action; a disabled
-              // Download button beside a list that advances by itself is a dead
-              // control the user will try to press.
-              if (state.step != DownloadSheetStep.mirror)
-                FButton(
-                  // No url yet (still resolving, or the extension returned
-                  // nothing) means there is nothing to queue. A held network
-                  // policy returns -1 (nothing queued): keep the sheet open so
-                  // the toast explains why.
-                  onPress: !canConfirm
-                      ? null
-                      : () async {
-                          final taskId = await controller.download();
-                          if (taskId >= 0 && context.mounted) {
-                            Navigator.of(context).pop(taskId);
-                          }
-                        },
-                  child: Text(
-                    cta,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                  ),
-                ),
-            ],
-          ),
+          child: content,
         ),
       ),
     );
@@ -252,7 +288,9 @@ class _Header extends StatelessWidget {
 
   final String title;
   final DownloadSheetState state;
-  final VoidCallback onClose;
+
+  /// Null hides the close glyph (dialog: Cancel closes).
+  final VoidCallback? onClose;
   final ValueChanged<String> onResolve;
 
   @override
@@ -323,24 +361,25 @@ class _Header extends StatelessWidget {
             ],
           ),
         ),
-        Padding(
-          padding: const EdgeInsets.only(left: 8),
-          child: FTappable(
-            onPress: onClose,
-            semanticsLabel: 'common.cancel'.i18n,
-            child: SizedBox(
-              // 48dp target around an 18px glyph: the top-right corner is the
-              // hardest place on a phone to hit.
-              width: 48,
-              height: 48,
-              child: Icon(
-                FLucideIcons.x,
-                size: 18,
-                color: colors.mutedForeground,
+        if (onClose != null)
+          Padding(
+            padding: const EdgeInsets.only(left: 8),
+            child: FTappable(
+              onPress: onClose,
+              semanticsLabel: 'common.cancel'.i18n,
+              child: SizedBox(
+                // 48dp target around an 18px glyph: the top-right corner is the
+                // hardest place on a phone to hit.
+                width: 48,
+                height: 48,
+                child: Icon(
+                  FLucideIcons.x,
+                  size: 18,
+                  color: colors.mutedForeground,
+                ),
               ),
             ),
           ),
-        ),
       ],
     );
   }

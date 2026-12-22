@@ -17,6 +17,9 @@ import 'package:riverpod_annotation/riverpod_annotation.dart';
 
 part 'download_sheet_provider.g.dart';
 
+/// Quality preferences, best first; empty = top rung.
+const downloadQualityOptions = ['1080p', '720p', '480p', '360p'];
+
 /// What the download sheet can and cannot get from miru-core.
 ///
 /// Read this before adding a column to the sheet. Everything marked backend is
@@ -262,6 +265,9 @@ class DownloadSheetController extends _$DownloadSheetController {
   /// user who toggles back and forth must not spawn one download per tap.
   final Map<String, List<ResolutionOption>?> _ladderCache = {};
 
+  /// Mirror the extension declares as default (what the player opens).
+  String? _defaultMirrorUrl;
+
   @override
   DownloadSheetState build(DownloadTarget target) {
     // Nothing is fetched at build: the sheet opens from a rendered page, and an
@@ -291,6 +297,7 @@ class DownloadSheetController extends _$DownloadSheetController {
       var pages = <String>[];
       switch (result) {
         case pb_extension.ExtensionWatch():
+          _defaultMirrorUrl = _defaultMirror(result)?.url;
           for (final group in result.groups) {
             for (final mirror in group.mirrors) {
               sources.add(
@@ -530,6 +537,22 @@ class DownloadSheetController extends _$DownloadSheetController {
       SettingKey.downloadQuality,
       remember && label != null ? label : '',
     );
+  }
+
+  /// Batch entry: no sheet. Pages directly; video = default mirror + nearest
+  /// rung to [quality]. No fallback to another mirror: it may be a dub.
+  Future<int> downloadUnattended({String quality = ''}) async {
+    if (target.isPageDownload) return downloadPagesDirectly();
+    await start();
+    final mirror = _defaultMirrorUrl;
+    if (state.error == null && state.active == null && mirror != null) {
+      await resolve(mirror);
+    }
+    if (state.error case final error?) throw error;
+    if (state.ladder case final ladder?) {
+      state = state.copyWith(choice: nearest(ladder, quality));
+    }
+    return download();
   }
 
   /// Queues a manga/novel chapter DIRECTLY: there is no mirror or quality to

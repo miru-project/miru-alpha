@@ -4,6 +4,7 @@ import 'package:miru_alpha/model/user_data.dart';
 import 'package:miru_alpha/ui/features/home/widget/dashboard/home_banner.dart';
 import 'package:miru_alpha/ui/features/home/widget/desktop_dashboard/display_title.dart';
 import 'package:miru_alpha/ui/features/home/widget/desktop_dashboard/home_desktop_continue.dart';
+import 'package:miru_alpha/utils/core/episode_label.dart';
 
 /// Pure conversion logic behind the desktop main page.
 ///

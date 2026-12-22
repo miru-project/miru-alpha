@@ -2,6 +2,7 @@ import 'package:forui/forui.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
+import 'package:miru_alpha/provider/download/download_sheet_provider.dart';
 import 'package:miru_alpha/provider/download_provider.dart';
 import 'package:miru_alpha/ui/features/download/downloads_adapters.dart';
 import 'package:miru_alpha/ui/features/setting/widget/settings_input_tile.dart';
@@ -39,7 +40,6 @@ class SettingDownload extends HookConsumerWidget {
   /// The quality ladder the picker offers. These are the labels the download
   /// sheet's own ladder carries for HLS streams; `nearest()` resolves the
   /// stored label to the closest available rung per release.
-  static const _qualityOptions = ['1080p', '720p', '480p', '360p'];
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -172,7 +172,7 @@ class SettingDownload extends HookConsumerWidget {
                   value: '',
                   title: 'settings.preferred_quality_unset',
                 ),
-                for (final option in _qualityOptions)
+                for (final option in downloadQualityOptions)
                   RadioTileEntry(value: option, title: option),
               ],
               onChanged: (value) {

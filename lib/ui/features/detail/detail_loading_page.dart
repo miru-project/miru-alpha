@@ -509,7 +509,7 @@ class _DetailPager {
 
   /// Route phase still loading/failed → re-run the fetch; loaded → refresh
   /// from the extension.
-  void refresh(WidgetRef ref) {
+  Future<void> refresh(WidgetRef ref) async {
     final fetch = fetchDetailProvider(meta.packageName, detailUrl);
     final s = ref.read(fetch);
     if (s.isLoading) return;
@@ -517,9 +517,11 @@ class _DetailPager {
       ref.invalidate(fetch);
       return;
     }
-    ref
-        .read(detialProvider(detailUrl, meta: meta).notifier)
-        .refreshFromExtension();
+    final detail = detialProvider(detailUrl, meta: meta);
+    if (ref.read(detail).refreshing) return;
+    // failure: toasted by the notifier
+    final ok = await ref.read(detail.notifier).refreshFromExtension();
+    if (ok) showSimpleToast('detail.refreshed'.i18n, 2);
   }
 }
 
@@ -546,7 +548,7 @@ class _DesktopDetailHeader extends ConsumerWidget {
       detialProvider(
         nav.detailUrl,
         meta: nav.meta,
-      ).select((s) => s.status == DetialStatus.loading),
+      ).select((s) => s.status == DetialStatus.loading || s.refreshing),
     );
     final busy = fetchLoading || notifierLoading;
     final muted = context.theme.typography.body.sm.copyWith(
@@ -554,7 +556,7 @@ class _DesktopDetailHeader extends ConsumerWidget {
       fontFeatures: const [FontFeature.tabularFigures()],
     );
 
-    return Container(
+    final bar = Container(
       height: 52,
       padding: const EdgeInsets.symmetric(horizontal: 12),
       decoration: BoxDecoration(
@@ -604,13 +606,31 @@ class _DesktopDetailHeader extends ConsumerWidget {
             const SizedBox(width: 8),
           ],
           _HeaderIcon(
-            tip: '${'detail.refresh'.i18n}  ·  F5',
+            tip: busy
+                ? 'detail.refreshing'.i18n
+                : '${'detail.refresh'.i18n}  ·  F5',
             icon: FLucideIcons.refreshCw,
             busy: busy,
             onPress: busy ? null : () => nav.refresh(ref),
           ),
         ],
       ),
+    );
+    // busy line over the header border: no reflow
+    return Stack(
+      children: [
+        bar,
+        if (busy)
+          Positioned(
+            left: 0,
+            right: 0,
+            bottom: 0,
+            child: SizedBox(
+              height: 2,
+              child: FProgress(semanticsLabel: 'detail.refreshing'.i18n),
+            ),
+          ),
+      ],
     );
   }
 }

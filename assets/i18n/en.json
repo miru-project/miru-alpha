@@ -163,8 +163,6 @@
       "play": "Play",
       "adjust_speed": "Adjust playback speed"
     },
-    "failed_to_fetch_video_url": "Failed to fetch video URL",
-    "select_resolution": "Select Resolution",
     "no_description": "Currently no description ... ",
     "favorites_updated": "Favorites updated",
     "favorited": "Favorited",
@@ -1241,6 +1239,8 @@
     "previous_item": "Previous",
     "next_item": "Next",
     "refresh": "Refresh",
+    "refreshing": "Refreshing…",
+    "refreshed": "Details updated",
     "position": "{index} / {total}",
     "up_next": "Up next",
     "watched": "Watched",
@@ -1263,7 +1263,18 @@
     "dl_remove": "Remove download",
     "dl_remove_title": "Remove download?",
     "dl_remove_body": "“{title}” will be deleted from this device. Your progress is kept.",
-    "dl_removed": "Download removed"
+    "dl_removed": "Download removed",
+    "batch_hint": "Click to select, Shift-click for a range",
+    "batch_clear": "Clear",
+    "batch_download": "Download {count}",
+    "batch_quality_best": "Best quality",
+    "batch_quality_max": "Up to {quality}",
+    "batch_adding": "Adding {done} of {total}…",
+    "batch_saved": "{count} downloaded",
+    "batch_stop": "Stop",
+    "batch_added": "{count} added to downloads",
+    "batch_failed": "{count} could not be added and stay selected",
+    "batch_result": "{count} added, {failed} could not be added"
   },
   "sidebar": {
     "library": "Library",

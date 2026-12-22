@@ -51,6 +51,9 @@ class DetialState {
   /// widgets can use it as a `ref.watch` key to rebuild independently.
   final int retryToken;
 
+  /// Explicit refresh in flight; cached content stays on screen meanwhile.
+  final bool refreshing;
+
   static const undefined = Object();
 
   DetialState({
@@ -67,6 +70,7 @@ class DetialState {
     this.lastErrorStack,
     this.toastMessage,
     this.retryToken = 0,
+    this.refreshing = false,
   });
 
   DetialState copyWith({
@@ -83,6 +87,7 @@ class DetialState {
     Object? lastErrorStack = undefined,
     Object? toastMessage = undefined,
     int? retryToken,
+    bool? refreshing,
   }) {
     return DetialState(
       selectedGroup: selectedGroup ?? this.selectedGroup,
@@ -108,6 +113,7 @@ class DetialState {
           ? this.toastMessage
           : toastMessage as String?,
       retryToken: retryToken ?? this.retryToken,
+      refreshing: refreshing ?? this.refreshing,
     );
   }
 }
@@ -279,7 +285,12 @@ class Detial extends _$Detial {
   /// Returns whether fresh data landed — the pull-to-refresh hands it to
   /// EasyRefresh as the header's success/fail state.
   Future<bool> refreshFromExtension() async {
-    state = state.copyWith(lastError: null, retryToken: state.retryToken + 1);
+    if (state.refreshing) return false;
+    state = state.copyWith(
+      lastError: null,
+      retryToken: state.retryToken + 1,
+      refreshing: true,
+    );
 
     debugPrint(
       '[DetailProvider] refreshFromExtension called for '
@@ -297,6 +308,7 @@ class Detial extends _$Detial {
         status: DetialStatus.ready,
         lastError: null,
         toastMessage: null,
+        refreshing: false,
       );
       return true;
     } catch (e, st) {
@@ -314,6 +326,7 @@ class Detial extends _$Detial {
       showSimpleToast('common.refresh_failed_using_cache'.i18n);
       state = state.copyWith(
         toastMessage: 'common.refresh_failed_using_cache'.i18n,
+        refreshing: false,
         lastError: errorMsg,
         lastErrorStack: stack,
       );
@@ -323,6 +336,7 @@ class Detial extends _$Detial {
         lastError: errorMsg,
         lastErrorStack: stack,
         toastMessage: errorMsg,
+        refreshing: false,
       );
     }
   }

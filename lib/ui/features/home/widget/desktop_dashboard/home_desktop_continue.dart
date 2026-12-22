@@ -23,6 +23,7 @@ import 'package:miru_alpha/ui/features/home/widget/desktop_dashboard/home_cover_
 import 'package:miru_alpha/ui/features/home/widget/desktop_dashboard/home_desktop_dashboard.dart';
 import 'package:miru_alpha/ui/features/home/widget/desktop_dashboard/home_desktop_filter.dart';
 import 'package:miru_alpha/ui/features/search/widget/desktop_result_card.dart';
+import 'package:miru_alpha/utils/core/episode_label.dart';
 import 'package:miru_alpha/utils/core/i18n.dart';
 import 'package:miru_alpha/utils/watch/history_session.dart';
 
@@ -37,26 +38,6 @@ List<History> continueOrder(List<History> rows) => [
   ...rows.where((h) => !isHistoryFinished(h)),
   ...rows.where(isHistoryFinished),
 ];
-
-/// Last number in an episode name: "Vol.3 Chapter 12.5" is 12.5.
-double? _episodeNumber(String name) {
-  final all = RegExp(r'\d+(?:\.\d+)?').allMatches(name);
-  return all.isEmpty ? null : double.tryParse(all.last[0]!);
-}
-
-/// Whether [urls] runs newest first, by the numbers in the names. A list
-/// without usable numbers counts as oldest first.
-bool isNewestFirst(List<ExtensionEpisode> urls) {
-  var down = 0, up = 0;
-  double? previous;
-  for (final e in urls) {
-    final n = _episodeNumber(e.name);
-    if (n == null) continue;
-    if (previous != null && n != previous) n < previous ? down++ : up++;
-    previous = n;
-  }
-  return down > up;
-}
 
 /// The episode after [h] inside [detail], as a row that opens at its start.
 /// Follows the story, not the list: some sources list newest first.
