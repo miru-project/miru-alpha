@@ -7,11 +7,9 @@ import 'package:forui/forui.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
 import 'package:miru_alpha/model/index.dart';
 import 'package:miru_alpha/model/extension_meta_data.dart';
-import 'package:miru_alpha/provider/download_provider.dart';
 import 'package:miru_alpha/provider/home/history_page_provider.dart';
 import 'package:miru_alpha/provider/watch/epidsode_provider.dart';
 import 'package:miru_alpha/provider/watch/video_player_provider.dart';
-import 'package:miru_alpha/miru_core/proto/proto.dart' as proto;
 import 'package:miru_alpha/ui/core/core/miru_expandable_tabs.dart';
 import 'package:miru_alpha/ui/features/detail/widget/mobile_detail_tile.dart';
 import 'package:miru_alpha/ui/features/setting/setting_player.dart';
@@ -341,10 +339,12 @@ class _EpisodeSection extends HookConsumerWidget {
     // AND individual episode selection both live here, with the SAME rich
     // rows as the portrait watch list (MobileDetailTile: ordinals, watch
     // progress, download state, selection decoration, NOW badge).
+    // real detail url: download state + offline copies resolve per row
+    final detailUrl = notifier.detailUrl;
     final detail = Detail(
       title: ep.name,
       episodes: ep.epGroup,
-      detailUrl: '',
+      detailUrl: detailUrl,
       package: meta.packageName,
     );
     final histories = ref
@@ -352,17 +352,6 @@ class _EpisodeSection extends HookConsumerWidget {
         .history
         .where((h) => h.package == meta.packageName)
         .toList();
-    // Same completed-download lookup the detail list uses, so a "Saved"
-    // mark never disagrees between the two surfaces.
-    final downloadedUrls = ref.watch(
-      downloadProvider.select(
-        (s) => (s.value?.history ?? const [])
-            .where((d) => d.status == proto.DownloadStatus.COMPLETED)
-            .map((d) => d.url)
-            .toList(),
-      ),
-    );
-
     return ListView(
       padding: const EdgeInsets.only(bottom: 12),
       children: [
@@ -428,12 +417,9 @@ class _EpisodeSection extends HookConsumerWidget {
                   selectedGpIndex: displayGroup.value,
                   detail: detail,
                   meta: meta,
-                  detailUrl: '',
+                  detailUrl: detailUrl,
                   detailPr: null,
                   history: histories.firstWhereOrNull((h) => h.url == item.url),
-                  isDownloaded: downloadedUrls.any(
-                    (urls) => urls.contains(item.url),
-                  ),
                   selected: active,
                   onPress: () {
                     notifier.selectEpisode(displayGroup.value, i);

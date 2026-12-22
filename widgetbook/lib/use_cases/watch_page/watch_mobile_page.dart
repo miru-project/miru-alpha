@@ -21,6 +21,7 @@ import 'package:miru_alpha/miru_core/proto/generate/proto/extension_model.pb.dar
 import 'package:miru_alpha/miru_core/proto/proto.dart' as proto;
 import 'package:miru_alpha/model/extension_meta_data.dart';
 import 'package:miru_alpha/model/index.dart';
+import 'package:miru_alpha/provider/download/episode_download_provider.dart';
 import 'package:miru_alpha/provider/download_provider.dart';
 import 'package:miru_alpha/provider/home/favorite_page_provider.dart';
 import 'package:miru_alpha/provider/home/history_page_provider.dart';
@@ -40,6 +41,7 @@ import 'package:miru_alpha/utils/router/page_entry.dart';
 import 'package:video_player/video_player.dart';
 import 'package:widgetbook/widgetbook.dart';
 
+import '../app_pages/desktop_detail.dart' show sampleEpisodeDownload;
 import '../use_case_harness.dart';
 
 const _url = 'https://example.com/daemons';
@@ -145,13 +147,59 @@ List<WidgetbookComponent> buildMobilePageComponents() => [
                 detailUrl: _url,
                 detailPr: null,
                 history: null,
-                isDownloaded: false,
                 selected: true,
                 onPress: () {},
               ),
             ),
           ),
         ),
+      ),
+      WidgetbookUseCase(
+        name: 'Episode rows · download states',
+        builder: (context) {
+          final items = _episodes(8).first.urls;
+          final pkg = _meta().packageName;
+          return catalogFrame(
+            _Scope(
+              create: () => ProviderContainer(
+                overrides: [
+                  downloadProvider.overrideWith(_FakeDownloads.new),
+                  for (var i = 1; i <= 8; i++)
+                    episodeDownloadProvider((
+                      package: pkg,
+                      detailUrl: _url,
+                      key: episodeTaskKey(pkg, 'Season 1', 'Episode $i'),
+                    )).overrideWithValue(sampleEpisodeDownload(i)),
+                ],
+              ),
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(maxWidth: 360),
+                child: Column(
+                  spacing: 4,
+                  children: [
+                    for (var i = 0; i < 8; i++)
+                      MobileDetailTile(
+                        item: items[i],
+                        idx: i,
+                        position: i + 1,
+                        selectedGpIndex: 0,
+                        detail: _pageDetail(_param(episode: 0, total: 8)),
+                        meta: _meta(),
+                        detailUrl: _url,
+                        detailPr: null,
+                        history: i == 0
+                            ? _progressHistory()
+                            : i == 1
+                            ? _finishedHistory()
+                            : null,
+                        onPress: () {},
+                      ),
+                  ],
+                ),
+              ),
+            ),
+          );
+        },
       ),
       WidgetbookUseCase(
         name: 'Watch-progress row · no status badge',
@@ -172,7 +220,6 @@ List<WidgetbookComponent> buildMobilePageComponents() => [
                 detailUrl: _url,
                 detailPr: null,
                 history: _progressHistory(),
-                isDownloaded: false,
                 selected: false,
                 onPress: () {},
               ),
@@ -199,7 +246,6 @@ List<WidgetbookComponent> buildMobilePageComponents() => [
                 detailUrl: _url,
                 detailPr: null,
                 history: _progressHistory(),
-                isDownloaded: false,
                 selected: true,
                 onPress: () {},
               ),
@@ -226,7 +272,6 @@ List<WidgetbookComponent> buildMobilePageComponents() => [
                 detailUrl: _url,
                 detailPr: null,
                 history: null,
-                isDownloaded: false,
                 onPress: () {},
               ),
             ),
@@ -572,6 +617,20 @@ WatchParams _param({int episode = 0, int total = 18}) => WatchParams(
   detailUrl: _url,
   savePath: null,
   epGroup: _episodes(total),
+);
+
+History _finishedHistory() => History(
+  package: 'test.pkg',
+  url: '$_url/ep2',
+  detailUrl: _url,
+  type: 'bangumi',
+  episodeGroupId: 0,
+  episodeId: 1,
+  title: 'Daemons',
+  episodeTitle: 'Episode 2',
+  progress: 634,
+  totalProgress: 634,
+  date: DateTime(2026, 1, 1),
 );
 
 History _progressHistory() => History(

@@ -7,8 +7,6 @@ import 'package:hooks_riverpod/hooks_riverpod.dart';
 import 'package:miru_alpha/model/extension_meta_data.dart';
 import 'package:miru_alpha/model/index.dart';
 import 'package:miru_alpha/miru_core/network.dart';
-import 'package:miru_alpha/miru_core/proto/proto.dart' as proto;
-import 'package:miru_alpha/provider/download_provider.dart';
 import 'package:miru_alpha/provider/detial_provider.dart';
 import 'package:miru_alpha/provider/home/history_page_provider.dart';
 import 'package:miru_alpha/provider/watch/epidsode_provider.dart';
@@ -252,17 +250,6 @@ class EpisodeList extends HookConsumerWidget {
     }, [groupIndex]);
     final displayedEpisodes =
         groups.elementAtOrNull(displayedGroup.value)?.urls ?? episodes;
-    // Same completed-download lookup the detail list uses, so a "Saved"
-    // mark never disagrees between the two surfaces.
-    final downloadedUrls = ref.watch(
-      downloadProvider.select(
-        (s) => (s.value?.history ?? const [])
-            .where((d) => d.status == proto.DownloadStatus.COMPLETED)
-            .map((d) => d.url)
-            .toList(),
-      ),
-    );
-
     final order = List<int>.generate(displayedEpisodes.length, (i) => i);
     if (isReverse.value) {
       order.sort((a, b) => b.compareTo(a));
@@ -390,9 +377,6 @@ class EpisodeList extends HookConsumerWidget {
           detailPr: param.detailPr,
           history: histories.firstWhereOrNull(
             (h) => h.url == displayedEpisodes[realIndex].url,
-          ),
-          isDownloaded: downloadedUrls.any(
-            (urls) => urls.contains(displayedEpisodes[realIndex].url),
           ),
           selected: status == null && isActive,
           status: status,

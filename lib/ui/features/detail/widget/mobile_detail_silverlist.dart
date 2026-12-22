@@ -7,7 +7,6 @@ import 'package:miru_alpha/model/extension_meta_data.dart';
 import 'package:miru_alpha/model/index.dart';
 import 'package:miru_alpha/ui/features/detail/widget/mobile_detail_tile.dart';
 import 'package:miru_alpha/provider/detail_page_provider.dart';
-import 'package:miru_alpha/provider/download_provider.dart';
 import 'package:miru_alpha/provider/detial_provider.dart';
 import 'package:miru_alpha/utils/core/i18n.dart';
 
@@ -158,14 +157,6 @@ class MobileDetailSilverlist extends HookConsumerWidget {
                 final h = historyList.firstWhereOrNull(
                   (element) => element.url == item.url,
                 );
-                final key =
-                    "${meta.packageName}_${detail.episodes?[selectedGpIndex].title}_${item.name}";
-                final isDownloaded = ref.watch(
-                  downloadProvider.select((s) {
-                    final history = s.value?.history ?? [];
-                    return history.any((e) => e.key == key);
-                  }),
-                );
                 return MobileDetailTile(
                   item: item,
                   idx: reverseIdx,
@@ -176,7 +167,6 @@ class MobileDetailSilverlist extends HookConsumerWidget {
                   detailUrl: detailUrl,
                   detailPr: detailPr,
                   history: h,
-                  isDownloaded: isDownloaded,
                 );
               },
               count: selectGroup.length,

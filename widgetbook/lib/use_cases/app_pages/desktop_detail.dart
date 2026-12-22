@@ -15,6 +15,7 @@ import 'package:miru_alpha/model/index.dart';
 import 'package:miru_alpha/model/tmdb_model.dart';
 import 'package:miru_alpha/provider/application_controller_provider.dart';
 import 'package:miru_alpha/provider/detial_provider.dart';
+import 'package:miru_alpha/provider/download/episode_download_provider.dart';
 import 'package:miru_alpha/provider/extension_provider.dart';
 import 'package:miru_alpha/ui/features/detail/detail_loading_page.dart';
 import 'package:miru_alpha/utils/store/miru_settings.dart';
@@ -37,6 +38,14 @@ WidgetbookComponent desktopDetailComponent() {
       WidgetbookUseCase(
         name: 'Loaded — narrow body (sticky tracking)',
         builder: (context) => _story(context, failed: false, bodyWidth: 900),
+      ),
+      WidgetbookUseCase(
+        name: 'Episode downloads — grid',
+        builder: (context) => _story(context, failed: false, downloads: 'grid'),
+      ),
+      WidgetbookUseCase(
+        name: 'Episode downloads — list',
+        builder: (context) => _story(context, failed: false, downloads: 'list'),
       ),
       WidgetbookUseCase(
         name: 'Failed to fetch — retry tile',
@@ -186,8 +195,16 @@ class _FailedDetial extends Detial {
   Future<bool> refreshFromExtension() async => false;
 }
 
-Widget _story(BuildContext context, {required bool failed, double? bodyWidth}) {
+Widget _story(
+  BuildContext context, {
+  required bool failed,
+  double? bodyWidth,
+  String? downloads,
+}) {
   MiruSettings.seedDefaults();
+  if (downloads != null) {
+    MiruSettings.setSettingSync(SettingKey.detailEpisodeLayout, downloads);
+  }
   final meta = _meta();
   final platform = context.theme.colors.brightness == Brightness.dark
       ? MiruThemes.zinc.dark
@@ -202,6 +219,18 @@ Widget _story(BuildContext context, {required bool failed, double? bodyWidth}) {
         _url,
         meta: meta,
       ).overrideWith(failed ? _FailedDetial.new : _LoadedDetial.new),
+      // every episode pinned: no download backend in the catalog
+      for (final (g, n) in const [('Season 1', 28), ('Season 2', 12)])
+        for (var i = 1; i <= n; i++)
+          episodeDownloadProvider((
+            package: _pkg,
+            detailUrl: _url,
+            key: episodeTaskKey(_pkg, g, 'Episode $i'),
+          )).overrideWithValue(
+            downloads != null && g == 'Season 1'
+                ? sampleEpisodeDownload(i)
+                : EpisodeDownload.none,
+          ),
       applicationControllerProvider.overrideWith(
         () => FakeApplicationController(
           ApplicationState(
@@ -269,4 +298,36 @@ Widget _story(BuildContext context, {required bool failed, double? bodyWidth}) {
       ),
     ),
   );
+}
+
+/// Catalog fixture: ep 1–2 saved, 3 downloading, 4 paused, 5 queued,
+/// 6 failed, 7 preparing, rest idle.
+EpisodeDownload sampleEpisodeDownload(int i) {
+  proto.DownloadProgress task(proto.DownloadStatus s, {String error = ''}) =>
+      proto.DownloadProgress()
+        ..taskId = 100 + i
+        ..status = s
+        ..progress = s == proto.DownloadStatus.PAUSED ? 67 : 42
+        ..total = 100
+        ..error = error;
+  return switch (i) {
+    1 || 2 => EpisodeDownload(
+      EpisodeDownloadPhase.downloaded,
+      saved: proto.Download()
+        ..id = i
+        ..savePath = '/tmp/ep$i.mp4'
+        ..status = proto.DownloadStatus.COMPLETED,
+    ),
+    3 => episodeDownloadFromTask(task(proto.DownloadStatus.DOWNLOADING)),
+    4 => episodeDownloadFromTask(task(proto.DownloadStatus.PAUSED)),
+    5 => episodeDownloadFromTask(task(proto.DownloadStatus.QUEUED)),
+    6 => episodeDownloadFromTask(
+      task(
+        proto.DownloadStatus.FAILED,
+        error: 'HTTP 403 from the mirror — the link expired',
+      ),
+    ),
+    7 => const EpisodeDownload(EpisodeDownloadPhase.preparing),
+    _ => EpisodeDownload.none,
+  };
 }

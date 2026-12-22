@@ -3,6 +3,8 @@ import 'dart:math' as math;
 import 'package:collection/collection.dart';
 import 'package:flutter_hooks/flutter_hooks.dart';
 import 'package:forui/forui.dart';
+import 'package:miru_alpha/provider/download/episode_download_provider.dart';
+import 'package:miru_alpha/ui/features/detail/widget/episode_download_control.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:miru_alpha/model/extension_meta_data.dart';
@@ -173,6 +175,13 @@ class DesktopDetailEpisodes extends HookConsumerWidget {
                   history.firstWhereOrNull((h) => h.url == items[i].url);
               void open(int i) =>
                   resume.open(context, ref, group: group, index: i);
+              EpisodeDownloadTarget targetOf(int i) => EpisodeDownloadTarget(
+                meta: meta,
+                detailTitle: detail.title,
+                groupTitle: groups.elementAtOrNull(group)?.title,
+                detailUrl: detailUrl,
+                episode: items[i],
+              );
               return Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
@@ -189,6 +198,7 @@ class DesktopDetailEpisodes extends HookConsumerWidget {
                                   item: items[i],
                                   history: historyOf(i),
                                   upNext: i == target,
+                                  download: targetOf(i),
                                   onPress: () => open(i),
                                 ),
                             ],
@@ -206,6 +216,7 @@ class DesktopDetailEpisodes extends HookConsumerWidget {
                                     item: items[i],
                                     history: historyOf(i),
                                     upNext: i == target,
+                                    download: targetOf(i),
                                     onPress: () => open(i),
                                   ),
                                 ),
@@ -260,6 +271,7 @@ extension on DesktopDetailEpisodes {
     required ExtensionEpisode item,
     required History? history,
     required bool upNext,
+    required EpisodeDownloadTarget download,
     required VoidCallback onPress,
   }) {
     final colors = context.theme.colors;
@@ -303,27 +315,29 @@ extension on DesktopDetailEpisodes {
           fontWeight: upNext ? FontWeight.w600 : null,
         ),
       ),
-      // status on the right: equal row heights across states
-      details: status.isEmpty && !inProgress
-          ? null
-          : Row(
-              mainAxisSize: MainAxisSize.min,
-              spacing: DesktopDetailSpacing.tight,
-              children: [
-                if (inProgress)
-                  SizedBox(
-                    width: 80,
-                    height: 4,
-                    child: FDeterminateProgress(value: progress),
-                  ),
-                if (status.isNotEmpty) Text(status),
-              ],
+      // read status, then download status; equal row heights across states
+      details: Row(
+        mainAxisSize: MainAxisSize.min,
+        spacing: DesktopDetailSpacing.tight,
+        children: [
+          if (inProgress)
+            SizedBox(
+              width: 80,
+              height: 4,
+              child: FDeterminateProgress(value: progress),
             ),
-      suffix: upNext
-          ? const Icon(FLucideIcons.play)
-          : watched
-          ? Icon(FLucideIcons.check, color: colors.mutedForeground)
-          : null,
+          if (status.isNotEmpty) Text(status),
+          _DownloadStatusText(target: download, lead: status.isNotEmpty),
+        ],
+      ),
+      suffix: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          // "Watched" is already in details; play marks the next episode
+          if (upNext) const Icon(FLucideIcons.play),
+          EpisodeDownloadButton(target: download, extent: 32, glyph: 16),
+        ],
+      ),
     );
   }
 }
@@ -397,23 +411,25 @@ class _LayoutToggle extends StatelessWidget {
   }
 }
 
-/// One episode: name, state glyph (check = watched, play = up next) and a
+/// One episode: name, state glyphs (check = watched, download state) and a
 /// 2px progress line while partially watched. Geometry fixed across states.
-class _EpisodeTile extends StatelessWidget {
+class _EpisodeTile extends ConsumerWidget {
   const _EpisodeTile({
     required this.item,
     required this.history,
     required this.upNext,
+    required this.download,
     required this.onPress,
   });
 
   final ExtensionEpisode item;
   final History? history;
   final bool upNext;
+  final EpisodeDownloadTarget download;
   final VoidCallback onPress;
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
     final colors = context.theme.colors;
     final h = history;
     final progress = _progressOf(h);
@@ -425,52 +441,70 @@ class _EpisodeTile extends StatelessWidget {
         ? colors.mutedForeground
         : colors.foreground;
 
-    return FTooltip(
-      tipBuilder: (_, _) => Text(item.name),
-      child: FButton.raw(
-        variant: upNext ? .secondary : .outline,
-        onPress: onPress,
-        child: SizedBox.expand(
-          child: Stack(
-            alignment: Alignment.centerLeft,
-            children: [
-              Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 12),
-                child: Row(
-                  children: [
-                    Expanded(
-                      child: Text(
-                        item.name,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: context.theme.typography.body.sm.copyWith(
-                          color: fg,
-                          fontWeight: upNext ? FontWeight.w600 : null,
+    final dl = ref.watch(episodeDownloadProvider(download.ref));
+    final dlLabel = episodeDownloadLabel(dl);
+    // right-click / long-press: play + every download action
+    return FContextMenu(
+      menuBuilder: (context, controller, _) => episodeDownloadMenu(
+        context,
+        ref,
+        target: download,
+        d: dl,
+        close: controller.hide,
+        onOpen: onPress,
+      ),
+      child: FTooltip(
+        tipBuilder: (_, _) =>
+            Text(dlLabel == null ? item.name : '${item.name}\n$dlLabel'),
+        child: FButton.raw(
+          variant: upNext ? .secondary : .outline,
+          onPress: onPress,
+          child: SizedBox.expand(
+            child: Stack(
+              alignment: Alignment.centerLeft,
+              children: [
+                Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 12),
+                  child: Row(
+                    children: [
+                      Expanded(
+                        child: Text(
+                          item.name,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: context.theme.typography.body.sm.copyWith(
+                            color: fg,
+                            fontWeight: upNext ? FontWeight.w600 : null,
+                          ),
                         ),
                       ),
-                    ),
-                    if (upNext || watched) ...[
-                      const SizedBox(width: DesktopDetailSpacing.tight),
-                      Icon(
-                        upNext ? FLucideIcons.play : FLucideIcons.check,
-                        size: 14,
-                        color: fg,
-                      ),
+                      if (upNext || watched) ...[
+                        const SizedBox(width: DesktopDetailSpacing.tight),
+                        Icon(
+                          upNext ? FLucideIcons.play : FLucideIcons.check,
+                          size: 14,
+                          color: fg,
+                        ),
+                      ],
+                      if (dl.phase != EpisodeDownloadPhase.none) ...[
+                        const SizedBox(width: DesktopDetailSpacing.tight),
+                        EpisodeDownloadGlyph(d: dl, size: 14),
+                      ],
                     ],
-                  ],
-                ),
-              ),
-              if (inProgress)
-                Positioned(
-                  left: 0,
-                  right: 0,
-                  bottom: 0,
-                  child: SizedBox(
-                    height: 2,
-                    child: FDeterminateProgress(value: progress),
                   ),
                 ),
-            ],
+                if (inProgress)
+                  Positioned(
+                    left: 0,
+                    right: 0,
+                    bottom: 0,
+                    child: SizedBox(
+                      height: 2,
+                      child: FDeterminateProgress(value: progress),
+                    ),
+                  ),
+              ],
+            ),
           ),
         ),
       ),
@@ -504,6 +538,36 @@ class _Empty extends StatelessWidget {
             ),
           ),
         ],
+      ),
+    );
+  }
+}
+
+/// Download phrase in a row's details (live: rebuilds on progress only).
+class _DownloadStatusText extends ConsumerWidget {
+  const _DownloadStatusText({required this.target, required this.lead});
+
+  final EpisodeDownloadTarget target;
+
+  /// Prefix a separator after the read status.
+  final bool lead;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final d = ref.watch(episodeDownloadProvider(target.ref));
+    final label = episodeDownloadLabel(d);
+    if (label == null) return const SizedBox.shrink();
+    final colors = context.theme.colors;
+    return Text(
+      lead ? '·  $label' : label,
+      style: TextStyle(
+        color: switch (d.phase) {
+          EpisodeDownloadPhase.failed => colors.destructive,
+          EpisodeDownloadPhase.downloading ||
+          EpisodeDownloadPhase.downloaded => colors.primary,
+          _ => null,
+        },
+        fontFeatures: const [FontFeature.tabularFigures()],
       ),
     );
   }
