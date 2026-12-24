@@ -167,9 +167,12 @@ class _FavoriteMobileView extends HookConsumerWidget {
           builder: (context, shrinkOffset, shrinkProgress) {
             return SnapSheetHeader(
               title: 'favorite.name'.i18n,
-              // Left padding 8 to align the title with the grid's left edge
-              // (grid uses horizontal 8, matching Search/Extension).
-              padding: const EdgeInsets.only(left: 8, bottom: 10, right: 4),
+              padding: const EdgeInsets.fromLTRB(
+                kPageGutter,
+                0,
+                kPageGutter,
+                10,
+              ),
               suffix: const [_FavoriteHeaderActions()],
             );
           },
@@ -194,9 +197,13 @@ class _FavoriteMobileView extends HookConsumerWidget {
           )
         else
           SliverPadding(
-            // Match MiruGridView's mobile padding but tighter (user: compact):
-            // horizontal 6, bottom 190 for the bottom-nav clearance.
-            padding: const EdgeInsets.fromLTRB(6, 6, 6, 190),
+            // Bottom 190: bottom-nav clearance.
+            padding: const EdgeInsets.fromLTRB(
+              kPageGutter,
+              6,
+              kPageGutter,
+              190,
+            ),
             sliver: SliverGrid(
               gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
                 crossAxisSpacing: 4,
@@ -235,7 +242,7 @@ class _FavoriteControls extends HookConsumerWidget {
     final searchController = useTextEditingController(text: state.query);
 
     return Padding(
-      padding: const EdgeInsets.fromLTRB(8, 2, 8, 4),
+      padding: const EdgeInsets.fromLTRB(kPageGutter, 2, kPageGutter, 4),
       child: Column(
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -363,7 +370,6 @@ class _FavoriteTagRow extends ConsumerWidget {
         Expanded(
           child: ListView.separated(
             scrollDirection: Axis.horizontal,
-            padding: const EdgeInsets.symmetric(horizontal: 8),
             itemCount: sortedGroups.length,
             separatorBuilder: (_, _) => const SizedBox(width: 6),
             itemBuilder: (context, index) {
@@ -408,7 +414,7 @@ class _FavoriteTagRow extends ConsumerWidget {
               end: Alignment.centerRight,
             ),
           ),
-          padding: const EdgeInsets.only(right: 12, left: 24),
+          padding: const EdgeInsets.only(left: 24),
           child: Center(
             child: _FilterButton(onTap: () => showFavoriteGroupSheet(context)),
           ),

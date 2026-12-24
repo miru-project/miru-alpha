@@ -10,6 +10,7 @@ import 'package:miru_alpha/ui/core/error_state.dart';
 import 'package:miru_alpha/ui/core/empty_state.dart';
 import 'package:miru_alpha/ui/core/scaffold/custom_silver_header.dart';
 import 'package:miru_alpha/ui/core/scaffold/snapsheet_header.dart';
+import 'package:miru_alpha/utils/core/device_util.dart';
 
 class TrackingView extends HookConsumerWidget {
   const TrackingView({super.key});
@@ -56,7 +57,11 @@ class TrackingView extends HookConsumerWidget {
           )
         else
           SliverPadding(
-            padding: const EdgeInsets.all(16),
+            // Mobile: the scaffold already pads.
+            padding: EdgeInsets.symmetric(
+              horizontal: DeviceUtil.isMobileLayout(context) ? 0 : 16,
+              vertical: 16,
+            ),
             sliver: SliverList(
               delegate: SliverChildBuilderDelegate((context, index) {
                 final item = viewModelAsync.value!.progress[index];

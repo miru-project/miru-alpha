@@ -61,7 +61,6 @@ class ExtensionSettingPage extends HookConsumerWidget {
     final isMobile = DeviceUtil.isMobileLayout(context);
 
     return MiruScaffold.mobile(
-      childPad: false,
       sliverHeaders: [
         SimpleSliverHeaderDelegate(
           maxExtent: 56,
@@ -70,7 +69,8 @@ class ExtensionSettingPage extends HookConsumerWidget {
       ],
       slivers: [
         SliverPadding(
-          padding: .symmetric(horizontal: 8),
+          // Mobile: the scaffold already pads.
+          padding: .symmetric(horizontal: isMobile ? 0 : 8),
           sliver: SliverList(
             delegate: SliverChildListDelegate([
               if (settings.isNotEmpty)

@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:forui/forui.dart';
 import 'package:miru_alpha/utils/core/i18n.dart';
+import 'package:miru_alpha/ui/core/scaffold/page_gutter.dart';
 
 class SnapSheetHeader extends StatelessWidget {
   const SnapSheetHeader({
@@ -9,14 +10,28 @@ class SnapSheetHeader extends StatelessWidget {
     this.description,
     this.padding,
     this.suffix = const <Widget>[],
+    this.titleBuilder,
   });
 
+  /// Tab pages: title box 2 from the top of a 56 bar, action row 44.
+  static const double tabExtent = 56;
+  static const double tabBottom = 10;
+
   final String title;
+
+  /// Wraps the title text, e.g. to animate it; position and size stay.
+  final Widget Function(Widget title)? titleBuilder;
   final String? description;
   final EdgeInsetsGeometry? padding;
   final List<Widget> suffix;
   @override
   Widget build(BuildContext context) {
+    final text = Text(
+      title,
+      style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 28),
+      overflow: TextOverflow.ellipsis,
+      maxLines: 1,
+    );
     return DecoratedBox(
       decoration: context.theme.scaffoldStyle.headerDecoration,
       child: Padding(
@@ -30,17 +45,7 @@ class SnapSheetHeader extends StatelessWidget {
             children: [
               // Flexible so a long title ellipsizes instead of overflowing
               // the row when the suffix actions take their share of the bar.
-              Flexible(
-                child: Text(
-                  title,
-                  style: const TextStyle(
-                    fontWeight: FontWeight.bold,
-                    fontSize: 28,
-                  ),
-                  overflow: TextOverflow.ellipsis,
-                  maxLines: 1,
-                ),
-              ),
+              Flexible(child: titleBuilder?.call(text) ?? text),
               Row(children: suffix),
             ],
           ),
@@ -62,7 +67,7 @@ class SnapSheetNested extends StatelessWidget {
   final Widget? suffix;
 
   const SnapSheetNested.back({super.key, required this.title, this.suffix})
-    : prefix = const HeaderBack();
+    : prefix = const HeaderBack(hang: true);
   @override
   Widget build(BuildContext context) {
     return Padding(
@@ -71,11 +76,19 @@ class SnapSheetNested extends StatelessWidget {
         children: [
           prefix ?? const SizedBox.shrink(),
           Expanded(
-            child: Text(
-              title,
-              maxLines: 1,
-              style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 24),
-              overflow: TextOverflow.ellipsis,
+            // After a hanging back button: title at 52, as on pages that
+            // draw their own bar (back box 4 + 44, gap 4).
+            child: Transform.translate(
+              offset: Offset(prefix is HeaderBack ? -4 : 0, 0),
+              child: Text(
+                title,
+                maxLines: 1,
+                style: const TextStyle(
+                  fontWeight: FontWeight.bold,
+                  fontSize: 24,
+                ),
+                overflow: TextOverflow.ellipsis,
+              ),
             ),
           ),
           suffix ?? const SizedBox.shrink(),
@@ -86,9 +99,13 @@ class SnapSheetNested extends StatelessWidget {
 }
 
 class HeaderBack extends StatelessWidget {
-  const HeaderBack({super.key, this.onTap});
+  const HeaderBack({super.key, this.onTap, this.hang = false});
 
   final VoidCallback? onTap;
+
+  /// Inside the page gutter: draws the glyph where a [kPageBackGutter] box
+  /// would, the 44 hit box stays in bounds.
+  final bool hang;
 
   @override
   Widget build(BuildContext context) {
@@ -106,10 +123,13 @@ class HeaderBack extends StatelessWidget {
         height: 44,
         child: Align(
           alignment: AlignmentDirectional.centerStart,
-          child: Icon(
-            FLucideIcons.chevronLeft,
-            size: 28,
-            color: context.theme.colors.primary,
+          child: Transform.translate(
+            offset: Offset(hang ? kPageBackGutter - kPageGutter : 0, 0),
+            child: Icon(
+              FLucideIcons.chevronLeft,
+              size: 28,
+              color: context.theme.colors.primary,
+            ),
           ),
         ),
       ),

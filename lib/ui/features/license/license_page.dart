@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:miru_alpha/utils/core/i18n.dart';
 import 'package:forui/forui.dart';
 import 'package:miru_alpha/ui/core/index.dart';
+import 'package:miru_alpha/utils/core/device_util.dart';
 
 class MiruLicensePage extends StatefulWidget {
   const MiruLicensePage({super.key});
@@ -111,7 +112,11 @@ class _LicenseDetailPage extends StatelessWidget {
       ],
       slivers: [
         SliverPadding(
-          padding: const EdgeInsets.all(16),
+          // Mobile: the scaffold already pads.
+          padding: EdgeInsets.symmetric(
+            horizontal: DeviceUtil.isMobileLayout(context) ? 0 : 16,
+            vertical: 16,
+          ),
           sliver: SliverList(
             delegate: SliverChildBuilderDelegate((context, index) {
               final paragraph = paragraphs[index];

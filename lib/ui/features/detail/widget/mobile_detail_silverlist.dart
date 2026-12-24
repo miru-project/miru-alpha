@@ -10,6 +10,7 @@ import 'package:miru_alpha/ui/features/detail/widget/mobile_detail_tile.dart';
 import 'package:miru_alpha/provider/detail_page_provider.dart';
 import 'package:miru_alpha/provider/detial_provider.dart';
 import 'package:miru_alpha/utils/core/i18n.dart';
+import 'package:miru_alpha/ui/core/scaffold/page_gutter.dart';
 
 /// Width of the episode-group select trigger. Shared with the loading
 /// skeleton's mirror so the skeleton→content swap doesn't reflow the
@@ -32,7 +33,7 @@ class MobileDetailSilverlist extends HookConsumerWidget {
     required this.meta,
     required this.detailUrl,
     required this.detailPr,
-    this.horizontalInset = 16,
+    this.horizontalInset = kPageGutter,
   });
 
   @override

@@ -12,6 +12,7 @@ import 'package:miru_alpha/ui/features/search/widget/search_filter_controls.dart
 import 'package:miru_alpha/ui/features/search/widget/search_forui.dart';
 import 'package:miru_alpha/utils/core/i18n.dart';
 import 'package:miru_alpha/utils/store/miru_settings.dart';
+import 'package:miru_alpha/ui/core/scaffold/page_gutter.dart';
 
 /// Mobile `/search/single` filters (design D,
 /// .agents/design/reviews/2026-12-19_search/FILTER_RULES.md):
@@ -127,7 +128,7 @@ class SingleFilterBar extends HookConsumerWidget {
 
     return Padding(
       // scroller inside the gutter (not from x 0: back-edge swipe)
-      padding: const EdgeInsets.symmetric(horizontal: kSearchGutter),
+      padding: const EdgeInsets.symmetric(horizontal: kPageGutter),
       child: SingleChildScrollView(
         scrollDirection: Axis.horizontal,
         child: Row(

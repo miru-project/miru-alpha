@@ -70,7 +70,12 @@ class _MobileFinishedDownloadSectionState
         StaticSliverHeaderDelegate(
           maxExtent: 56,
           minExtent: 56,
-          child: SnapSheetNested.back(title: 'download.downloads_history'.i18n),
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: kPageGutter),
+            child: SnapSheetNested.back(
+              title: 'download.downloads_history'.i18n,
+            ),
+          ),
         ),
       ],
       slivers: state.when(
@@ -101,7 +106,12 @@ class _MobileFinishedDownloadSectionState
 
           return [
             SliverPadding(
-              padding: const EdgeInsets.fromLTRB(16, 16, 16, 0),
+              padding: const EdgeInsets.fromLTRB(
+                kPageGutter,
+                16,
+                kPageGutter,
+                0,
+              ),
               sliver: SliverList.separated(
                 itemCount: downloads.length,
                 separatorBuilder: (_, _) => const SizedBox(height: 8),

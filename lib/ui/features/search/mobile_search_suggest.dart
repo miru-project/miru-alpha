@@ -14,6 +14,7 @@ import 'package:miru_alpha/ui/features/search/widget/search_forui.dart';
 import 'package:miru_alpha/ui/features/search/widget/search_settings_sheet.dart';
 import 'package:miru_alpha/utils/core/i18n.dart';
 import 'package:miru_alpha/utils/watch/history_session.dart';
+import 'package:miru_alpha/ui/core/scaffold/page_gutter.dart';
 
 /// `/search/input` before a query is submitted.
 ///
@@ -211,7 +212,7 @@ class MobileSearchSuggest extends ConsumerWidget {
     ];
 
     return ListView(
-      padding: const EdgeInsets.fromLTRB(kSearchGutter, 8, kSearchGutter, 32),
+      padding: const EdgeInsets.fromLTRB(kPageGutter, 8, kPageGutter, 32),
       children: [
         for (var i = 0; i < sections.length; i++) ...[
           if (i > 0) const SizedBox(height: 24),

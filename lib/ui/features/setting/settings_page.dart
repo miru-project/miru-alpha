@@ -30,7 +30,10 @@ class SettingsPage extends HookWidget {
       sliverHeaders: [
         SimpleSliverHeaderDelegate(
           maxExtent: 56,
-          child: SnapSheetHeader(title: 'common.settings'.i18n),
+          child: SnapSheetHeader(
+            title: 'common.settings'.i18n,
+            padding: const EdgeInsets.only(bottom: SnapSheetHeader.tabBottom),
+          ),
         ),
       ],
       body: SettingPage(selected: select.value),
@@ -228,7 +231,10 @@ class _SettingItemsState extends ConsumerState<SettingPage> {
       sliverHeaders: [
         SimpleSliverHeaderDelegate(
           maxExtent: 56,
-          child: SnapSheetHeader(title: 'common.settings'.i18n),
+          child: SnapSheetHeader(
+            title: 'common.settings'.i18n,
+            padding: const EdgeInsets.only(bottom: SnapSheetHeader.tabBottom),
+          ),
         ),
       ],
       desktopBody: _DesktopSettingsBody(selected: widget.selected),

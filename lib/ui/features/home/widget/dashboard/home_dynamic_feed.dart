@@ -13,6 +13,7 @@ import 'package:miru_alpha/ui/features/home/widget/dashboard/home_dashboard_view
 import 'package:miru_alpha/ui/features/home/widget/dashboard/home_section_header.dart';
 import 'package:miru_alpha/ui/features/search/widget/search_filter_controls.dart';
 import 'package:miru_alpha/utils/core/i18n.dart';
+import 'package:miru_alpha/ui/core/scaffold/page_gutter.dart';
 
 /// "Feed" — poster rail of the selected tag's favorites (every favorite when
 /// no tag is selected), filtered by the dashboard's media type. Cards carry
@@ -91,7 +92,7 @@ class HomeDynamicFeed extends ConsumerWidget {
       children: [
         const SizedBox(height: kHomeSectionGap),
         Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 16),
+          padding: const EdgeInsets.symmetric(horizontal: kPageGutter),
           child: HomeSectionHeader(
             // Mockup: the feed header carries the sparkles lead.
             leading: FLucideIcons.sparkles,
@@ -109,7 +110,7 @@ class HomeDynamicFeed extends ConsumerWidget {
         const SizedBox(height: 12),
         if (items.isEmpty)
           Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 16),
+            padding: const EdgeInsets.symmetric(horizontal: kPageGutter),
             child: HomeEmpty(text: 'home.feed_empty'.i18n),
           )
         else

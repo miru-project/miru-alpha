@@ -51,14 +51,17 @@ class _SourceCodePageState extends State<SourceCodePage> {
         sliverHeaders: [
           SimpleSliverHeaderDelegate(
             maxExtent: 56,
-            child: SnapSheetNested.back(
-              title: 'extension.source_code'.i18n,
-              suffix: FButton.icon(
-                variant: .ghost,
-                child: Icon(FLucideIcons.save),
-                onPress: () {
-                  controller.saveFile();
-                },
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: kPageGutter),
+              child: SnapSheetNested.back(
+                title: 'extension.source_code'.i18n,
+                suffix: FButton.icon(
+                  variant: .ghost,
+                  child: Icon(FLucideIcons.save),
+                  onPress: () {
+                    controller.saveFile();
+                  },
+                ),
               ),
             ),
           ),

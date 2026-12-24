@@ -10,11 +10,12 @@ import 'package:miru_alpha/ui/features/history_favorite/shared/list_helpers.dart
 import 'package:miru_alpha/ui/features/home/widget/dashboard/home_section_header.dart';
 import 'package:miru_alpha/utils/core/date_format.dart';
 import 'package:miru_alpha/utils/core/i18n.dart';
+import 'package:miru_alpha/ui/core/scaffold/page_gutter.dart';
 
 /// "Source Feed" — newest finished downloads, one divided tile per item, so
 /// the downloads page keeps a home entry point.
 class HomeSourceFeed extends ConsumerWidget {
-  const HomeSourceFeed({super.key, this.horizontalPadding = 16});
+  const HomeSourceFeed({super.key, this.horizontalPadding = kPageGutter});
 
   /// The page gutter the header and tile list align to; the desktop dashboard
   /// passes 0 (its ListView owns the 28px edge), mobile keeps the default 16.

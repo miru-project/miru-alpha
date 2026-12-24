@@ -33,10 +33,8 @@ class HomeViewMobile extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     return MiruScaffold.mobile(
-      // The dashboard sections own their 16px gutter (the mock's
-      // px-margin-mobile); forui's FScaffold child padding (12) stacked on
-      // top of it and pushed every element to x=28 — measured live. Opt out
-      // so the pinned top bar and all sections share the same 16px edge.
+      // The dashboard sections own their kPageGutter: rails scroll edge to
+      // edge, so the scaffold's padding would clip them.
       childPad: false,
       sliverHeaders: [
         StaticSliverHeaderDelegate(

@@ -27,6 +27,7 @@ import 'package:miru_alpha/utils/http/request.dart';
 import 'package:miru_alpha/utils/router/page_entry.dart';
 import 'package:miru_alpha/utils/store/miru_settings.dart';
 import 'package:miru_alpha/ui/features/history_favorite/shared/list_helpers.dart';
+import 'package:miru_alpha/ui/core/scaffold/page_gutter.dart';
 
 /// Gap between the bento tiles (mock `gap-2`).
 const _gap = 8.0;
@@ -182,13 +183,14 @@ class HomeQuickAccessGrid extends HookConsumerWidget {
       builder: (context, constraints) {
         // Gutters belong to the drop zone: an edge drag stays on the grid.
         final tileWidth =
-            (constraints.maxWidth - 32 - _gap * (_columns - 1)) / _columns;
+            (constraints.maxWidth - kPageGutter * 2 - _gap * (_columns - 1)) /
+            _columns;
         return DragTarget<_ShortcutDrag>(
           onMove: (d) => hover(slotAt(d.data, d.offset, tileWidth)),
           onLeave: (_) => hover(null),
           onAcceptWithDetails: (d) => drop(d, tileWidth),
           builder: (context, _, _) => Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 16),
+            padding: const EdgeInsets.symmetric(horizontal: kPageGutter),
             child: _EditingScope(
               editing: editing.value,
               // New rows (add / remove / +) grow instead of snapping.
@@ -276,7 +278,7 @@ class HomeQuickAccessGrid extends HookConsumerWidget {
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 16),
+            padding: const EdgeInsets.symmetric(horizontal: kPageGutter),
             child: HomeSectionHeader(
               title: 'home.quick_access'.i18n,
               // Edits in place (no sheet/page), so no glyph.
@@ -641,7 +643,7 @@ class _Tray extends StatelessWidget {
         width: double.infinity,
         // Drop-to-remove hover: tint, no layout shift.
         color: candidates.isNotEmpty ? colors.destructive.withAlpha(20) : null,
-        padding: const EdgeInsets.symmetric(horizontal: 16),
+        padding: const EdgeInsets.symmetric(horizontal: kPageGutter),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [

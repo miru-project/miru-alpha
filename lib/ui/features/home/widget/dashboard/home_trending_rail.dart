@@ -12,6 +12,7 @@ import 'package:miru_alpha/ui/features/home/widget/dashboard/home_section_header
 import 'package:miru_alpha/utils/core/i18n.dart';
 import 'package:miru_alpha/utils/tracking/tmdb.dart';
 import 'package:url_launcher/url_launcher.dart';
+import 'package:miru_alpha/ui/core/scaffold/page_gutter.dart';
 
 /// "Trending" — the selected catalogue's trending list (AniList or TMDB,
 /// the sources the desktop banner also offers). The header's source picker
@@ -28,7 +29,7 @@ class HomeTrendingRail extends ConsumerWidget {
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 16),
+          padding: const EdgeInsets.symmetric(horizontal: kPageGutter),
           child: HomeSectionHeader(
             title: 'home.trending'.i18n,
             trailing: const HomeTrendingSourcePicker(),
@@ -39,7 +40,7 @@ class HomeTrendingRail extends ConsumerWidget {
         // so the branch is chosen by shape rather than AsyncValue.when.
         if (trending.hasError)
           Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 16),
+            padding: const EdgeInsets.symmetric(horizontal: kPageGutter),
             child: HomeTrendingError(error: trending.error),
           )
         else if (trending.isLoading)
@@ -141,7 +142,7 @@ class _TrendingData extends StatelessWidget {
   Widget build(BuildContext context) {
     if (items.isEmpty) {
       return Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 16),
+        padding: const EdgeInsets.symmetric(horizontal: kPageGutter),
         child: HomeEmpty(text: 'home.trending_empty'.i18n),
       );
     }
@@ -190,7 +191,7 @@ class _TrendingSkeleton extends StatelessWidget {
       height: kHomePosterRailHeight,
       child: ListView.separated(
         scrollDirection: Axis.horizontal,
-        padding: const EdgeInsets.symmetric(horizontal: 16),
+        padding: const EdgeInsets.symmetric(horizontal: kPageGutter),
         itemCount: 3,
         separatorBuilder: (_, _) => const SizedBox(width: 10),
         itemBuilder: (_, _) => Container(

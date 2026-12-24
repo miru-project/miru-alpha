@@ -5,6 +5,7 @@ import 'package:miru_alpha/ui/features/home/widget/dashboard/home_resume_rail.da
 import 'package:miru_alpha/ui/features/home/widget/dashboard/home_tag_strip.dart';
 import 'package:miru_alpha/ui/features/home/widget/dashboard/home_trending_rail.dart';
 import 'package:miru_alpha/ui/features/home/widget/dashboard/home_type_switch.dart';
+import 'package:miru_alpha/ui/core/scaffold/page_gutter.dart';
 
 /// Vertical rhythm between dashboard sections: the mockup's `space-y-6`.
 const kHomeSectionGap = 24.0;
@@ -25,7 +26,7 @@ class HomeDashboardView extends StatelessWidget {
       children: [
         const SizedBox(height: 8),
         const Padding(
-          padding: EdgeInsets.symmetric(horizontal: 16),
+          padding: EdgeInsets.symmetric(horizontal: kPageGutter),
           child: HomeTypeSwitch(),
         ),
         const SizedBox(height: kHomeSectionGap),

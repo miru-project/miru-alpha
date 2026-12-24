@@ -9,6 +9,7 @@ import 'package:miru_alpha/ui/features/favorite/widget/favorite_group_sheet.dart
 import 'package:miru_alpha/ui/features/history_favorite/shared/list_helpers.dart';
 import 'package:miru_alpha/ui/features/home/widget/dashboard/home_section_header.dart';
 import 'package:miru_alpha/utils/core/i18n.dart';
+import 'package:miru_alpha/ui/core/scaffold/page_gutter.dart';
 
 /// "Favorite Tags" — the favorite-group chip strip. The selected chip
 /// scopes the Dynamic Feed below it; Manage opens the tag manager sheet,
@@ -18,7 +19,7 @@ import 'package:miru_alpha/utils/core/i18n.dart';
 /// right edge fades out (mockup `mask-image`) to hint at the scrollable
 /// overflow.
 class HomeTagStrip extends ConsumerWidget {
-  const HomeTagStrip({super.key, this.horizontalPadding = 16});
+  const HomeTagStrip({super.key, this.horizontalPadding = kPageGutter});
 
   /// The page gutter the header and chip rail align to; the desktop dashboard
   /// passes its wider 28px edge, mobile keeps the default 16.

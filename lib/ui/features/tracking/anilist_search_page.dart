@@ -74,7 +74,7 @@ class AnilistSearchPage extends HookConsumerWidget {
       ],
       snapSheet: [
         Padding(
-          padding: const EdgeInsetsGeometry.only(left: 16.0, right: 16.0),
+          padding: const EdgeInsets.symmetric(horizontal: kPageGutter),
           child: FTextField(
             prefixBuilder: (context, style, states) => Padding(
               padding: EdgeInsetsGeometry.only(left: 12, right: 10),

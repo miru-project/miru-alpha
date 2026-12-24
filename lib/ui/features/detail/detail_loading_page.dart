@@ -120,9 +120,9 @@ class _DetailLoadPageState extends ConsumerState<DetailLoadingPage> {
                       },
                       child: Padding(
                         padding: const EdgeInsets.only(
-                          right: 12.0,
+                          right: 20,
                           top: 4,
-                          left: 10,
+                          left: kPageBackGutter,
                         ),
                         child: Icon(
                           FLucideIcons.chevronLeft,
@@ -262,6 +262,8 @@ class _DetailLoadPageState extends ConsumerState<DetailLoadingPage> {
       error: (err, stack) => DeviceUtil.device(
         context: context,
         mobile: MiruScaffold.mobile(
+          // As loaded: the skeleton pads itself, nothing shifts on arrival.
+          childPad: false,
           sliverHeaders: [
             CustomSliverHeaderDelegate(
               maxExtent: 50,
@@ -305,6 +307,8 @@ class _DetailLoadPageState extends ConsumerState<DetailLoadingPage> {
       loading: () => DeviceUtil.device(
         context: context,
         mobile: MiruScaffold.mobile(
+          // As loaded: the skeleton pads itself, nothing shifts on arrival.
+          childPad: false,
           // Static chrome for the load: back so a slow fetch isn't a dead
           // end, the partial title the tapped card already knows, and the
           // webview shortcut. Favorite is omitted — its dialog needs the
@@ -372,7 +376,11 @@ class _MobileDetailHeader extends StatelessWidget {
             Navigator.of(context).pop();
           },
           child: Padding(
-            padding: const EdgeInsets.only(right: 12.0, top: 4, left: 10),
+            padding: const EdgeInsets.only(
+              right: 20,
+              top: 4,
+              left: kPageBackGutter,
+            ),
             child: Icon(
               FLucideIcons.chevronLeft,
               size: 28,

@@ -15,6 +15,7 @@ import 'package:miru_alpha/ui/features/history_favorite/shared/list_helpers.dart
 import 'package:miru_alpha/ui/features/search/widget/search_filter_controls.dart';
 import 'package:miru_alpha/utils/core/i18n.dart';
 import 'package:miru_alpha/utils/watch/history_session.dart';
+import 'package:miru_alpha/ui/core/scaffold/page_gutter.dart';
 
 const _cardWidth = 280.0;
 const _coverHeight = 158.0;
@@ -49,7 +50,7 @@ class HomeResumeRail extends ConsumerWidget {
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 16),
+          padding: const EdgeInsets.symmetric(horizontal: kPageGutter),
           child: HomeSectionHeader(
             title: 'home.continue_playing'.i18n,
             trailing: items.isEmpty
@@ -66,7 +67,7 @@ class HomeResumeRail extends ConsumerWidget {
           // guidance sits directly on the page background with a prominent
           // primary CTA into the catalogue.
           Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 16),
+            padding: const EdgeInsets.symmetric(horizontal: kPageGutter),
             // Full width so the content-width CTA block centres.
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.center,
@@ -102,7 +103,7 @@ class HomeResumeRail extends ConsumerWidget {
             height: _railHeight,
             child: ListView.separated(
               scrollDirection: Axis.horizontal,
-              padding: const EdgeInsets.symmetric(horizontal: 16),
+              padding: const EdgeInsets.symmetric(horizontal: kPageGutter),
               itemCount: items.length,
               separatorBuilder: (_, _) => const SizedBox(width: 12),
               itemBuilder: (context, index) => _ResumeCard(

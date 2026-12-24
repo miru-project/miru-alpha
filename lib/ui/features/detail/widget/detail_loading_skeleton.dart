@@ -14,6 +14,8 @@ import 'detail_section.dart';
 import 'mobile_detail_hero.dart';
 import 'mobile_detail_silverlist.dart';
 
+import 'package:miru_alpha/ui/core/scaffold/page_gutter.dart';
+
 /// Desktop skeleton: same [DesktopDetailLayout] frame as the loaded page.
 /// Route phase: tapped card's title/cover real; detail-known phase
 /// ([detail]): real title, cover, description and episode names.
@@ -348,7 +350,7 @@ class MobileDetailSkeletonPage extends StatelessWidget {
       slivers: [
         SliverToBoxAdapter(
           child: Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 16),
+            padding: const EdgeInsets.symmetric(horizontal: kPageGutter),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [

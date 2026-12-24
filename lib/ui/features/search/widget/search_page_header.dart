@@ -49,7 +49,13 @@ class SearchPageTitle extends StatelessWidget {
       title: title ?? 'common.search'.i18n,
       suffix: suffix,
       padding: suffix.isEmpty
-          ? null
+          // Title level with the other tabs; the rest of the extent is air.
+          ? const EdgeInsets.only(
+              bottom:
+                  SnapSheetHeader.tabBottom +
+                  kSearchTitleExtent -
+                  SnapSheetHeader.tabExtent,
+            )
           : const EdgeInsets.only(left: 0, bottom: 10, right: 4),
     );
   }

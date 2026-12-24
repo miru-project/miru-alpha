@@ -158,9 +158,9 @@ class SearchPageSingleView extends HookConsumerWidget {
               child: searchVisible.value
                   ? Padding(
                       padding: const EdgeInsets.fromLTRB(
-                        kSearchGutter,
+                        kPageGutter,
                         8,
-                        kSearchGutter,
+                        kPageGutter,
                         0,
                       ),
                       child: searchField(
@@ -200,7 +200,7 @@ class SearchPageSingleView extends HookConsumerWidget {
                 return false;
               },
               child: Padding(
-                padding: const EdgeInsets.symmetric(horizontal: kSearchGutter),
+                padding: const EdgeInsets.symmetric(horizontal: kPageGutter),
                 child: _buildGrid(scrollController),
               ),
             ),

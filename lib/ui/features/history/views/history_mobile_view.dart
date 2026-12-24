@@ -23,7 +23,6 @@ import 'package:miru_alpha/utils/core/i18n.dart';
 import 'package:miru_alpha/utils/store/miru_settings.dart';
 import 'package:miru_alpha/utils/watch/history_session.dart';
 
-const _gutter = 16.0;
 const _titleExtent = 56.0;
 
 /// Mobile History: pinned search + filters over one entry per series at
@@ -117,15 +116,20 @@ class HistoryMobileView extends HookConsumerWidget {
           searchHeaderSliver(
             context,
             extent: _controlsExtent(context),
-            child: DecoratedBox(
-              // Pinned layer's edge: rows slide under it.
-              decoration: BoxDecoration(
-                border: Border(
-                  bottom: BorderSide(color: context.theme.colors.border),
+            child: Padding(
+              // Outside the hairline: it ends on the page gutter, as Search's.
+              padding: const EdgeInsets.symmetric(horizontal: kPageGutter),
+              child: Container(
+                // Pinned layer's edge: rows slide under it.
+                decoration: BoxDecoration(
+                  border: Border(
+                    bottom: BorderSide(
+                      color: context.theme.colors.border,
+                      width: 0.5,
+                    ),
+                  ),
                 ),
-              ),
-              child: Padding(
-                padding: const EdgeInsets.fromLTRB(_gutter, 4, _gutter, 4),
+                padding: const EdgeInsets.symmetric(vertical: 4),
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
@@ -252,10 +256,12 @@ class _TitleBar extends StatelessWidget {
       minHeight: _titleExtent,
       maxHeight: _titleExtent,
       child: Padding(
-        padding: const EdgeInsets.fromLTRB(8, 2, _gutter, 10),
+        padding: const EdgeInsets.fromLTRB(kPageBackGutter, 2, kPageGutter, 10),
         child: Row(
           children: [
+            // Visible arrow on the content edge (12), title at 52.
             const HeaderBack(),
+            const SizedBox(width: 4),
             Expanded(
               child: SnapSheetHeader(
                 title: 'common.history'.i18n,
@@ -422,8 +428,8 @@ class _SectionHeader extends StatelessWidget {
       // First header: the 44 switch brings its own air, and its glyph lines
       // up with the rows' ⋯ column.
       padding: count == null
-          ? const EdgeInsets.fromLTRB(_gutter, 16, _gutter, 4)
-          : const EdgeInsets.fromLTRB(_gutter, 4, 4, 0),
+          ? const EdgeInsets.fromLTRB(kPageGutter, 16, kPageGutter, 4)
+          : const EdgeInsets.fromLTRB(kPageGutter, 4, 0, 0),
       child: Row(
         children: [
           Expanded(
@@ -485,11 +491,11 @@ class _SectionGrid extends StatelessWidget {
   @override
   Widget build(BuildContext context) => SliverLayoutBuilder(
     builder: (context, constraints) {
-      final room = constraints.crossAxisExtent - _gutter * 2;
+      final room = constraints.crossAxisExtent - kPageGutter * 2;
       final columns = ((room + _spacing) / (_maxCover + _spacing)).ceil();
       final width = (room - _spacing * (columns - 1)) / columns;
       return SliverPadding(
-        padding: const EdgeInsets.fromLTRB(_gutter, 4, _gutter, 0),
+        padding: const EdgeInsets.fromLTRB(kPageGutter, 4, kPageGutter, 0),
         sliver: SliverGrid.builder(
           gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
             crossAxisCount: columns,

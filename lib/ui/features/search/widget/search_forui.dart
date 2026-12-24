@@ -6,6 +6,7 @@ String searchPlural(String key, int count) => count == 1 ? '${key}_one' : key;
 
 /// Mobile search page gutter: the favorites page's measured edge (grid
 /// 7.4, field 9.5 logical), owner's call (16 read as too loose).
+/// Global search results only; other pages use kPageGutter.
 const double kSearchGutter = 8;
 
 /// Inner gutter of the filter sheets (a separate surface, not the page).

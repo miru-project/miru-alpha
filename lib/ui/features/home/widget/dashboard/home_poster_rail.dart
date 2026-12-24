@@ -4,6 +4,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:miru_alpha/ui/core/amination/animated_box.dart';
 import 'package:miru_alpha/ui/core/core/image_widget.dart';
 import 'package:shimmer/shimmer.dart';
+import 'package:miru_alpha/ui/core/scaffold/page_gutter.dart';
 
 /// Poster tile + horizontal rail shared by the Dynamic Feed and Trending
 /// sections. The card is a bare 2:3 cover with overlaid chips; title and
@@ -27,7 +28,7 @@ class HomePosterRail extends StatelessWidget {
       height: kHomePosterRailHeight,
       child: ListView.separated(
         scrollDirection: Axis.horizontal,
-        padding: const EdgeInsets.symmetric(horizontal: 16),
+        padding: const EdgeInsets.symmetric(horizontal: kPageGutter),
         itemCount: itemCount,
         separatorBuilder: (_, _) => const SizedBox(width: 10),
         itemBuilder: builder,

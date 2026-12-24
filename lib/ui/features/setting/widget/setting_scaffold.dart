@@ -1,5 +1,4 @@
 import 'package:material_ui/material_ui.dart';
-import 'package:forui/forui.dart';
 import 'package:miru_alpha/utils/core/i18n.dart';
 import 'package:miru_alpha/ui/core/index.dart';
 
@@ -14,22 +13,7 @@ class SettingScaffold extends StatelessWidget {
       sliverHeaders: [
         SimpleSliverHeaderDelegate(
           maxExtent: 56,
-          child: SnapSheetNested(
-            title: title.i18n,
-            prefix: GestureDetector(
-              onTap: () {
-                Navigator.of(context).pop();
-              },
-              child: Padding(
-                padding: const EdgeInsets.only(right: 12.0, top: 4),
-                child: Icon(
-                  FLucideIcons.chevronLeft,
-                  size: 28,
-                  color: context.theme.colors.primary,
-                ),
-              ),
-            ),
-          ),
+          child: SnapSheetNested.back(title: title.i18n),
         ),
       ],
       snapSheet: const [],

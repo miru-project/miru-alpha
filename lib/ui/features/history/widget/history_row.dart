@@ -7,6 +7,7 @@ import 'package:miru_alpha/ui/features/download/widget/downloads_chrome.dart';
 import 'package:miru_alpha/ui/features/history/view_models/history_browse_view_model.dart';
 import 'package:miru_alpha/utils/core/i18n.dart';
 import 'package:miru_alpha/utils/watch/history_label.dart';
+import 'package:miru_alpha/ui/core/scaffold/page_gutter.dart';
 
 /// One series: cover, where it stopped, source + when. The offline library's
 /// row geometry (48×68 cover, [MiruTile] slots).
@@ -55,7 +56,7 @@ class HistoryRow extends StatelessWidget {
               onPress: onResume,
               onLongPress: onMore,
               child: MiruTile(
-                padding: const EdgeInsets.fromLTRB(16, 8, 0, 8),
+                padding: const EdgeInsets.fromLTRB(kPageGutter, 8, 0, 8),
                 gap: 12,
                 leading: DownloadCover(
                   url: item.cover ?? '',
@@ -102,7 +103,8 @@ class HistoryRow extends StatelessWidget {
             ),
           ),
           Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 4),
+            // Right 0: the button's own 12 is the gutter.
+            padding: const EdgeInsets.only(left: 4),
             child: FButton.icon(
               variant: .ghost,
               semanticsLabel: 'home.more_actions'.i18n,

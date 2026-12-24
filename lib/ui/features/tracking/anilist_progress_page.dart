@@ -9,6 +9,7 @@ import 'package:miru_alpha/utils/router/page_entry.dart';
 import 'package:miru_alpha/utils/tracking/anilist_provider.dart';
 import 'package:miru_alpha/provider/tracking/anilist_track_page_provider.dart';
 import 'package:miru_alpha/ui/core/index.dart';
+import 'package:miru_alpha/utils/core/device_util.dart';
 import 'package:miru_alpha/utils/core/i18n.dart';
 
 class AnilistProgressPage extends HookConsumerWidget {
@@ -219,7 +220,10 @@ class AnilistProgressPage extends HookConsumerWidget {
             sliver: SliverList(
               delegate: SliverChildListDelegate([
                 Padding(
-                  padding: const EdgeInsets.symmetric(horizontal: 16),
+                  // Mobile: the scaffold already pads.
+                  padding: EdgeInsets.symmetric(
+                    horizontal: DeviceUtil.isMobileLayout(context) ? 0 : 16,
+                  ),
                   child: Row(
                     children: [
                       if (state.media!.coverImage.large != null)
@@ -324,7 +328,10 @@ class AnilistProgressPage extends HookConsumerWidget {
                 ),
                 const SizedBox(height: 32),
                 Padding(
-                  padding: const EdgeInsets.symmetric(horizontal: 16),
+                  // Mobile: the scaffold already pads.
+                  padding: EdgeInsets.symmetric(
+                    horizontal: DeviceUtil.isMobileLayout(context) ? 0 : 16,
+                  ),
                   child: Row(
                     children: [
                       Expanded(

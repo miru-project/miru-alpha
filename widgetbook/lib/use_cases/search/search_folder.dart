@@ -51,6 +51,7 @@ import 'package:miru_alpha/provider/home/history_page_provider.dart';
 import 'package:miru_alpha/provider/search/global_search_provider.dart';
 import 'package:miru_alpha/provider/search/search_page_provider.dart';
 import 'package:miru_alpha/provider/search/search_page_single_provider.dart';
+import 'package:miru_alpha/ui/core/scaffold/page_gutter.dart';
 import 'package:miru_alpha/ui/core/dialog/dialog.dart';
 import 'package:miru_alpha/ui/core/scaffold/miru_scaffold.dart';
 import 'package:miru_alpha/ui/features/search/extension_filter_view.dart';
@@ -905,9 +906,9 @@ class _FilterBarScreen extends HookWidget {
             ),
             Padding(
               padding: const EdgeInsets.fromLTRB(
-                kSearchGutter,
+                kPageGutter,
                 8,
-                kSearchGutter,
+                kPageGutter,
                 0,
               ),
               child: searchField(
