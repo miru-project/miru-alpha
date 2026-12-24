@@ -10,13 +10,20 @@ Duration motionDuration(BuildContext context, int ms) =>
 /// FLIP: when a rebuild moves this child inside its [Wrap] (reorder, add,
 /// remove), it slides from the old spot instead of jumping. [popIn] fades
 /// and scales a newly inserted child in — pass it only for user-driven
-/// inserts so a screen's first paint stays still. Shared by Quick Access
-/// and the favorite-group sheet.
+/// inserts so a screen's first paint stays still. A new [settleFrom] slides
+/// it in from there (a drag's release point, in the [Wrap]'s coordinates).
+/// Shared by Quick Access and the favorite-group sheet.
 class FlipSlide extends StatefulWidget {
-  const FlipSlide({super.key, required this.child, this.popIn = false});
+  const FlipSlide({
+    super.key,
+    required this.child,
+    this.popIn = false,
+    this.settleFrom,
+  });
 
   final Widget child;
   final bool popIn;
+  final Offset? settleFrom;
 
   @override
   State<FlipSlide> createState() => _FlipSlideState();
@@ -46,6 +53,11 @@ class _FlipSlideState extends State<FlipSlide> with TickerProviderStateMixin {
   @override
   void didUpdateWidget(FlipSlide old) {
     super.didUpdateWidget(old);
+    if (widget.settleFrom case final from? when from != old.settleFrom) {
+      _last = from;
+      _from = Offset.zero;
+      _pop.value = 1;
+    }
     WidgetsBinding.instance.addPostFrameCallback((_) => _measure());
   }
 

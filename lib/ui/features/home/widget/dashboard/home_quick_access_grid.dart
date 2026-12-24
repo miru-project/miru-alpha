@@ -43,11 +43,15 @@ const _statusGreen = Color(0xFF34D399);
 /// ([HomeShortcuts], persisted): built-ins or specific pinned sources,
 /// [kHomeShortcutMin]..[kHomeShortcutMax] tiles.
 ///
-/// Edit mode (header Edit, or long-press-drag any tile):
-/// - drag a tile onto another → swap (reorder);
-/// - drag a tray chip onto a tile → replaces it; onto the + tile → added;
-/// - tap a tile (or +), then a tray chip → same, without dragging
-///   (drag-only would lock out switch/screen-reader users);
+/// Edit mode (header Edit, or long-press-drag any tile; Done or system back
+/// leaves it):
+/// - drag a tile → the others shift live to open a gap under it, always
+///   packed left-to-right, top-to-bottom (launcher style); release → it
+///   snaps into the gap;
+/// - drag a tray chip over the grid → same, inserted at the gap; on a full
+///   grid it replaces the tile under it;
+/// - tap a tile (or +), then a tray chip → replaces (or adds) without
+///   dragging (drag-only would lock out switch/screen-reader users);
 /// - × on a tile, or drag it back onto the tray → removed.
 class HomeQuickAccessGrid extends HookConsumerWidget {
   const HomeQuickAccessGrid({super.key});
@@ -58,6 +62,11 @@ class HomeQuickAccessGrid extends HookConsumerWidget {
     final notifier = ref.read(homeShortcutsProvider.notifier);
     final editing = useState(false);
     final selectedState = useState(0);
+    // In-flight drag + the slot it hovers (null off the grid).
+    final drag = useState<({_ShortcutDrag data, int? at})?>(null);
+    // Last released tile + where, so it slides home from the finger.
+    final settle = useState<({HomeShortcut shortcut, Offset from})?>(null);
+    final wrapKey = useMemoized(GlobalKey.new);
     final canAdd = slots.length < kHomeShortcutMax;
     final canRemove = slots.length > kHomeShortcutMin;
     // Removal can leave the selection past the end: clamp to + or last.
@@ -66,26 +75,92 @@ class HomeQuickAccessGrid extends HookConsumerWidget {
       canAdd ? slots.length : slots.length - 1,
     );
 
+    final dragging = drag.value;
+    // Full grid: a new shortcut replaces instead of opening a gap.
+    final replacing = dragging != null && !dragging.data.placed && !canAdd;
+    final gap = replacing ? null : dragging?.at;
+    // Live preview; saved only on release.
+    final shown = [...slots];
+    if (gap != null) {
+      shown.remove(dragging!.data.shortcut);
+      shown.insert(math.min(gap, shown.length), dragging.data.shortcut);
+    }
+    final showAdd = editing.value && shown.length < kHomeShortcutMax;
+
     void enterEdit(int slot) {
       editing.value = true;
       selectedState.value = slot;
     }
 
-    void accept(_ShortcutDrag drag, int slot) {
-      final from = drag.fromSlot;
-      final onAdd = slot >= slots.length;
-      // Tray chip → assign; tile on + → assign moves it last; tile on tile
-      // → swap.
-      from == null || onAdd
-          ? notifier.assign(slot, drag.shortcut)
-          : notifier.swap(from, slot);
-      // A new tile pushes + one along: follow it so chip taps keep adding.
-      selectedState.value = onAdd && from == null ? slot + 1 : slot;
+    void exitEdit() {
+      editing.value = false;
+      drag.value = null;
+    }
+
+    void startDrag(_ShortcutDrag data) {
+      settle.value = null;
+      if (data.placed) enterEdit(slots.indexOf(data.shortcut));
+      drag.value = (data: data, at: null);
+    }
+
+    /// Cell under the dragged copy's centre, from layout alone: tiles still
+    /// sliding never move the target, so the gap can't flicker.
+    int slotAt(_ShortcutDrag data, Offset offset, double tileWidth) {
+      final box = wrapKey.currentContext!.findRenderObject()! as RenderBox;
+      final p = box.globalToLocal(offset + data.centre);
+      final rows = ((shown.length + (showAdd ? 1 : 0)) / _columns).ceil();
+      final rowExtent = (box.size.height + _gap) / rows;
+      final col = ((p.dx + _gap / 2) / (tileWidth + _gap)).floor();
+      final row = ((p.dy + _gap / 2) / rowExtent).floor();
+      final slot =
+          row.clamp(0, rows - 1) * _columns + col.clamp(0, _columns - 1);
+      final last = !data.placed && canAdd ? slots.length : slots.length - 1;
+      return math.min(slot, last);
+    }
+
+    void hover(int? at) {
+      final d = drag.value;
+      if (d == null || d.at == at) return;
+      if (at != null) HapticFeedback.selectionClick();
+      drag.value = (data: d.data, at: at);
+    }
+
+    /// Released copy → its tile slides from there into its cell.
+    void settleFrom(_ShortcutDrag data, Offset offset, double tileWidth) {
+      final box = wrapKey.currentContext!.findRenderObject()! as RenderBox;
+      settle.value = (
+        shortcut: data.shortcut,
+        from:
+            box.globalToLocal(offset + data.centre) -
+            Offset(tileWidth / 2, _tileMinHeight / 2),
+      );
+    }
+
+    void drop(DragTargetDetails<_ShortcutDrag> d, double tileWidth) {
+      if (drag.value == null) return; // edit mode left mid-drag
+      final data = d.data;
+      final slot = slotAt(data, d.offset, tileWidth);
+      settleFrom(data, d.offset, tileWidth);
+      drag.value = null;
+      replacing
+          ? notifier.assign(slot, data.shortcut)
+          : notifier.insert(slot, data.shortcut);
+      // Appended: follow + one along so chip taps keep adding.
+      selectedState.value = !data.placed && slot == slots.length
+          ? slot + 1
+          : slot;
       HapticFeedback.lightImpact();
     }
 
-    void remove(int slot) {
-      notifier.remove(slot);
+    void pick(HomeShortcut shortcut) {
+      notifier.assign(selected, shortcut);
+      selectedState.value = selected == slots.length ? selected + 1 : selected;
+      HapticFeedback.lightImpact();
+    }
+
+    void remove(HomeShortcut shortcut) {
+      drag.value = null;
+      notifier.remove(slots.indexOf(shortcut));
       HapticFeedback.lightImpact();
     }
 
@@ -103,105 +178,142 @@ class HomeQuickAccessGrid extends HookConsumerWidget {
         if (!slots.contains(s)) s,
     ];
 
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 16),
-          child: HomeSectionHeader(
-            title: 'home.quick_access'.i18n,
-            // Edits in place (no sheet/page), so no glyph.
-            trailing: HomeSectionAction(
-              label: editing.value ? 'common.done'.i18n : 'common.edit'.i18n,
-              icon: null,
-              onPress: () =>
-                  editing.value ? editing.value = false : enterEdit(selected),
-            ),
-          ),
-        ),
-        const SizedBox(height: 12),
-        Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 16),
-          child: LayoutBuilder(
-            builder: (context, constraints) {
-              final tileWidth =
-                  (constraints.maxWidth - _gap * (_columns - 1)) / _columns;
-              return _EditingScope(
-                editing: editing.value,
-                // New rows (add / remove / +) grow instead of snapping.
-                child: AnimatedSize(
-                  duration: motionDuration(context, 220),
-                  curve: Curves.easeOutCubic,
-                  alignment: Alignment.topCenter,
+    final grid = LayoutBuilder(
+      builder: (context, constraints) {
+        // Gutters belong to the drop zone: an edge drag stays on the grid.
+        final tileWidth =
+            (constraints.maxWidth - 32 - _gap * (_columns - 1)) / _columns;
+        return DragTarget<_ShortcutDrag>(
+          onMove: (d) => hover(slotAt(d.data, d.offset, tileWidth)),
+          onLeave: (_) => hover(null),
+          onAcceptWithDetails: (d) => drop(d, tileWidth),
+          builder: (context, _, _) => Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 16),
+            child: _EditingScope(
+              editing: editing.value,
+              // New rows (add / remove / +) grow instead of snapping.
+              child: AnimatedSize(
+                duration: motionDuration(context, 220),
+                curve: Curves.easeOutCubic,
+                alignment: Alignment.topCenter,
+                child: SizedBox(
+                  width: double.infinity,
                   child: Wrap(
+                    key: wrapKey,
                     spacing: _gap,
                     runSpacing: _gap,
                     children: [
-                      for (final (i, shortcut) in slots.indexed)
+                      for (final (i, shortcut) in shown.indexed)
                         FlipSlide(
                           key: ValueKey(shortcut.id),
                           popIn: editing.value,
+                          settleFrom: settle.value?.shortcut == shortcut
+                              ? settle.value!.from
+                              : null,
                           child: SizedBox(
                             width: tileWidth,
                             child: _Slot(
-                              index: i,
                               shortcut: shortcut,
                               slots: slots,
                               width: tileWidth,
                               editing: editing.value,
-                              selected: editing.value && selected == i,
+                              dragging: dragging != null,
+                              ghost: dragging?.data.shortcut == shortcut,
+                              ringed: dragging == null
+                                  ? editing.value && selected == i
+                                  : replacing && dragging.at == i,
                               onSelect: () {
                                 selectedState.value = i;
                                 HapticFeedback.selectionClick();
                               },
-                              onDragStart: () => enterEdit(i),
-                              onAccept: (drag) => accept(drag, i),
-                              onRemove: canRemove ? () => remove(i) : null,
+                              onDragStart: startDrag,
+                              onDragCancel: (data, offset) {
+                                if (!context.mounted || drag.value == null) {
+                                  return;
+                                }
+                                settleFrom(data, offset, tileWidth);
+                                drag.value = null;
+                              },
+                              onRemove: canRemove
+                                  ? () => remove(shortcut)
+                                  : null,
                             ),
                           ),
                         ),
-                      if (editing.value && canAdd)
+                      if (showAdd)
                         FlipSlide(
                           key: const ValueKey('+'),
                           popIn: true,
                           child: SizedBox(
                             width: tileWidth,
                             child: _AddSlot(
-                              selected: selected == slots.length,
+                              selected:
+                                  dragging == null && selected == slots.length,
                               onSelect: () {
                                 selectedState.value = slots.length;
                                 HapticFeedback.selectionClick();
                               },
-                              onAccept: (drag) => accept(drag, slots.length),
                             ),
                           ),
                         ),
                     ],
                   ),
                 ),
-              );
-            },
+              ),
+            ),
           ),
-        ),
-        AnimatedSize(
-          duration: motionDuration(context, 220),
-          curve: Curves.easeOutCubic,
-          alignment: Alignment.topCenter,
-          child: editing.value
-              ? Padding(
-                  padding: const EdgeInsets.only(top: 12),
-                  child: _Tray(
-                    builtIns: builtIns,
-                    sources: sources,
-                    full: !canAdd && selected >= slots.length,
-                    onPick: (s) => accept(_ShortcutDrag(s), selected),
-                    onRemove: canRemove ? remove : null,
-                    onReset: notifier.reset,
-                  ),
-                )
-              : const SizedBox(width: double.infinity),
-        ),
-      ],
+        );
+      },
+    );
+
+    return PopScope(
+      // System back leaves edit mode first, not the app.
+      canPop: !editing.value,
+      onPopInvokedWithResult: (didPop, _) {
+        if (!didPop && editing.value) exitEdit();
+      },
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 16),
+            child: HomeSectionHeader(
+              title: 'home.quick_access'.i18n,
+              // Edits in place (no sheet/page), so no glyph.
+              trailing: HomeSectionAction(
+                label: editing.value ? 'common.done'.i18n : 'common.edit'.i18n,
+                icon: null,
+                toggled: editing.value,
+                onPress: () => editing.value ? exitEdit() : enterEdit(selected),
+              ),
+            ),
+          ),
+          const SizedBox(height: 12),
+          grid,
+          AnimatedSize(
+            duration: motionDuration(context, 220),
+            curve: Curves.easeOutCubic,
+            alignment: Alignment.topCenter,
+            child: editing.value
+                ? Padding(
+                    padding: const EdgeInsets.only(top: 12),
+                    child: _Tray(
+                      builtIns: builtIns,
+                      sources: sources,
+                      dragging: dragging != null,
+                      onPick: pick,
+                      onDragStart: startDrag,
+                      onDragCancel: () {
+                        if (context.mounted) drag.value = null;
+                      },
+                      onRemove: canRemove ? remove : null,
+                      onReset: notifier.reset,
+                    ),
+                  )
+                : const SizedBox(width: double.infinity),
+          ),
+        ],
+      ),
     );
   }
 }
@@ -209,11 +321,20 @@ class HomeQuickAccessGrid extends HookConsumerWidget {
 /// Quick Access is three columns wide; more tiles wrap into new rows.
 const _columns = 3;
 
-/// Drag payload: a placed tile ([fromSlot] set) or a tray chip.
+/// Drag payload: a [placed] tile or a tray chip.
 class _ShortcutDrag {
-  const _ShortcutDrag(this.shortcut, [this.fromSlot]);
+  _ShortcutDrag(this.shortcut, {required this.placed});
   final HomeShortcut shortcut;
-  final int? fromSlot;
+  final bool placed;
+
+  /// Centre of the dragged copy from its top-left; set at pick-up.
+  Offset centre = Offset.zero;
+
+  /// [childDragAnchorStrategy] that also records [centre].
+  Offset anchor(Draggable<Object> d, BuildContext context, Offset position) {
+    centre = context.size!.center(Offset.zero);
+    return childDragAnchorStrategy(d, context, position);
+  }
 }
 
 /// Tells [_CommandCard] it's in edit mode: grip instead of chevron (the ×
@@ -234,7 +355,7 @@ class _EditingScope extends InheritedWidget {
 /// the default hold out of it so a scroll never starts a drag.
 const _editDragDelay = Duration(milliseconds: 150);
 
-/// Selected / drop-hover ring, drawn over the tile so nothing shifts;
+/// Selected / about-to-be-replaced ring, drawn over the tile so nothing shifts;
 /// transparent when off so [AnimatedContainer] fades it.
 BoxDecoration _ring(BuildContext context, bool on) => BoxDecoration(
   border: Border.all(
@@ -244,32 +365,39 @@ BoxDecoration _ring(BuildContext context, bool on) => BoxDecoration(
   borderRadius: context.theme.style.borderRadius.md,
 );
 
-/// One tile: drop target always, drag source via long-press. In edit mode a
-/// tap selects it (tray taps fill it) instead of navigating, and a × badge
-/// removes it.
+/// One tile, dragged via long-press. In edit mode a tap selects it (tray
+/// taps fill it) instead of navigating, and a × badge removes it.
 class _Slot extends StatelessWidget {
   const _Slot({
-    required this.index,
     required this.shortcut,
     required this.slots,
     required this.width,
     required this.editing,
-    required this.selected,
+    required this.dragging,
+    required this.ghost,
+    required this.ringed,
     required this.onSelect,
     required this.onDragStart,
-    required this.onAccept,
+    required this.onDragCancel,
     required this.onRemove,
   });
 
-  final int index;
   final HomeShortcut shortcut;
   final List<HomeShortcut> slots;
   final double width;
   final bool editing;
-  final bool selected;
+
+  /// Any drag in flight: one at a time, and no × presses under it.
+  final bool dragging;
+
+  /// This tile is the one being dragged: dimmed, marking the gap.
+  final bool ghost;
+
+  /// Selected, or about to be replaced by the drop.
+  final bool ringed;
   final VoidCallback onSelect;
-  final VoidCallback onDragStart;
-  final ValueChanged<_ShortcutDrag> onAccept;
+  final ValueChanged<_ShortcutDrag> onDragStart;
+  final void Function(_ShortcutDrag data, Offset offset) onDragCancel;
 
   /// Null at [kHomeShortcutMin] tiles: no badge.
   final VoidCallback? onRemove;
@@ -277,67 +405,55 @@ class _Slot extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final tile = _shortcutTile(shortcut, slots);
-    return DragTarget<_ShortcutDrag>(
-      onWillAcceptWithDetails: (d) {
-        final ok = d.data.fromSlot != index;
-        if (ok) HapticFeedback.selectionClick(); // hovering a target
-        return ok;
-      },
-      onAcceptWithDetails: (d) => onAccept(d.data),
-      builder: (context, candidates, _) {
-        final hovered = candidates.isNotEmpty;
-        // Hover: the target ducks slightly to "make room" for the drop.
-        final face = AnimatedScale(
-          scale: hovered ? 0.95 : 1,
-          duration: motionDuration(context, 140),
-          curve: Curves.easeOut,
-          child: AnimatedContainer(
-            duration: motionDuration(context, 140),
-            foregroundDecoration: _ring(context, selected || hovered),
-            child: editing
-                ? GestureDetector(
-                    behavior: HitTestBehavior.opaque,
-                    onTap: onSelect,
-                    child: AbsorbPointer(child: tile),
-                  )
-                : tile,
-          ),
-        );
-        return Semantics(
-          selected: selected,
-          child: Stack(
-            children: [
-              LongPressDraggable<_ShortcutDrag>(
-                data: _ShortcutDrag(shortcut, index),
-                delay: editing ? _editDragDelay : kLongPressTimeout,
-                hapticFeedbackOnStart: true,
-                onDragStarted: onDragStart,
-                feedback: _DragFeedback(
-                  width: width,
-                  child: _EditingScope(editing: true, child: tile),
-                ),
-                childWhenDragging: Opacity(opacity: 0.35, child: face),
-                child: face,
+    final data = _ShortcutDrag(shortcut, placed: true);
+    return Semantics(
+      selected: ringed,
+      child: Opacity(
+        opacity: ghost ? 0.35 : 1,
+        child: Stack(
+          children: [
+            LongPressDraggable<_ShortcutDrag>(
+              data: data,
+              dragAnchorStrategy: data.anchor,
+              delay: editing ? _editDragDelay : kLongPressTimeout,
+              maxSimultaneousDrags: dragging ? 0 : 1,
+              hapticFeedbackOnStart: true,
+              onDragStarted: () => onDragStart(data),
+              onDraggableCanceled: (_, offset) => onDragCancel(data, offset),
+              feedback: _DragFeedback(
+                width: width,
+                child: _EditingScope(editing: true, child: tile),
               ),
-              // Always mounted so it can pop in / out with edit mode.
-              if (onRemove != null)
-                Positioned(
-                  bottom: _badgeInset,
-                  right: _badgeInset,
-                  child: IgnorePointer(
-                    ignoring: !editing,
-                    child: AnimatedScale(
-                      scale: editing ? 1 : 0,
-                      duration: motionDuration(context, 180),
-                      curve: editing ? Curves.easeOutBack : Curves.easeIn,
-                      child: _RemoveBadge(onPress: onRemove!),
-                    ),
+              child: AnimatedContainer(
+                duration: motionDuration(context, 140),
+                foregroundDecoration: _ring(context, ringed),
+                child: editing
+                    ? GestureDetector(
+                        behavior: HitTestBehavior.opaque,
+                        onTap: onSelect,
+                        child: AbsorbPointer(child: tile),
+                      )
+                    : tile,
+              ),
+            ),
+            // Always mounted so it can pop in / out with edit mode.
+            if (onRemove != null)
+              Positioned(
+                bottom: _badgeInset,
+                right: _badgeInset,
+                child: IgnorePointer(
+                  ignoring: !editing || dragging,
+                  child: AnimatedScale(
+                    scale: editing ? 1 : 0,
+                    duration: motionDuration(context, 180),
+                    curve: editing ? Curves.easeOutBack : Curves.easeIn,
+                    child: _RemoveBadge(onPress: onRemove!),
                   ),
                 ),
-            ],
-          ),
-        );
-      },
+              ),
+          ],
+        ),
+      ),
     );
   }
 }
@@ -385,55 +501,44 @@ class _RemoveBadge extends StatelessWidget {
   }
 }
 
-/// Edit-mode "+" tile: drop or tap-then-pick appends a new tile.
+/// Edit-mode "+" tile: tap-then-pick appends; a drop here is the grid's.
 class _AddSlot extends StatelessWidget {
-  const _AddSlot({
-    required this.selected,
-    required this.onSelect,
-    required this.onAccept,
-  });
+  const _AddSlot({required this.selected, required this.onSelect});
 
   final bool selected;
   final VoidCallback onSelect;
-  final ValueChanged<_ShortcutDrag> onAccept;
 
   @override
   Widget build(BuildContext context) {
     final colors = context.theme.colors;
-    return DragTarget<_ShortcutDrag>(
-      onAcceptWithDetails: (d) => onAccept(d.data),
-      builder: (context, candidates, _) => Semantics(
-        button: true,
-        selected: selected,
-        label: 'common.add'.i18n,
-        child: GestureDetector(
-          behavior: HitTestBehavior.opaque,
-          onTap: onSelect,
-          // Dashed outline: an empty slot, not a tile.
-          child: CustomPaint(
-            painter: DashedBorderPainter(
-              color: colors.border,
-              radius: context.theme.style.borderRadius.md,
-            ),
-            child: AnimatedContainer(
-              duration: motionDuration(context, 140),
-              constraints: const BoxConstraints(minHeight: _tileMinHeight),
-              foregroundDecoration: _ring(
-                context,
-                selected || candidates.isNotEmpty,
-              ),
-              child: Column(
-                mainAxisAlignment: MainAxisAlignment.center,
-                children: [
-                  Icon(
-                    FLucideIcons.plus,
-                    size: 16,
-                    color: colors.mutedForeground,
-                  ),
-                  const SizedBox(height: 4),
-                  Text('common.add'.i18n, style: _captionStyle(context)),
-                ],
-              ),
+    return Semantics(
+      button: true,
+      selected: selected,
+      label: 'common.add'.i18n,
+      child: GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        onTap: onSelect,
+        // Dashed outline: an empty slot, not a tile.
+        child: CustomPaint(
+          painter: DashedBorderPainter(
+            color: colors.border,
+            radius: context.theme.style.borderRadius.md,
+          ),
+          child: AnimatedContainer(
+            duration: motionDuration(context, 140),
+            constraints: const BoxConstraints(minHeight: _tileMinHeight),
+            foregroundDecoration: _ring(context, selected),
+            child: Column(
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: [
+                Icon(
+                  FLucideIcons.plus,
+                  size: 16,
+                  color: colors.mutedForeground,
+                ),
+                const SizedBox(height: 4),
+                Text('common.add'.i18n, style: _captionStyle(context)),
+              ],
             ),
           ),
         ),
@@ -476,14 +581,16 @@ class _DragFeedback extends StatelessWidget {
 }
 
 /// Edit-mode tray: unplaced built-ins and installed sources as chips — drag
-/// onto a tile / +, or tap to fill the selected one. Also a drop zone: a
+/// into the grid, or tap to fill the selected tile / +. Also a drop zone: a
 /// tile dragged here is removed.
 class _Tray extends StatelessWidget {
   const _Tray({
     required this.builtIns,
     required this.sources,
-    required this.full,
+    required this.dragging,
     required this.onPick,
+    required this.onDragStart,
+    required this.onDragCancel,
     required this.onRemove,
     required this.onReset,
   });
@@ -491,10 +598,12 @@ class _Tray extends StatelessWidget {
   final List<HomeShortcut> builtIns;
   final List<ExtensionMeta> sources;
 
-  /// Grid at [kHomeShortcutMax] with nothing selected to replace.
-  final bool full;
+  /// Any drag in flight: one at a time.
+  final bool dragging;
   final ValueChanged<HomeShortcut> onPick;
-  final ValueChanged<int>? onRemove;
+  final ValueChanged<_ShortcutDrag> onDragStart;
+  final VoidCallback onDragCancel;
+  final ValueChanged<HomeShortcut>? onRemove;
   final VoidCallback onReset;
 
   @override
@@ -505,23 +614,29 @@ class _Tray extends StatelessWidget {
 
     // Keyed + FLIP: chips reflow smoothly and pop back in when a tile
     // returns to the tray.
-    Widget chip(HomeShortcut s, Widget face) => FlipSlide(
-      key: ValueKey(s.id),
-      popIn: true,
-      child: LongPressDraggable<_ShortcutDrag>(
-        data: _ShortcutDrag(s),
-        delay: _editDragDelay,
-        hapticFeedbackOnStart: true,
-        feedback: _DragFeedback(child: face),
-        childWhenDragging: Opacity(opacity: 0.35, child: face),
-        child: face,
-      ),
-    );
+    Widget chip(HomeShortcut s, Widget face) {
+      final data = _ShortcutDrag(s, placed: false);
+      return FlipSlide(
+        key: ValueKey(s.id),
+        popIn: true,
+        child: LongPressDraggable<_ShortcutDrag>(
+          data: data,
+          dragAnchorStrategy: data.anchor,
+          delay: _editDragDelay,
+          maxSimultaneousDrags: dragging ? 0 : 1,
+          hapticFeedbackOnStart: true,
+          onDragStarted: () => onDragStart(data),
+          onDraggableCanceled: (_, _) => onDragCancel(),
+          feedback: _DragFeedback(child: face),
+          childWhenDragging: Opacity(opacity: 0.35, child: face),
+          child: face,
+        ),
+      );
+    }
 
     return DragTarget<_ShortcutDrag>(
-      onWillAcceptWithDetails: (d) =>
-          d.data.fromSlot != null && onRemove != null,
-      onAcceptWithDetails: (d) => onRemove!(d.data.fromSlot!),
+      onWillAcceptWithDetails: (d) => d.data.placed && onRemove != null,
+      onAcceptWithDetails: (d) => onRemove!(d.data.shortcut),
       builder: (context, candidates, _) => Container(
         width: double.infinity,
         // Drop-to-remove hover: tint, no layout shift.
@@ -555,7 +670,7 @@ class _Tray extends StatelessWidget {
                       _TrayChip(
                         icon: Icon(_builtInMeta(s).$1),
                         label: _builtInMeta(s).$2,
-                        onPress: full ? null : () => onPick(s),
+                        onPress: () => onPick(s),
                       ),
                     ),
                 ],
@@ -582,7 +697,7 @@ class _Tray extends StatelessWidget {
                       _TrayChip(
                         icon: _sourceIcon(m),
                         label: m.name,
-                        onPress: full ? null : () => onPick(s),
+                        onPress: () => onPick(s),
                       ),
                     );
                   },

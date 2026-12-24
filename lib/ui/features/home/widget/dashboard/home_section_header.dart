@@ -3,6 +3,7 @@ import 'dart:ui';
 import 'package:flutter/widgets.dart';
 
 import 'package:forui/forui.dart';
+import 'package:miru_alpha/ui/core/amination/flip_slide.dart';
 import 'package:miru_alpha/ui/core/widget/miru_card.dart';
 
 /// Shared dashboard section primitives: the header every block opens with, the
@@ -117,11 +118,16 @@ class HomeSectionAction extends StatelessWidget {
     required this.label,
     required this.onPress,
     this.icon = FLucideIcons.chevronRight,
+    this.toggled,
   });
 
   final String label;
   final VoidCallback onPress;
   final IconData? icon;
+
+  /// Set on a two-state action (Edit ⇄ Done): flipping it slides [label]
+  /// over — on rolls up, off rolls back down.
+  final bool? toggled;
 
   @override
   Widget build(BuildContext context) {
@@ -133,7 +139,52 @@ class HomeSectionAction extends StatelessWidget {
         mainAxisSize: .min,
         onPress: onPress,
         suffix: icon == null ? null : Icon(icon),
-        child: Text(label),
+        child: switch (toggled) {
+          null => Text(label),
+          final on => _SlidingLabel(label: label, on: on),
+        },
+      ),
+    );
+  }
+}
+
+/// Two-state label: the on text enters from below while the off text leaves
+/// above, reversed on the way back; the width eases between the two.
+class _SlidingLabel extends StatelessWidget {
+  const _SlidingLabel({required this.label, required this.on});
+
+  final String label;
+  final bool on;
+
+  @override
+  Widget build(BuildContext context) {
+    final duration = motionDuration(context, 220);
+    return ClipRect(
+      child: AnimatedSize(
+        duration: duration,
+        curve: Curves.easeOutCubic,
+        alignment: Alignment.centerRight,
+        child: AnimatedSwitcher(
+          duration: duration,
+          switchInCurve: Curves.easeOutCubic,
+          switchOutCurve: Curves.easeInCubic,
+          // Leaving label unpositioned from sizing: width follows the new one.
+          layoutBuilder: (current, previous) => Stack(
+            clipBehavior: Clip.none,
+            children: [
+              for (final p in previous) Positioned(top: 0, right: 0, child: p),
+              ?current,
+            ],
+          ),
+          transitionBuilder: (child, animation) => SlideTransition(
+            position: Tween(
+              begin: Offset(0, child.key == const ValueKey(true) ? 1 : -1),
+              end: Offset.zero,
+            ).animate(animation),
+            child: FadeTransition(opacity: animation, child: child),
+          ),
+          child: Text(label, key: ValueKey(on), maxLines: 1),
+        ),
       ),
     );
   }

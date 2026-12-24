@@ -94,6 +94,7 @@ Future<void> _drag(WidgetTester tester, Finder from, Finder to) async {
 }
 
 // i18n renders raw keys under test: tile labels are their keys.
+const _recent = 'extension.name'; // no recent yet: Extensions fallback
 const _downloads = 'download.name';
 const _trackers = 'home.trackers';
 const _history = 'common.history';
@@ -158,19 +159,131 @@ void main() {
     expect(find.text(_trackers), findsOneWidget);
   });
 
-  testWidgets('drag a tile onto another slot → they swap', (tester) async {
+  testWidgets('drag the last tile to the front → the rest shift along', (
+    tester,
+  ) async {
     final container = await _pump(tester);
-    await _drag(tester, find.text(_downloads), find.text(_trackers));
+    await _drag(tester, find.text(_trackers), find.text(_recent).first);
     expect(container.read(homeShortcutsProvider), [
-      HomeShortcut.recentSource,
       HomeShortcut.trackers,
+      HomeShortcut.recentSource,
       HomeShortcut.downloads,
     ]);
     // The long-press drag entered edit mode.
     expect(find.text('common.done'), findsOneWidget);
   });
 
-  testWidgets('drag a tray chip onto a slot → allocated there', (tester) async {
+  testWidgets('the gap opens before release; off the grid it closes', (
+    tester,
+  ) async {
+    final container = await _pump(tester);
+    final first = tester.getTopLeft(find.text(_recent).first);
+    final second = tester.getTopLeft(find.text(_downloads));
+    final gesture = await tester.startGesture(
+      tester.getCenter(find.text(_trackers)),
+    );
+    await tester.pump(const Duration(milliseconds: 600));
+    await gesture.moveTo(tester.getCenter(find.text(_recent).first));
+    await tester.pumpAndSettle();
+    expect(tester.getTopLeft(find.text(_recent).first), second);
+    expect(container.read(homeShortcutsProvider), kDefaultHomeShortcuts);
+
+    await gesture.moveTo(const Offset(400, 590));
+    await tester.pumpAndSettle();
+    expect(tester.getTopLeft(find.text(_recent).first), first);
+    await gesture.up();
+    await tester.pumpAndSettle();
+    expect(container.read(homeShortcutsProvider), kDefaultHomeShortcuts);
+  });
+
+  testWidgets('dragging across rows keeps the grid packed', (tester) async {
+    MiruSettings.setHomeShortcuts([
+      'downloads',
+      for (var i = 1; i < 5; i++) 'source:p$i',
+      'trackers',
+    ]);
+    final container = await _pump(tester);
+    List<String> ids() => [
+      for (final s in container.read(homeShortcutsProvider)) s.id,
+    ];
+    await _drag(tester, find.text(_downloads), find.text('p4'));
+    expect(ids(), [
+      for (var i = 1; i < 5; i++) 'source:p$i',
+      'downloads',
+      'trackers',
+    ]);
+    await _drag(tester, find.text(_trackers), find.text('p1'));
+    expect(ids(), [
+      'trackers',
+      for (var i = 1; i < 5; i++) 'source:p$i',
+      'downloads',
+    ]);
+  });
+
+  testWidgets('a released tile slides from the finger into its cell', (
+    tester,
+  ) async {
+    await _pump(tester);
+    final home = tester.getTopLeft(find.text(_downloads));
+    final gesture = await tester.startGesture(
+      tester.getCenter(find.text(_downloads)),
+    );
+    await tester.pump(const Duration(milliseconds: 600));
+    await gesture.moveBy(const Offset(30, 10));
+    await tester.pumpAndSettle();
+    await gesture.up();
+    await tester.pump();
+    await tester.pump();
+    expect(tester.getTopLeft(find.text(_downloads)).dx, greaterThan(home.dx));
+    await tester.pumpAndSettle();
+    expect(tester.getTopLeft(find.text(_downloads)), home);
+  });
+
+  testWidgets('system back leaves edit mode, then pops as usual', (
+    tester,
+  ) async {
+    await _pump(tester);
+    await tester.tap(find.text('common.edit'));
+    await tester.pumpAndSettle();
+    final navigator = tester.state<NavigatorState>(find.byType(Navigator));
+    expect(await navigator.maybePop(), isTrue); // handled: app stays
+    await tester.pumpAndSettle();
+    expect(find.text('common.edit'), findsOneWidget);
+    expect(find.text('home.shortcuts_hint'), findsNothing);
+    expect(await navigator.maybePop(), isFalse); // root: system exits
+  });
+
+  testWidgets('Edit ⇄ Done: both labels slide mid-way', (tester) async {
+    await _pump(tester);
+    final rest = tester.getTopLeft(find.text('common.edit')).dy;
+    await tester.tap(find.text('common.edit'));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 60));
+    expect(tester.getTopLeft(find.text('common.edit')).dy, lessThan(rest));
+    expect(tester.getTopLeft(find.text('common.done')).dy, greaterThan(rest));
+    await tester.pumpAndSettle();
+    expect(find.text('common.edit'), findsNothing);
+    expect(tester.getTopLeft(find.text('common.done')).dy, rest);
+  });
+
+  testWidgets('full grid: a dropped chip replaces the tile under it', (
+    tester,
+  ) async {
+    MiruSettings.setHomeShortcuts([
+      'downloads',
+      for (var i = 1; i < kHomeShortcutMax; i++) 'source:p$i',
+    ]);
+    final container = await _pump(tester);
+    await tester.tap(find.text('common.edit'));
+    await tester.pumpAndSettle();
+    await _drag(tester, find.text(_history), find.text(_downloads));
+    final slots = container.read(homeShortcutsProvider);
+    expect(slots.first, HomeShortcut.history);
+    expect(slots, hasLength(kHomeShortcutMax));
+    expect(slots, isNot(contains(HomeShortcut.downloads)));
+  });
+
+  testWidgets('drag a tray chip onto a slot → inserted there', (tester) async {
     final container = await _pump(tester);
     await tester.tap(find.text('common.edit'));
     await tester.pumpAndSettle();
@@ -178,6 +291,7 @@ void main() {
     expect(container.read(homeShortcutsProvider), [
       HomeShortcut.recentSource,
       HomeShortcut.history,
+      HomeShortcut.downloads,
       HomeShortcut.trackers,
     ]);
   });

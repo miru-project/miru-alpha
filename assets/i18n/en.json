@@ -1120,7 +1120,7 @@
     "more_actions": "More actions",
     "removed_from_continue": "Removed from Continue",
     "find_in_sources": "Search your sources for this title",
-    "shortcuts_hint": "Drag or tap to fill the selected tile",
+    "shortcuts_hint": "Drag to arrange, or tap to fill the selected tile",
     "recent_source": "Recent source",
     "none_yet": "None yet",
     "series_count": "{count} series",

@@ -76,7 +76,16 @@ class HomeShortcuts extends _$HomeShortcuts {
   bool get canAdd => state.length < kHomeShortcutMax;
   bool get canRemove => state.length > kHomeShortcutMin;
 
-  /// Reorder: the two tiles trade places.
+  /// Drag-drop: [shortcut] lands at [slot], later tiles shift one along
+  /// (one already shown moves there). No-op for a new one on a full grid.
+  void insert(int slot, HomeShortcut shortcut) {
+    if (!state.contains(shortcut) && !canAdd) return;
+    final next = [...state]..remove(shortcut);
+    next.insert(slot.clamp(0, next.length), shortcut);
+    _save(next);
+  }
+
+  /// The two tiles trade places.
   void swap(int a, int b) {
     if (a == b) return;
     final next = [...state];
@@ -92,7 +101,11 @@ class HomeShortcuts extends _$HomeShortcuts {
     final from = state.indexOf(shortcut);
     if (slot >= state.length) {
       if (from >= 0) {
-        _save([...state]..removeAt(from)..add(shortcut));
+        _save(
+          [...state]
+            ..removeAt(from)
+            ..add(shortcut),
+        );
       } else if (canAdd) {
         _save([...state, shortcut]);
       }
