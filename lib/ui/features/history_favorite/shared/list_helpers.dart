@@ -7,6 +7,7 @@ import 'package:miru_alpha/model/extension_meta_data.dart';
 import 'package:miru_alpha/model/user_data.dart';
 import 'package:miru_alpha/provider/extension_page_notifier_provider.dart';
 import 'package:miru_alpha/provider/home/favorite_page_provider.dart';
+import 'package:miru_alpha/provider/home/history_page_provider.dart';
 import 'package:miru_alpha/provider/search/search_page_provider.dart';
 import 'package:miru_alpha/ui/core/core/toast.dart';
 import 'package:miru_alpha/ui/core/dialog/dialog.dart';
@@ -45,6 +46,34 @@ void openDetail(BuildContext context, ExtensionMeta meta, String url) {
   context.push(
     '/search/single/detail',
     extra: DetailParam(meta: meta, url: url),
+  );
+}
+
+/// Series page of [history]; says so when its extension is gone.
+void openHistoryDetail(BuildContext context, WidgetRef ref, History history) {
+  final meta = findMeta(ref, history.package);
+  if (meta == null) {
+    showSimpleToast('common.package_not_found'.i18n);
+    return;
+  }
+  // detailUrl = series page; url = the episode's watch URL.
+  openDetail(context, meta, history.detailUrl);
+}
+
+/// Drops [history]'s whole series, with an undo toast. The DB delete waits
+/// for the toast's window.
+void removeHistorySeries(
+  WidgetRef ref,
+  History history, {
+  required String message,
+}) {
+  final notifier = ref.read(historyPageProvider.notifier);
+  notifier.removeSeriesDeferred(history);
+  showUndoToast(
+    title: message,
+    icon: FLucideIcons.trash2,
+    duration: kHistoryUndoWindow,
+    onUndo: () => notifier.undoSeriesRemoval(historySeriesKey(history)),
   );
 }
 

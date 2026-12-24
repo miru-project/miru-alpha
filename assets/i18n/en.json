@@ -7,7 +7,6 @@
     "settings": "Settings",
     "history": "History",
     "history_empty": "No history yet",
-    "history_delete_confirm": "Remove this history entry?",
     "wip": "WIP",
     "all": "All",
     "filter": "Filter",
@@ -92,8 +91,17 @@
     "view_all_plain": "View all"
   },
   "history_tools": {
-    "watch": "Watch",
     "go_to_detail": "Go to detail",
+    "search_hint": "Search history",
+    "in_progress": "In progress",
+    "today": "Today",
+    "last_7_days": "Last 7 days",
+    "last_30_days": "Last 30 days",
+    "earlier": "Earlier",
+    "remove": "Remove from history",
+    "removed": "Removed from history",
+    "empty_hint": "What you watch or read shows up here, ready to resume.",
+    "no_match_hint": "Try another word or clear the filters.",
     "detail_missing": "Could not load this title from your library",
     "episode_unavailable": "That episode is no longer available from this extension"
   },

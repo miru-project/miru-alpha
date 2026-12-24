@@ -11,6 +11,8 @@ import 'package:miru_alpha/ui/features/favorite/widget/desktop_favorite_view.dar
 import 'package:miru_alpha/ui/features/favorite/widget/favorite_group_sheet.dart';
 import 'package:miru_alpha/ui/features/search/widget/search_filter_controls.dart';
 import 'package:miru_alpha/ui/features/history_favorite/shared/list_helpers.dart';
+import 'package:miru_alpha/ui/features/history_favorite/shared/cover_island.dart';
+import 'package:miru_alpha/ui/features/history_favorite/shared/media_type_tabs.dart';
 import 'package:miru_alpha/ui/features/search/widget/search_field.dart';
 import 'package:miru_alpha/ui/features/search/widget/search_page_header.dart';
 import 'package:miru_alpha/utils/core/device_util.dart';
@@ -174,7 +176,7 @@ class _FavoriteMobileView extends HookConsumerWidget {
         ),
         // Pinned search + tag row under the title (Forui style, same pattern
         // as the extension page's searchHeaderSliver). The type filter now
-        // lives in the header's upper-right (_HeaderTypeTabs), so this block
+        // lives in the header's upper-right (MediaTypeTabs), so this block
         // is just search + the tag row — no separate type row.
         searchHeaderSliver(
           context,
@@ -256,7 +258,7 @@ class _FavoriteControls extends HookConsumerWidget {
           ),
           const SizedBox(height: 2),
           // Type filter now lives in the header's upper-right (see
-          // _HeaderTypeTabs). This block keeps only search + the tag row.
+          // MediaTypeTabs). This block keeps only search + the tag row.
           const SizedBox(height: 40, child: _FavoriteTagRow()),
         ],
       ),
@@ -305,88 +307,12 @@ class _FavoriteHeaderActions extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    return Row(
-      mainAxisSize: MainAxisSize.min,
-      children: [const _HeaderTypeTabs()],
-    );
-  }
-}
-
-/// Compact icon-only type filter for the header's upper-right (user
-/// directive: Video / Manga / Novel live in the header, not a separate row).
-/// Each type is a 36px tappable segment; the selected one fills with the
-/// primary accent, the rest are muted icons. Tapping the selected type again
-/// clears it (back to All). Sits in the SnapSheetHeader suffix next to the
-/// title, so it costs zero extra vertical rows.
-class _HeaderTypeTabs extends ConsumerWidget {
-  const _HeaderTypeTabs();
-
-  @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final selectedTypes = ref.watch(
+    final types = ref.watch(
       favoritePageProvider.select((s) => s.selectedTypes),
     );
-    // Compact icon-only segmented control for the header's upper-right (user
-    // directive: icons, not text, in the top-right). The first segment is a
-    // GENERAL "All" icon (clears the type filter); then Video / Manga / Novel
-    // with their media glyphs. The selected one fills with the primary accent.
-    final tabs = <(ExtensionType?, IconData)>[
-      (null, FLucideIcons.layers), // All — general Lucide layers icon (reads as "all", avoids grid/list collision)
-      (ExtensionType.bangumi, FLucideIcons.clapperboard),
-      (ExtensionType.manga, FLucideIcons.bookOpen),
-      (ExtensionType.fikushon, FLucideIcons.scrollText),
-    ];
-    final colors = context.theme.colors;
-    return Container(
-      height: 44,
-      padding: const EdgeInsets.all(2),
-      decoration: BoxDecoration(
-        color: colors.muted.withAlpha(40),
-        borderRadius: BorderRadius.circular(8),
-      ),
-      child: Row(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          for (final tab in tabs)
-            FTappable(
-              onPress: () {
-                final notifier = ref.read(favoritePageProvider.notifier);
-                // The "All" tab (type == null) clears the type filter; a
-                // selected media type toggles off back to All.
-                if (tab.$1 == null || selectedTypes.contains(tab.$1)) {
-                  notifier.filterWithType({});
-                } else {
-                  notifier.filterWithType({tab.$1!});
-                }
-              },
-              child: AnimatedContainer(
-                duration: const Duration(milliseconds: 120),
-                width: 40,
-                height: 40,
-                alignment: Alignment.center,
-                decoration: BoxDecoration(
-                  color:
-                      (tab.$1 == null
-                          ? selectedTypes.isEmpty
-                          : selectedTypes.contains(tab.$1))
-                      ? colors.primary
-                      : Colors.transparent,
-                  borderRadius: BorderRadius.circular(6),
-                ),
-                child: Icon(
-                  tab.$2,
-                  size: 18,
-                  color:
-                      (tab.$1 == null
-                          ? selectedTypes.isEmpty
-                          : selectedTypes.contains(tab.$1))
-                      ? colors.primaryForeground
-                      : colors.mutedForeground,
-                ),
-              ),
-            ),
-        ],
-      ),
+    return MediaTypeTabs(
+      selected: types.firstOrNull,
+      onChanged: ref.read(favoritePageProvider.notifier).setTypeFilter,
     );
   }
 }
@@ -409,7 +335,7 @@ int compareFavoriteGroupNames(String a, String b) {
 /// filter sheet for the long tail. No '+N' chip, no 'All' chip (the header's
 /// 'All' type tab + the filter sheet handle clearing).
 /// (The type filter lives in the header's upper-right — see
-/// [_HeaderTypeTabs].)
+/// [MediaTypeTabs].)
 class _FavoriteTagRow extends ConsumerWidget {
   const _FavoriteTagRow();
 
@@ -699,30 +625,7 @@ class _TypeBadge extends StatelessWidget {
       ExtensionType.fikushon => ('NOVEL', FLucideIcons.bookText),
       _ => ('MIXED', FLucideIcons.library),
     };
-    return Container(
-      // Solid dark background so the badge reads over any cover art (it is
-      // an overlay now, not a footer row on the card canvas).
-      padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
-      decoration: BoxDecoration(
-        color: Colors.black.withAlpha(160),
-        borderRadius: BorderRadius.circular(5),
-      ),
-      child: Row(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Icon(icon, size: 10, color: Colors.white),
-          const SizedBox(width: 4),
-          Text(
-            label,
-            style: context.theme.typography.body.xs.copyWith(
-              color: Colors.white,
-              fontWeight: FontWeight.w600,
-              fontSize: 9,
-            ),
-          ),
-        ],
-      ),
-    );
+    return CoverIsland(icon: icon, label: label);
   }
 }
 
@@ -735,27 +638,11 @@ class _ScoreBadge extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
-      decoration: BoxDecoration(
-        color: Colors.black.withAlpha(160),
-        borderRadius: BorderRadius.circular(5),
-      ),
-      child: Row(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          const Icon(Icons.star, size: 10, color: Colors.amber),
-          const SizedBox(width: 3),
-          Text(
-            '${score.round()}',
-            style: context.theme.typography.body.xs.copyWith(
-              color: Colors.white,
-              fontWeight: FontWeight.w600,
-              fontSize: 9,
-            ),
-          ),
-        ],
-      ),
+    return CoverIsland(
+      icon: Icons.star,
+      iconColor: Colors.amber,
+      gap: 3,
+      label: '${score.round()}',
     );
   }
 }

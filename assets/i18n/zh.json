@@ -7,7 +7,6 @@
     "settings": "设置",
     "history": "历史",
     "history_empty": "暂无历史记录",
-    "history_delete_confirm": "移除该历史记录？",
     "wip": "开发中",
     "all": "全部",
     "filter": "筛选",
@@ -1053,10 +1052,19 @@
     "results_for": "“{query}” 的搜索结果"
   },
   "history_tools": {
-    "watch": "观看",
     "detail_missing": "无法从媒体库加载该条目",
     "episode_unavailable": "该集已在此扩展中失效",
-    "go_to_detail": "前往详情"
+    "go_to_detail": "前往详情",
+    "search_hint": "搜索历史",
+    "in_progress": "进行中",
+    "today": "今天",
+    "last_7_days": "最近 7 天",
+    "last_30_days": "最近 30 天",
+    "earlier": "更早",
+    "remove": "从历史中移除",
+    "removed": "已从历史中移除",
+    "empty_hint": "你观看或阅读过的内容会显示在这里，可随时继续。",
+    "no_match_hint": "换个关键词，或清除筛选条件。"
   },
   "home": {
     "type_empty": "{type}还没有内容",

@@ -108,16 +108,7 @@ class _History extends HistoryPageNotifier {
 
   // no backend: state only
   @override
-  void deleteHistorySeries(History history) => state = state.copyWith(
-    history: [
-      for (final h in state.history)
-        if (historySeriesKey(h) != historySeriesKey(history)) h,
-    ],
-  );
-
-  @override
-  Future<void> addHistory(History history) async =>
-      state = state.copyWith(history: [history, ...state.history]);
+  Future<void> persistRemoval(List<History> rows) async {}
 }
 
 class _Favorites extends FavoritePageNotifier {

@@ -42,7 +42,7 @@ final class HistoryPageNotifierProvider
 }
 
 String _$historyPageNotifierHash() =>
-    r'df70b3a982c160b81d63c92319b105c5fd01cdeb';
+    r'd298611bd48efa2d32f2d8a4625d8c953c835633';
 
 abstract class _$HistoryPageNotifier extends $Notifier<HistoryPageState> {
   HistoryPageState build();

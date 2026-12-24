@@ -3,14 +3,16 @@
 ///
 /// skipped: the tap-resolves-missing-extension assertion — a runtime
 /// behaviour (the watch session's toast) the catalog shows live when the
-/// tile in the "extension gone" use-case is tapped; there is no separate
-/// visual state to mount. Long-press opens the actions sheet (watch /
-/// detail / delete) interactively. i18n keys render raw here — expected.
+/// row in the "extension gone" use-case is tapped; there is no separate
+/// visual state to mount. Long-press or ⋯ opens the actions sheet (resume /
+/// detail / remove) interactively. i18n keys render raw here — expected.
 library;
 
 import 'package:go_router/go_router.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:miru_alpha/model/extension_meta_data.dart';
+import 'package:miru_alpha/model/model.dart';
 import 'package:miru_alpha/model/user_data.dart';
 import 'package:miru_alpha/provider/application_controller_provider.dart';
 import 'package:miru_alpha/provider/extension_page_notifier_provider.dart';
@@ -29,9 +31,14 @@ WidgetbookComponent buildHistoryViewComponent() {
     useCases: [
       WidgetbookUseCase(name: 'Empty — no history', builder: _emptyView),
       WidgetbookUseCase(
-        name: 'Grid — one history row (50% progress)',
+        name: 'One history row (50% progress)',
         builder: _oneHistoryRow,
       ),
+      WidgetbookUseCase(
+        name: 'Sections + filters',
+        builder: _sectionsAndFilters,
+      ),
+      WidgetbookUseCase(name: '24 sources', builder: _manySources),
       WidgetbookUseCase(
         name: 'Extension gone — raw-key subtitle (tap/long-press safe)',
         builder: _extensionGone,
@@ -90,7 +97,11 @@ History _history(int id, String title) => History(
 /// The test's `pumpHistory` wiring: empty extension list (a history row
 /// that outlived its extension), the app controller, and the `/watch` +
 /// `/search/single/detail` escape routes the tap/long-press paths use.
-Widget _historyView(BuildContext context, List<History> items) {
+Widget _historyView(
+  BuildContext context,
+  List<History> items, {
+  List<ExtensionMeta> sources = const [],
+}) {
   MiruSettings.seedDefaults();
   final container = ProviderContainer(
     overrides: [
@@ -105,7 +116,7 @@ Widget _historyView(BuildContext context, List<History> items) {
             fetchedRepo: const [],
             extensionList: const [],
             installedPackages: const [],
-            metaData: const [],
+            metaData: sources,
             sourceIndex: 0,
           ),
         ),
@@ -163,3 +174,120 @@ Widget _oneHistoryRow(BuildContext context) {
 
 Widget _extensionGone(BuildContext context) =>
     _historyView(context, [_history(1, 'Episode One')]);
+
+ExtensionMeta _source(String package, String name, ExtensionType type) =>
+    ExtensionMeta(
+      name: name,
+      version: '1.0.0',
+      author: '',
+      license: '',
+      lang: 'en',
+      packageName: package,
+      webSite: '',
+      tags: const [],
+      api: '1',
+      type: type,
+    );
+
+/// Every date section, all three media types, long title, finished row and a
+/// source that is no longer installed.
+Widget _sectionsAndFilters(BuildContext context) {
+  final now = DateTime.now();
+  History row(
+    int i,
+    String package,
+    String type,
+    String title,
+    String episode,
+    int progress,
+    int total,
+    int daysAgo,
+  ) => History(
+    id: i,
+    package: package,
+    url: 'https://episode/$i',
+    detailUrl: 'https://detail/$i',
+    type: type,
+    episodeGroupId: 0,
+    episodeId: i,
+    title: title,
+    episodeTitle: episode,
+    progress: progress,
+    totalProgress: total,
+    date: now.subtract(Duration(days: daysAgo, minutes: i)),
+  );
+  return _historyView(
+    context,
+    [
+      row(
+        1,
+        'raw',
+        'manga',
+        'Shangri-La Frontier: Kusoge Hunter, Kamige ni Idoman to su',
+        'Chapter 3',
+        10,
+        33,
+        0,
+      ),
+      row(
+        2,
+        'ani',
+        'bangumi',
+        'Reborn as a Space Mercenary',
+        '1',
+        480,
+        1440,
+        0,
+      ),
+      row(
+        3,
+        'ani',
+        'bangumi',
+        'Frieren: Beyond Journey’s End',
+        '28',
+        1440,
+        1440,
+        1,
+      ),
+      row(4, 'raw', 'manga', 'Dungeon Meshi', 'Chapter 97', 21, 22, 4),
+      row(5, 'nov', 'fikushon', 'Mushoku Tensei', 'Volume 2', 120, 400, 5),
+      row(6, 'gone', 'manga', 'Yotsuba&!', 'Chapter 110', 4, 30, 20),
+      row(7, 'raw', 'manga', 'Berserk', 'Chapter 364', 9, 24, 90),
+      row(8, 'ani', 'bangumi', 'Planetes', '26', 300, 1500, 500),
+    ],
+    sources: [
+      _source('raw', 'Rawkuma', ExtensionType.manga),
+      _source('ani', 'AniGoGo', ExtensionType.bangumi),
+      _source('nov', 'NovelFull', ExtensionType.fikushon),
+    ],
+  );
+}
+
+/// Past five sources the rail keeps the most used; All 24 opens the sheet.
+Widget _manySources(BuildContext context) {
+  final now = DateTime.now();
+  return _historyView(
+    context,
+    [
+      for (var i = 0; i < 24; i++)
+        History(
+          id: i,
+          package: 'src$i',
+          url: 'https://episode/$i',
+          detailUrl: 'https://detail/$i',
+          type: 'manga',
+          episodeGroupId: 0,
+          episodeId: i,
+          title: 'Series $i',
+          episodeTitle: 'Chapter ${i + 1}',
+          progress: i.isEven ? 10 : 30,
+          totalProgress: 30,
+          date: now.subtract(Duration(days: i)),
+        ),
+    ],
+    sources: [
+      for (var i = 0; i < 24; i++)
+        _source('src$i', 'Source $i', ExtensionType.manga),
+    ],
+  );
+}

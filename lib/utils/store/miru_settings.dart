@@ -170,6 +170,7 @@ class MiruSettings {
     SettingKey.favoriteGroupOrder: '[]',
     SettingKey.pinnedFilters: '{}',
     SettingKey.detailEpisodeLayout: 'grid',
+    SettingKey.historyLayout: 'list',
     SettingKey.showPageNumber: "false",
     SettingKey.novelReadingMode: "webToon",
     SettingKey.novelLineHeight: "1.6",
@@ -589,4 +590,6 @@ class SettingKey {
   static const favoriteTags = 'FavoriteTags';
   // Desktop detail episode layout: 'grid' (default) or 'list'.
   static const detailEpisodeLayout = 'DetailEpisodeLayout';
+  // Mobile History layout: 'list' (default) or 'grid'.
+  static const historyLayout = 'HistoryLayout';
 }

@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:miru_alpha/model/index.dart';
 import 'package:miru_alpha/provider/backend_connection_provider.dart';
 import 'package:miru_alpha/utils/core/log.dart';
@@ -33,6 +35,9 @@ List<History> consolidateLatestBySeries(List<History> rows) {
       if (seen.add(historySeriesKey(row))) row,
   ];
 }
+
+/// How long a removed series can be brought back: the undo toast's lifetime.
+const kHistoryUndoWindow = Duration(seconds: 5);
 
 class HistoryPageState {
   final List<History> history;
@@ -75,8 +80,11 @@ class HistoryPageNotifier extends _$HistoryPageNotifier {
   Set<ExtensionType> _type = {};
   @override
   HistoryPageState build() {
+    // Refresh / teardown inside an undo window: the removal stands.
+    ref.onDispose(_flushRemovals);
     Future.microtask(() async {
       try {
+        await _flushing;
         // History reads the backend DB; hold on the connection gate so a
         // cold start shows the section's loading state instead of a failed
         // fetch.
@@ -105,6 +113,10 @@ class HistoryPageNotifier extends _$HistoryPageNotifier {
   }
 
   Future<void> addHistory(History history) async {
+    // Watched again inside the undo window: this row must outlive it.
+    _pendingRemovals[historySeriesKey(history)]?.rows.removeWhere(
+      (row) => row.url == history.url,
+    );
     await DatabaseService.putHistory(history);
     if (!ref.mounted) return;
     state = state.copyWith(
@@ -148,8 +160,62 @@ class HistoryPageNotifier extends _$HistoryPageNotifier {
           .where((e) => historySeriesKey(e) != key)
           .toList(),
     );
-    for (final row in removed) {
-      DatabaseService.deleteHistoryByPackageAndUrl(row.package, row.url);
+    persistRemoval(removed);
+  }
+
+  final _pendingRemovals =
+      <HistorySeriesKey, ({List<History> rows, Timer timer})>{};
+  Future<void>? _flushing;
+
+  /// DB half of a removal. Overridable: tests run without the backend.
+  Future<void> persistRemoval(List<History> rows) => Future.wait([
+    for (final row in rows)
+      DatabaseService.deleteHistoryByPackageAndUrl(row.package, row.url),
+  ]);
+
+  /// Drops [history]'s series now; the DB delete waits [kHistoryUndoWindow]
+  /// unless [undoSeriesRemoval] comes first. Deferred, not re-added on undo:
+  /// the backend stamps every write with the current time, which would lose
+  /// each row's date and reorder its episodes.
+  void removeSeriesDeferred(History history) {
+    final key = historySeriesKey(history);
+    final rows = state.history
+        .where((e) => historySeriesKey(e) == key)
+        .toList();
+    if (rows.isEmpty) return;
+    final earlier = _pendingRemovals.remove(key);
+    earlier?.timer.cancel();
+    _pendingRemovals[key] = (
+      rows: [...rows, ...?earlier?.rows],
+      timer: Timer(kHistoryUndoWindow, () {
+        final pending = _pendingRemovals.remove(key);
+        if (pending != null) persistRemoval(pending.rows);
+      }),
+    );
+    state = state.copyWith(
+      history: state.history.where((e) => historySeriesKey(e) != key).toList(),
+    );
+    filter(_type, keyword, duration);
+  }
+
+  void undoSeriesRemoval(HistorySeriesKey key) {
+    final pending = _pendingRemovals.remove(key);
+    if (pending == null) return;
+    pending.timer.cancel();
+    state = state.copyWith(history: [...state.history, ...pending.rows]);
+    filter(_type, keyword, duration);
+  }
+
+  void _flushRemovals() {
+    final rows = [for (final p in _pendingRemovals.values) ...p.rows];
+    for (final p in _pendingRemovals.values) {
+      p.timer.cancel();
+    }
+    _pendingRemovals.clear();
+    if (rows.isNotEmpty) {
+      _flushing = persistRemoval(rows).catchError((Object error, StackTrace s) {
+        logger.severe('Failed to delete history', error, s);
+      });
     }
   }
 
@@ -163,25 +229,6 @@ class HistoryPageNotifier extends _$HistoryPageNotifier {
       history: history,
       filteredHistory: filteredHistory,
     );
-  }
-
-  void filterWithType(Set<ExtensionType> type) {
-    _type = type;
-    final history = state.history;
-    final filteredHistory = history
-        .where((e) => _type.contains(stringToExtensionType(e.type)))
-        .toList();
-    state = HistoryPageState(
-      history: history,
-      filteredHistory: filteredHistory,
-    );
-  }
-
-  /// Convenience used by the router-driven list views. `null` or
-  /// [ExtensionType.all] clears the type filter; otherwise a single type is
-  /// applied.
-  void setTypeFilter(ExtensionType? type) {
-    filterWithType(type == null || type == ExtensionType.all ? {} : {type});
   }
 
   void filter(Set<ExtensionType> type, String keyword, Duration duration) {

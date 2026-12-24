@@ -13,7 +13,6 @@ import 'package:miru_alpha/model/user_data.dart';
 import 'package:miru_alpha/provider/home/history_page_provider.dart';
 import 'package:miru_alpha/provider/home/home_stage_provider.dart';
 import 'package:miru_alpha/ui/core/core/image_widget.dart';
-import 'package:miru_alpha/ui/core/core/toast.dart';
 import 'package:miru_alpha/ui/core/widget/miru_card.dart';
 import 'package:miru_alpha/ui/features/extension/widget/extension_icon.dart';
 import 'package:miru_alpha/ui/features/history_favorite/shared/list_helpers.dart';
@@ -25,13 +24,8 @@ import 'package:miru_alpha/ui/features/home/widget/desktop_dashboard/home_deskto
 import 'package:miru_alpha/ui/features/search/widget/desktop_result_card.dart';
 import 'package:miru_alpha/utils/core/episode_label.dart';
 import 'package:miru_alpha/utils/core/i18n.dart';
+import 'package:miru_alpha/utils/watch/history_label.dart';
 import 'package:miru_alpha/utils/watch/history_session.dart';
-
-double _progressOf(History h) =>
-    h.totalProgress > 0 ? (h.progress / h.totalProgress).clamp(0.0, 1.0) : 0.0;
-
-/// Same threshold as the detail page's "watched".
-bool isHistoryFinished(History h) => _progressOf(h) >= 0.95;
 
 /// Resume order: unfinished first, each part newest first ([rows] order).
 List<History> continueOrder(List<History> rows) => [
@@ -141,40 +135,6 @@ class HomeDesktopContinue extends HookConsumerWidget {
   }
 }
 
-/// Source's episode name; a bare number reads "Ep 12".
-String _episodeName(History h) {
-  final name = h.episodeTitle.trim();
-  final bare = RegExp(r'^\d+(\.\d+)?$').hasMatch(name);
-  if (name.isNotEmpty && !bare) return name;
-  final n = {'n': bare ? name : '${h.episodeId + 1}'};
-  return switch (h.extensionType) {
-    ExtensionType.bangumi => 'home.episode_chip'.fill(n),
-    ExtensionType.manga => 'home.chapter_chip'.fill(n),
-    _ => 'home.volume_chip'.fill(n),
-  };
-}
-
-/// "12m left" / "40% read" / "Finished".
-String? _progressLabel(History h) => switch (h) {
-  _ when isHistoryFinished(h) => 'home.finished'.i18n,
-  _ when h.totalProgress <= 0 => null,
-  _ when h.extensionType == ExtensionType.bangumi => 'home.time_left'.fill({
-    'n': '${((h.totalProgress - h.progress) / 60).ceil()}',
-  }),
-  _ => 'home.percent_read'.fill({
-    'percent': '${(_progressOf(h) * 100).round()}%',
-  }),
-};
-
-void _openDetail(BuildContext context, WidgetRef ref, History h) {
-  final meta = findMeta(ref, h.package);
-  if (meta == null) {
-    showSimpleToast('common.package_not_found'.i18n);
-    return;
-  }
-  openDetail(context, meta, h.detailUrl);
-}
-
 Future<void> _play(BuildContext context, WidgetRef ref, History h) =>
     openHistoryWatchSession(context: context, ref: ref, history: h);
 
@@ -189,28 +149,11 @@ void _continue(BuildContext context, WidgetRef ref, History h) {
     h,
     ref.read(homeStageDetailProvider(historySeriesKey(h))).value,
   );
-  next == null ? _openDetail(context, ref, h) : _play(context, ref, next);
+  next == null ? openHistoryDetail(context, ref, h) : _play(context, ref, next);
 }
 
-/// Drops the series from history; undo puts every row back.
-void _remove(WidgetRef ref, History h) {
-  final notifier = ref.read(historyPageProvider.notifier);
-  final key = historySeriesKey(h);
-  final rows = [
-    for (final row in ref.read(historyPageProvider).history)
-      if (historySeriesKey(row) == key) row,
-  ];
-  notifier.deleteHistorySeries(h);
-  showUndoToast(
-    title: 'home.removed_from_continue'.i18n,
-    icon: FLucideIcons.trash2,
-    onUndo: () async {
-      for (final row in rows) {
-        await notifier.addHistory(row);
-      }
-    },
-  );
-}
+void _remove(WidgetRef ref, History h) =>
+    removeHistorySeries(ref, h, message: 'home.removed_from_continue'.i18n);
 
 class _Cover extends StatelessWidget {
   const _Cover({required this.item, required this.radius});
@@ -283,7 +226,7 @@ class _Stage extends ConsumerWidget {
                       height: constraints.maxHeight,
                       // covers open the detail page everywhere
                       child: FTappable(
-                        onPress: () => _openDetail(context, ref, item),
+                        onPress: () => openHistoryDetail(context, ref, item),
                         semanticsLabel: 'home.details'.i18n,
                         child: swap(_Cover(item: item, radius: 10)),
                       ),
@@ -305,7 +248,7 @@ class _Stage extends ConsumerWidget {
                               ),
                             ),
                             const SizedBox(height: 16),
-                            FDeterminateProgress(value: _progressOf(item)),
+                            FDeterminateProgress(value: historyProgress(item)),
                             const SizedBox(height: 16),
                             _StageActions(
                               key: ValueKey(historySeriesKey(item)),
@@ -362,7 +305,7 @@ class _StageText extends StatelessWidget {
         ),
         const SizedBox(height: 8),
         Text(
-          [_episodeName(item), ?_progressLabel(item)].join('  ·  '),
+          [historyEpisodeName(item), ?historyProgressLabel(item)].join('  ·  '),
           maxLines: 1,
           overflow: TextOverflow.ellipsis,
           style: typography.sm.copyWith(
@@ -405,18 +348,18 @@ class _StageActions extends HookConsumerWidget {
       ),
       final next? => (
         FLucideIcons.play,
-        'home.play_next'.fill({'name': _episodeName(next)}),
+        'home.play_next'.fill({'name': historyEpisodeName(next)}),
         () => _play(context, ref, next),
       ),
       null => (
         FLucideIcons.listVideo,
         'home.pick_next'.i18n,
-        () => _openDetail(context, ref, item),
+        () => openHistoryDetail(context, ref, item),
       ),
     };
 
     final skip = finished ? null : next;
-    void details() => _openDetail(context, ref, item);
+    void details() => openHistoryDetail(context, ref, item);
 
     return LayoutBuilder(
       builder: (context, constraints) {
@@ -466,7 +409,9 @@ class _StageActions extends HookConsumerWidget {
                         onPress: () => _play(context, ref, skip),
                         child: Flexible(
                           child: Text(
-                            'home.play_next'.fill({'name': _episodeName(skip)}),
+                            'home.play_next'.fill({
+                              'name': historyEpisodeName(skip),
+                            }),
                             maxLines: 1,
                             overflow: TextOverflow.ellipsis,
                           ),
@@ -495,7 +440,9 @@ class _StageActions extends HookConsumerWidget {
                       FItem(
                         prefix: const Icon(FLucideIcons.skipForward),
                         title: Text(
-                          'home.play_next'.fill({'name': _episodeName(skip)}),
+                          'home.play_next'.fill({
+                            'name': historyEpisodeName(skip),
+                          }),
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
                         ),
@@ -623,7 +570,10 @@ class _Queue extends StatelessWidget {
                     overflow: TextOverflow.ellipsis,
                   ),
                   subtitle: Text(
-                    [_episodeName(h), ?_progressLabel(h)].join('  ·  '),
+                    [
+                      historyEpisodeName(h),
+                      ?historyProgressLabel(h),
+                    ].join('  ·  '),
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                     // item subtitle default: 10px on desktop, and its grey
