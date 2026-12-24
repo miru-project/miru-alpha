@@ -111,6 +111,7 @@
     "add_new_group": "Add a new favorite group",
     "enter_group_name": "Enter group name...",
     "current_groups": "CURRENT GROUPS",
+    "removed": "Removed from favorites",
     "remove_favorite_confirm": "Remove this item from favorites?",
     "select_groups": "Select Groups",
     "name_exists": "Name already exists",

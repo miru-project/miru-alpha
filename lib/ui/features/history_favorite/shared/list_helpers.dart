@@ -125,6 +125,19 @@ Future<void> confirmRemoveFavorite(
   },
 );
 
+/// Drops [favorite] with an undo toast instead of a dialog, for paths that
+/// already took two steps. The DB delete waits for the toast's window.
+void removeFavoriteWithUndo(WidgetRef ref, Favorite favorite) {
+  final notifier = ref.read(favoritePageProvider.notifier);
+  notifier.deleteFavoriteDeferred(favorite);
+  showUndoToast(
+    title: 'favorite.removed'.i18n,
+    icon: FLucideIcons.heartMinus,
+    duration: kFavoriteUndoWindow,
+    onUndo: () => notifier.undoFavoriteDelete(favorite),
+  );
+}
+
 /// One entry in a [showActionsSheet] bottom sheet.
 class SheetAction {
   const SheetAction({

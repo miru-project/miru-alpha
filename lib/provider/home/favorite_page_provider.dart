@@ -103,6 +103,9 @@ List<FavoriteGroup> orderFavoriteGroups(
   return [...unknown, ...known];
 }
 
+/// Undo window for [FavoritePageNotifier.deleteFavoriteDeferred].
+const kFavoriteUndoWindow = Duration(seconds: 5);
+
 /// Outcome of [FavoritePageNotifier.createFavoriteGroup].
 enum FavoriteGroupCreate { created, empty, exists, failed }
 
@@ -266,7 +269,10 @@ class FavoritePageNotifier extends _$FavoritePageNotifier {
         groups,
         MiruSettings.getFavoriteGroupOrder(),
       ),
-      favorites: futures[1] as List<Favorite>,
+      favorites: [
+        for (final f in futures[1] as List<Favorite>)
+          if (!_pendingDeletes.containsKey(f)) f,
+      ],
     );
     _refilter();
   }
@@ -338,6 +344,42 @@ class FavoritePageNotifier extends _$FavoritePageNotifier {
     _refilter();
   }
 
+  final _pendingDeletes = <Favorite, ({int index, Timer timer})>{};
+
+  /// Hides [favorite] now; the DB delete runs after [kFavoriteUndoWindow]
+  /// unless [undoFavoriteDelete] or [addFavorite] comes first.
+  void deleteFavoriteDeferred(Favorite favorite) {
+    final index = state.favorites.indexOf(favorite);
+    if (index < 0) return;
+    _pendingDeletes[favorite]?.timer.cancel();
+    _pendingDeletes[favorite] = (
+      index: index,
+      timer: Timer(kFavoriteUndoWindow, () async {
+        if (_pendingDeletes.remove(favorite) == null) return;
+        // Backend refused: bring it back rather than lose it silently.
+        if (!await deleteFavorite(favorite)) await refreshFavoritesAndGroup();
+      }),
+    );
+    state = state.copyWith(
+      favorites: [
+        for (final f in state.favorites)
+          if (f != favorite) f,
+      ],
+    );
+    _refilter();
+  }
+
+  /// Puts a pending-delete favorite back where it was.
+  void undoFavoriteDelete(Favorite favorite) {
+    final pending = _pendingDeletes.remove(favorite);
+    if (pending == null) return;
+    pending.timer.cancel();
+    final favorites = [...state.favorites];
+    favorites.insert(pending.index.clamp(0, favorites.length), favorite);
+    state = state.copyWith(favorites: favorites);
+    _refilter();
+  }
+
   /// Removes the favorite and REFETCHES both lists: the group snapshots in
   /// [favoriteGroups] still carry the deleted favorite otherwise, so tag
   /// counts and tag filtering keep showing it until the next app start.
@@ -346,6 +388,7 @@ class FavoritePageNotifier extends _$FavoritePageNotifier {
   /// favorite is still stored, so callers must NOT clear their optimistic
   /// state (the follow-up refresh would restore it anyway).
   Future<bool> deleteFavorite(Favorite favorite) async {
+    _pendingDeletes.remove(favorite)?.timer.cancel();
     try {
       await DatabaseService.deleteFavorite(favorite.url, favorite.package);
     } catch (e, st) {
@@ -372,6 +415,8 @@ class FavoritePageNotifier extends _$FavoritePageNotifier {
   }
 
   void addFavorite(Favorite favorite) {
+    // Favorited again inside the undo window: that delete must not land.
+    _pendingDeletes.remove(favorite)?.timer.cancel();
     state = state.copyWith(favorites: [favorite, ...state.favorites]);
   }
 

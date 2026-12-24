@@ -97,6 +97,7 @@ class OfflineSeriesView extends HookConsumerWidget {
     final query = useState('');
     final tab = useState(SeriesTab.all);
     final selectMode = useState(false);
+    final openRow = useValueNotifier<Object?>(null);
     final selected = useState(<String>{});
     // The batch bar's two-step confirm: a remove that frees bytes asks
     // twice, once per the design, and the arm lapses if the selection moves.
@@ -337,6 +338,7 @@ class OfflineSeriesView extends HookConsumerWidget {
                                     onSwitchSource: () =>
                                         onSwitchSource(visible[i]),
                                     onDelete: () => deleteEpisode(visible[i]),
+                                    openRow: openRow,
                                     onEnterSelect: () {
                                       armed.value = false;
                                       selected.value = {visible[i].id};

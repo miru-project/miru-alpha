@@ -1243,6 +1243,7 @@
     "enter_group_name": "输入组名...",
     "name": "收藏夹",
     "name_exists": "名称已存在",
+    "removed": "已从收藏中移除",
     "remove_favorite_confirm": "从收藏中移除该项？",
     "select_groups": "选择分组",
     "title": "收藏",

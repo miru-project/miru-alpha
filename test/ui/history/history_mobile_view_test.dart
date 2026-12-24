@@ -9,6 +9,7 @@ import 'package:miru_alpha/model/user_data.dart';
 import 'package:miru_alpha/provider/application_controller_provider.dart';
 import 'package:miru_alpha/provider/extension_page_notifier_provider.dart';
 import 'package:miru_alpha/provider/home/history_page_provider.dart';
+import 'package:miru_alpha/ui/core/widget/swipe_reveal.dart';
 import 'package:miru_alpha/ui/features/history/view_models/history_browse_view_model.dart';
 import 'package:miru_alpha/ui/features/history/views/history_mobile_view.dart';
 import 'package:miru_alpha/ui/features/history/widget/history_grid_tile.dart';
@@ -286,16 +287,78 @@ void main() {
     );
   });
 
-  testWidgets('swipe removes; undo brings it back in place', (tester) async {
+  final swipeButton = find.descendant(
+    of: find.byType(SwipeReveal),
+    matching: find.byIcon(FLucideIcons.trash2),
+  );
+
+  testWidgets('swipe only uncovers the button, its tap removes; undo', (
+    tester,
+  ) async {
     final c = await _pump(tester, _rows);
-    await tester.drag(find.text('Berserk'), const Offset(-380, 0));
+    // full-width and fast: still nothing removed
+    await tester.fling(find.text('Berserk'), const Offset(-380, 0), 3000);
+    await tester.pumpAndSettle();
+    expect(_titles(tester), hasLength(3));
+    expect(swipeButton.hitTestable(), findsOneWidget);
+
+    await tester.tap(swipeButton);
     await tester.pumpAndSettle();
     expect(_titles(tester), ['Frieren', 'Dungeon Meshi']);
+    expect(swipeButton, findsNothing);
     c
         .read(historyPageProvider.notifier)
         .undoSeriesRemoval(historySeriesKey(_rows.first));
     await tester.pumpAndSettle();
     expect(_titles(tester), hasLength(3));
+    expect(swipeButton, findsNothing);
+  });
+
+  testWidgets('swipe: short springs back; one open; tap, swipe back close', (
+    tester,
+  ) async {
+    await _pump(tester, _rows);
+    Future<void> swipe(String title, double dx) async {
+      await tester.timedDrag(
+        find.text(title),
+        Offset(dx, 0),
+        const Duration(seconds: 1),
+      );
+      await tester.pumpAndSettle();
+    }
+
+    await swipe('Berserk', -50);
+    expect(swipeButton, findsNothing);
+
+    await swipe('Berserk', -200);
+    expect(swipeButton, findsOneWidget);
+    await swipe('Frieren', -200);
+    expect(swipeButton, findsOneWidget);
+
+    // the open row closes on tap, it doesn't resume
+    await tester.tap(find.text('Frieren'), warnIfMissed: false);
+    await tester.pumpAndSettle();
+    expect(swipeButton, findsNothing);
+    expect(tester.takeException(), isNull);
+
+    await swipe('Berserk', -200);
+    await swipe('Berserk', 100);
+    expect(swipeButton, findsNothing);
+    expect(_titles(tester), hasLength(3));
+  });
+
+  testWidgets('scrolling closes the open row', (tester) async {
+    await _pump(tester, [for (var i = 0; i < 40; i++) _row('T$i')]);
+    await tester.fling(
+      find.byType(HistoryRow).at(1),
+      const Offset(-200, 0),
+      900,
+    );
+    await tester.pumpAndSettle();
+    expect(swipeButton, findsOneWidget);
+    await tester.drag(find.byType(CustomScrollView), const Offset(0, -60));
+    await tester.pumpAndSettle();
+    expect(swipeButton, findsNothing);
   });
 
   testWidgets('⋯ lists resume, detail, remove; its box is ≥ 44', (

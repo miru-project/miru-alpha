@@ -30,8 +30,8 @@ const _titleExtent = 56.0;
 ///
 /// Filter tiers: media type in the title bar (as on Favorites), then a
 /// scrolling rail of status and source pills with live counts. Tap resumes;
-/// long-press (⋯ on a row) lists the rest; swiping a row left removes, with
-/// undo.
+/// long-press (⋯ on a row) lists the rest; swiping a row left uncovers its
+/// remove button, which removes with undo.
 class HistoryMobileView extends HookConsumerWidget {
   const HistoryMobileView({super.key});
 
@@ -63,6 +63,7 @@ class HistoryMobileView extends HookConsumerWidget {
     final grid = useState(
       MiruSettings.getSetting<String>(SettingKey.historyLayout) == 'grid',
     );
+    final openRow = useValueNotifier<Object?>(null);
     void setGrid(bool value) {
       grid.value = value;
       MiruSettings.setSettingSync(
@@ -200,6 +201,7 @@ class HistoryMobileView extends HookConsumerWidget {
                   onResume: () => resume(item),
                   onMore: () => _showActions(context, ref, item),
                   onRemove: () => _remove(ref, item),
+                  openRow: openRow,
                 ),
                 _ => const SizedBox.shrink(),
               },

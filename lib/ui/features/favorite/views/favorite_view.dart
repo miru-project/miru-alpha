@@ -16,6 +16,7 @@ import 'package:miru_alpha/ui/features/history_favorite/shared/media_type_tabs.d
 import 'package:miru_alpha/ui/features/search/widget/search_field.dart';
 import 'package:miru_alpha/ui/features/search/widget/search_page_header.dart';
 import 'package:miru_alpha/utils/core/device_util.dart';
+import 'package:miru_alpha/ui/core/widget/swipe_reveal.dart';
 import 'package:miru_alpha/utils/core/i18n.dart';
 
 class FavoriteView extends ConsumerStatefulWidget {
@@ -29,6 +30,15 @@ class FavoriteView extends ConsumerStatefulWidget {
 }
 
 class _FavoriteViewState extends ConsumerState<FavoriteView> {
+  /// The tile showing its swipe action.
+  final _openTile = ValueNotifier<Object?>(null);
+
+  @override
+  void dispose() {
+    _openTile.dispose();
+    super.dispose();
+  }
+
   @override
   void initState() {
     super.initState();
@@ -78,25 +88,15 @@ class _FavoriteViewState extends ConsumerState<FavoriteView> {
     final hideTypeBadge = ref
         .watch(favoritePageProvider.select((s) => s.selectedTypes))
         .isNotEmpty;
-    return Dismissible(
+    return SwipeReveal(
       key: Key(favorite.id.toString()),
-      direction: DismissDirection.endToStart,
-      background: Container(
-        decoration: BoxDecoration(
-          color: context.theme.colors.destructive,
-          borderRadius: BorderRadius.circular(8),
-        ),
-        alignment: Alignment.centerRight,
-        padding: const EdgeInsets.only(right: 24),
-        child: Icon(
-          FLucideIcons.heartMinus,
-          color: context.theme.colors.background,
-        ),
-      ),
-      confirmDismiss: (_) async {
-        await _confirmDelete(context, favorite);
-        return false;
-      },
+      id: favorite,
+      openRow: _openTile,
+      icon: FLucideIcons.heartMinus,
+      label: 'common.remove'.i18n,
+      actionWidth: 72,
+      borderRadius: context.theme.style.borderRadius.md,
+      onAction: () => removeFavoriteWithUndo(ref, favorite),
       child: _FavoriteCard(
         title: favorite.title,
         // Subtitle is the AniList progress line only (e.g. "WATCHING · Ep

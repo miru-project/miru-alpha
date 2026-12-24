@@ -1,6 +1,7 @@
 import 'package:forui/forui.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:miru_alpha/ui/core/index.dart';
+import 'package:miru_alpha/ui/core/widget/swipe_reveal.dart';
 import 'package:miru_alpha/ui/features/download/downloads_adapters.dart';
 import 'package:miru_alpha/ui/features/download/downloads_models.dart';
 import 'package:miru_alpha/ui/features/history_favorite/shared/list_helpers.dart';
@@ -31,6 +32,7 @@ class OfflineEpisodeRow extends StatelessWidget {
     required this.onPause,
     required this.onSwitchSource,
     required this.onDelete,
+    required this.openRow,
     this.onEnterSelect,
     this.dragEnabled = false,
     this.showDivider = false,
@@ -49,6 +51,9 @@ class OfflineEpisodeRow extends StatelessWidget {
   final VoidCallback onPause;
   final VoidCallback onSwitchSource;
   final VoidCallback onDelete;
+
+  /// Which row shows its swipe action, shared by the list.
+  final ValueNotifier<Object?> openRow;
 
   /// Long-press sheet's "Select": enters selection mode with this row
   /// picked (the platform's long-press-to-select convention).
@@ -167,7 +172,8 @@ class OfflineEpisodeRow extends StatelessWidget {
     final watched = episode.watched ? Opacity(opacity: 0.75, child: row) : row;
 
     // The WHOLE tile is the target (mobile convention): tap runs the row's
-    // primary action, long-press opens every action, swipe left deletes.
+    // primary action, long-press opens every action, swipe left
+    // uncovers delete.
     // No per-row icon buttons — seven bare trash cans were seven chances
     // to delete by mistake, and they crowded the title.
     // FTappable (not a bare GestureDetector) for forui's pressed/focus
@@ -185,21 +191,13 @@ class OfflineEpisodeRow extends StatelessWidget {
       child: watched,
     );
     if (selectMode || dragEnabled) return tappable;
-    return Dismissible(
-      key: ValueKey('dismiss-${episode.id}'),
-      direction: DismissDirection.endToStart,
-      background: Container(
-        color: colors.destructive,
-        alignment: Alignment.centerRight,
-        padding: const EdgeInsets.only(right: 24),
-        child: Icon(FLucideIcons.trash2, color: colors.destructiveForeground),
-      ),
-      // The host removes the row (with an undo toast); the list rebuilds
-      // from data, so the dismissible itself never commits the removal.
-      confirmDismiss: (_) async {
-        onDelete();
-        return false;
-      },
+    return SwipeReveal(
+      id: episode.id,
+      openRow: openRow,
+      icon: FLucideIcons.trash2,
+      label: 'common.delete'.i18n,
+      // The host removes the row, with an undo toast.
+      onAction: onDelete,
       child: tappable,
     );
   }

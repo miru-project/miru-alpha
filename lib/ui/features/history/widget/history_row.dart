@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:miru_alpha/model/user_data.dart';
 import 'package:miru_alpha/provider/home/history_page_provider.dart';
 import 'package:miru_alpha/ui/core/widget/miru_tile.dart';
+import 'package:miru_alpha/ui/core/widget/swipe_reveal.dart';
 import 'package:miru_alpha/ui/features/download/widget/downloads_chrome.dart';
 import 'package:miru_alpha/ui/features/history/view_models/history_browse_view_model.dart';
 import 'package:miru_alpha/utils/core/i18n.dart';
@@ -19,6 +20,7 @@ class HistoryRow extends StatelessWidget {
     required this.onResume,
     required this.onMore,
     required this.onRemove,
+    required this.openRow,
   });
 
   final History item;
@@ -29,26 +31,21 @@ class HistoryRow extends StatelessWidget {
   final VoidCallback onMore;
   final VoidCallback onRemove;
 
+  /// Which row shows its swipe action, shared by the list.
+  final ValueNotifier<Object?> openRow;
+
   @override
   Widget build(BuildContext context) {
     final colors = context.theme.colors;
     final typography = context.theme.typography;
     final muted = typography.body.xs2.copyWith(color: colors.mutedForeground);
     final progress = historyProgress(item);
-    return Dismissible(
-      key: ValueKey(historySeriesKey(item)),
-      direction: DismissDirection.endToStart,
-      onDismissed: (_) => onRemove(),
-      background: Container(
-        color: colors.destructive,
-        alignment: Alignment.centerRight,
-        padding: const EdgeInsets.only(right: 24),
-        child: Icon(
-          FLucideIcons.trash2,
-          size: 20,
-          color: colors.destructiveForeground,
-        ),
-      ),
+    return SwipeReveal(
+      id: historySeriesKey(item),
+      openRow: openRow,
+      icon: FLucideIcons.trash2,
+      label: 'common.remove'.i18n,
+      onAction: onRemove,
       child: Row(
         children: [
           Expanded(
