@@ -272,6 +272,105 @@ void main() {
     expect(_names(c), ['B', 'C', 'A']);
   });
 
+  testWidgets('empty space after the last chip snaps to the end', (
+    tester,
+  ) async {
+    final (c, _) = await _pump(tester, ['A', 'B', 'C']);
+    final g = await _pickUp(tester, 'A');
+    final last = tester.getRect(find.text('C'));
+    await _glide(g, tester, Offset(370, last.center.dy));
+    await g.up();
+    await tester.pumpAndSettle();
+    expect(_names(c), ['B', 'C', 'A']);
+  });
+
+  testWidgets('dragged off the list → order springs back, nothing saved', (
+    tester,
+  ) async {
+    final (c, _) = await _pump(tester, ['A', 'B', 'C']);
+    final home = tester.getCenter(find.text('A'));
+    final g = await _pickUp(tester, 'A');
+    await _glide(g, tester, tester.getRect(find.text('C')).centerRight);
+    await _glide(g, tester, const Offset(200, 100));
+    await g.up();
+    await tester.pumpAndSettle();
+    expect(_names(c), ['A', 'B', 'C']);
+    expect(MiruSettings.getFavoriteGroupOrder(), isEmpty);
+    expect(tester.getCenter(find.text('A')), home);
+  });
+
+  testWidgets('a released chip slides from the finger into its gap', (
+    tester,
+  ) async {
+    await _pump(tester, ['A', 'B', 'C']);
+    final home = tester.getCenter(find.text('A'));
+    final g = await _pickUp(tester, 'A');
+    await g.moveBy(const Offset(14, 0));
+    await tester.pumpAndSettle();
+    await g.up();
+    await tester.pump();
+    await tester.pump();
+    expect(tester.getCenter(find.text('A')).dx, greaterThan(home.dx));
+    await tester.pumpAndSettle();
+    expect(tester.getCenter(find.text('A')), home);
+  });
+
+  testWidgets('system back leaves Edit first; barrier tap still closes', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(400, 900);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          favoritePageProvider.overrideWith(
+            () => _Fake(
+              FavoritePageState(
+                favorites: const [],
+                favoriteGroups: [_g('A')],
+                filteredFavorites: const [],
+                selectedFavoriteGroups: const [],
+              ),
+            ),
+          ),
+        ],
+        child: MaterialApp(
+          home: FTheme(
+            data: FThemeData(touch: true, colors: FColors.neutralLight),
+            child: Scaffold(
+              body: Builder(
+                builder: (context) => GestureDetector(
+                  onTap: () => showFavoriteGroupSheet(context),
+                  child: const Text('open'),
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+    Future<void> openInEdit() async {
+      await tester.tap(find.text('open'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('common.edit'));
+      await tester.pumpAndSettle();
+    }
+
+    await openInEdit();
+    await tester.binding.handlePopRoute();
+    await tester.pumpAndSettle();
+    expect(find.text('common.edit'), findsOneWidget); // Edit off, sheet open
+    await tester.binding.handlePopRoute();
+    await tester.pumpAndSettle();
+    expect(find.byType(FavoriteGroupSheet), findsNothing);
+
+    await openInEdit();
+    await tester.tapAt(const Offset(200, 200));
+    await tester.pumpAndSettle();
+    expect(find.byType(FavoriteGroupSheet), findsNothing);
+  });
+
   testWidgets('6-dot knob: drags at once (no hold); a tap still toggles', (
     tester,
   ) async {

@@ -45,8 +45,10 @@ Future<void> showFavoriteGroupSheet(BuildContext context) {
 /// Group manager: tap a chip to filter, hold + drag to reorder (others
 /// slide aside live, the list auto-scrolls at its edges) or onto the red
 /// zone that appears above the sheet to delete (undo toast). Releasing
-/// ends the drag mode. Header Edit is the tap-only twin (U-49): × on each
-/// chip. Screen readers get move / delete as custom actions.
+/// snaps the chip into its gap; off the list the order springs back.
+/// Header Edit is the tap-only twin (U-49): × on each chip; system back
+/// leaves it before closing the sheet. Screen readers get move / delete as
+/// custom actions.
 class FavoriteGroupSheet extends HookConsumerWidget {
   const FavoriteGroupSheet({super.key});
 
@@ -74,6 +76,8 @@ class FavoriteGroupSheet extends HookConsumerWidget {
     // Drag mode: the dragged key + the live order while the finger is down.
     final dragging = useState<String?>(null);
     final order = useState<List<String>?>(null);
+    // Last released chip + where, so it slides home from the finger.
+    final settle = useState<({String key, Offset from})?>(null);
     final zone = useMemoized(OverlayPortalController.new);
     final zoneBottom = useState(0.0);
     final sheetKey = useMemoized(GlobalKey.new);
@@ -81,7 +85,6 @@ class FavoriteGroupSheet extends HookConsumerWidget {
     final contentKey = useMemoized(GlobalKey.new);
     final chipKeys = useMemoized(() => <String, GlobalKey>{});
     final autoScroller = useRef<EdgeDraggingAutoScroller?>(null);
-    final pointer = useRef<Offset?>(null);
     // Chips present on open don't pop in; ones added later do.
     final initialKeys = useMemoized(
       () => {for (final g in groups) favoriteGroupKey(g.name)},
@@ -141,6 +144,7 @@ class FavoriteGroupSheet extends HookConsumerWidget {
     }
 
     void startDrag(String key) {
+      settle.value = null;
       dragging.value = key;
       order.value = [...byKey.keys];
       // Zone sits just above the sheet's top edge, in Overlay space.
@@ -162,8 +166,61 @@ class FavoriteGroupSheet extends HookConsumerWidget {
       }
     }
 
+    /// Settled (layout) rect of a chip: its [FlipSlide] root, whose own
+    /// slide transform is excluded — decisions never chase an animation.
+    Rect? layoutRect(String key) {
+      final box =
+          chipKeys[key]?.currentContext?.findRenderObject() as RenderBox?;
+      if (box == null || !box.hasSize) return null;
+      return box.localToGlobal(Offset.zero) & box.size;
+    }
+
+    /// Chip the finger points at: the one under it, else the nearest in its
+    /// row, else the list's near end — empty space snaps too. Null over the
+    /// dragged chip's own gap.
+    String? targetAt(Offset p, String dragged) {
+      if (layoutRect(dragged)?.contains(p) ?? false) return null;
+      final others = [
+        for (final k in order.value ?? const <String>[])
+          if (k != dragged)
+            if (layoutRect(k) case final rect?) (key: k, rect: rect),
+      ];
+      if (others.isEmpty) return null;
+      double gap(Rect r) => math.max(r.left - p.dx, p.dx - r.right);
+      final row = [
+        for (final o in others)
+          if (p.dy >= o.rect.top - _chipGap / 2 &&
+              p.dy <= o.rect.bottom + _chipGap / 2)
+            o,
+      ];
+      if (row.isNotEmpty) {
+        return row.reduce((a, b) => gap(b.rect) < gap(a.rect) ? b : a).key;
+      }
+      return (p.dy < others.first.rect.top ? others.first : others.last).key;
+    }
+
+    /// Live reorder with hysteresis: moving forward the finger must be past
+    /// the target's centre in reading order, backward before it. After a
+    /// move the dragged chip sits on the far side, so the same position
+    /// can't flip it back (no ping-pong between unequal widths / rows).
+    void hover(String dragged, String target, Offset p) {
+      final list = order.value;
+      final r = layoutRect(target);
+      if (list == null || r == null) return;
+      final from = list.indexOf(dragged);
+      final to = list.indexOf(target);
+      if (from < 0 || to < 0) return;
+      final after = p.dy > r.bottom || (p.dy >= r.top && p.dx > r.center.dx);
+      final before = p.dy < r.top || (p.dy <= r.bottom && p.dx < r.center.dx);
+      if (from < to ? !after : !before) return;
+      // Forward lands after the target, backward before it.
+      order.value = [...list]
+        ..removeAt(from)
+        ..insert(to, list[from]);
+      HapticFeedback.selectionClick();
+    }
+
     void updateDrag(Offset global) {
-      pointer.value = global;
       final scroller = autoScroller.value;
       final viewport =
           viewportKey.currentContext?.findRenderObject() as RenderBox?;
@@ -175,12 +232,24 @@ class FavoriteGroupSheet extends HookConsumerWidget {
         scroller.startAutoScrollIfNecessary(
           Rect.fromCenter(center: global, width: 8, height: 40),
         );
+        final key = dragging.value;
+        final target = key == null ? null : targetAt(global, key);
+        if (target != null) hover(key!, target, global);
       } else {
         scroller.stopAutoScroll();
+        // Off the list: a drop here (or a delete) keeps the saved order.
+        if (!listEquals(order.value, [...byKey.keys])) {
+          order.value = [...byKey.keys];
+        }
       }
     }
 
-    void endDrag() {
+    void endDrag(DraggableDetails details) {
+      final key = dragging.value;
+      final wrap = contentKey.currentContext?.findRenderObject() as RenderBox?;
+      if (key != null && wrap != null && !details.wasAccepted) {
+        settle.value = (key: key, from: wrap.globalToLocal(details.offset));
+      }
       autoScroller.value?.stopAutoScroll();
       autoScroller.value = null;
       final next = order.value;
@@ -194,37 +263,6 @@ class FavoriteGroupSheet extends HookConsumerWidget {
       order.value = null;
       dragging.value = null;
       zone.hide();
-    }
-
-    /// Settled (layout) rect of a chip: its [FlipSlide] root, whose own
-    /// slide transform is excluded — decisions never chase an animation.
-    Rect? layoutRect(String key) {
-      final box =
-          chipKeys[key]?.currentContext?.findRenderObject() as RenderBox?;
-      if (box == null || !box.hasSize) return null;
-      return box.localToGlobal(Offset.zero) & box.size;
-    }
-
-    /// Live reorder with hysteresis: moving forward the finger must be past
-    /// the target's centre in reading order, backward before it. After a
-    /// move the dragged chip sits on the far side, so the same position
-    /// can't flip it back (no ping-pong between unequal widths / rows).
-    void hover(String dragged, String target) {
-      final list = order.value;
-      final p = pointer.value;
-      final r = layoutRect(target);
-      if (list == null || p == null || r == null || dragged == target) return;
-      final from = list.indexOf(dragged);
-      final to = list.indexOf(target);
-      if (from < 0 || to < 0) return;
-      final after = p.dy > r.bottom || (p.dy >= r.top && p.dx > r.center.dx);
-      final before = p.dy < r.top || (p.dy <= r.bottom && p.dx < r.center.dx);
-      if (from < to ? !after : !before) return;
-      // Forward lands after the target, backward before it.
-      order.value = [...list]
-        ..removeAt(from)
-        ..insert(to, list[from]);
-      HapticFeedback.selectionClick();
     }
 
     final screenHeight = MediaQuery.sizeOf(context).height;
@@ -270,7 +308,9 @@ class FavoriteGroupSheet extends HookConsumerWidget {
       (screenHeight - bottomInset - MediaQuery.paddingOf(context).top) * 0.6,
     );
 
-    return OverlayPortal(
+    final inEdit = editing.value && groups.isNotEmpty;
+
+    final sheet = OverlayPortal(
       controller: zone,
       overlayChildBuilder: (_) => Positioned(
         left: 16,
@@ -321,6 +361,7 @@ class FavoriteGroupSheet extends HookConsumerWidget {
                             ? 'common.done'.i18n
                             : 'common.edit'.i18n,
                         icon: null,
+                        toggled: editing.value,
                         onPress: () => editing.value = !editing.value,
                       ),
               ),
@@ -400,8 +441,8 @@ class FavoriteGroupSheet extends HookConsumerWidget {
                         child: Builder(
                           key: contentKey,
                           builder: (context) => Wrap(
-                            spacing: 8,
-                            runSpacing: 8,
+                            spacing: _chipGap,
+                            runSpacing: _chipGap,
                             children: [
                               for (final (i, group) in shown.indexed)
                                 FlipSlide(
@@ -413,6 +454,11 @@ class FavoriteGroupSheet extends HookConsumerWidget {
                                   popIn: !initialKeys.contains(
                                     favoriteGroupKey(group.name),
                                   ),
+                                  settleFrom:
+                                      settle.value?.key ==
+                                          favoriteGroupKey(group.name)
+                                      ? settle.value!.from
+                                      : null,
                                   child: _DraggableChip(
                                     group: group,
                                     selected: selectedKeys.contains(
@@ -435,10 +481,6 @@ class FavoriteGroupSheet extends HookConsumerWidget {
                                         startDrag(favoriteGroupKey(group.name)),
                                     onDragUpdate: updateDrag,
                                     onDragEnd: endDrag,
-                                    onHover: (dragged) => hover(
-                                      dragged,
-                                      favoriteGroupKey(group.name),
-                                    ),
                                   ),
                                 ),
                             ],
@@ -515,8 +557,20 @@ class FavoriteGroupSheet extends HookConsumerWidget {
         ),
       ),
     );
+
+    return PopScope(
+      // System back leaves Edit first; barrier tap and swipe still close.
+      canPop: !inEdit,
+      onPopInvokedWithResult: (didPop, _) {
+        if (!didPop) editing.value = false;
+      },
+      child: sheet,
+    );
   }
 }
+
+/// Gap between chips, both axes.
+const _chipGap = 8.0;
 
 /// Label of a BROWSING chip (the dashboard's favorite-tag strip).
 ///
@@ -536,7 +590,7 @@ String favoriteGroupLabel(FavoriteGroup group, Set<String> hidden) {
 /// otherwise, so scrolling the list never starts a drag.
 const _editDragDelay = Duration(milliseconds: 150);
 
-/// One chip: drag source (long-press) and reorder target at once.
+/// One chip: drag source (long-press, or the knob at once).
 class _DraggableChip extends StatelessWidget {
   const _DraggableChip({
     required this.group,
@@ -551,7 +605,6 @@ class _DraggableChip extends StatelessWidget {
     required this.onDragStart,
     required this.onDragUpdate,
     required this.onDragEnd,
-    required this.onHover,
   });
 
   final FavoriteGroup group;
@@ -567,8 +620,7 @@ class _DraggableChip extends StatelessWidget {
   final ValueChanged<int> onMove;
   final VoidCallback onDragStart;
   final ValueChanged<Offset> onDragUpdate;
-  final VoidCallback onDragEnd;
-  final ValueChanged<String> onHover;
+  final ValueChanged<DraggableDetails> onDragEnd;
 
   @override
   Widget build(BuildContext context) {
@@ -589,57 +641,51 @@ class _DraggableChip extends StatelessWidget {
             child: Opacity(opacity: 0, child: chip),
           )
         : chip;
-    return DragTarget<String>(
-      onWillAcceptWithDetails: (_) => false,
-      onMove: (d) {
-        if (d.data != key) onHover(d.data);
+    return Semantics(
+      customSemanticsActions: {
+        if (!isFirst)
+          CustomSemanticsAction(label: 'favorite.move_earlier'.i18n): () =>
+              onMove(-1),
+        if (!isLast)
+          CustomSemanticsAction(label: 'favorite.move_later'.i18n): () =>
+              onMove(1),
+        CustomSemanticsAction(label: 'common.delete'.i18n): onDelete,
       },
-      builder: (context, _, _) => Semantics(
-        customSemanticsActions: {
-          if (!isFirst)
-            CustomSemanticsAction(label: 'favorite.move_earlier'.i18n): () =>
-                onMove(-1),
-          if (!isLast)
-            CustomSemanticsAction(label: 'favorite.move_later'.i18n): () =>
-                onMove(1),
-          CustomSemanticsAction(label: 'common.delete'.i18n): onDelete,
-        },
-        // Two ways to pick a chip up, one drag: the 6-dot knob grabs at
-        // once (a handle reads as "drag me"); anywhere else needs the
-        // long-press, so scrolling and tapping stay free.
-        child: Stack(
-          children: [
-            LongPressDraggable<String>(
+      // Two ways to pick a chip up, one drag: the 6-dot knob grabs at
+      // once (a handle reads as "drag me"); anywhere else needs the
+      // long-press, so scrolling and tapping stay free.
+      child: Stack(
+        children: [
+          LongPressDraggable<String>(
+            data: key,
+            delay: editing ? _editDragDelay : kLongPressTimeout,
+            hapticFeedbackOnStart: true,
+            onDragStarted: onDragStart,
+            onDragUpdate: (d) => onDragUpdate(d.globalPosition),
+            onDragEnd: onDragEnd,
+            feedback: _Lifted(child: chip),
+            child: face,
+          ),
+          Positioned(
+            left: 0,
+            top: 0,
+            bottom: 0,
+            width: _knobHit,
+            child: Draggable<String>(
               data: key,
-              delay: editing ? _editDragDelay : kLongPressTimeout,
-              hapticFeedbackOnStart: true,
-              onDragStarted: onDragStart,
+              // Translucent: a tap on the knob still reaches the chip.
+              hitTestBehavior: HitTestBehavior.translucent,
+              onDragStarted: () {
+                HapticFeedback.selectionClick();
+                onDragStart();
+              },
               onDragUpdate: (d) => onDragUpdate(d.globalPosition),
-              onDragEnd: (_) => onDragEnd(),
+              onDragEnd: onDragEnd,
               feedback: _Lifted(child: chip),
-              child: face,
+              child: const SizedBox.expand(),
             ),
-            Positioned(
-              left: 0,
-              top: 0,
-              bottom: 0,
-              width: _knobHit,
-              child: Draggable<String>(
-                data: key,
-                // Translucent: a tap on the knob still reaches the chip.
-                hitTestBehavior: HitTestBehavior.translucent,
-                onDragStarted: () {
-                  HapticFeedback.selectionClick();
-                  onDragStart();
-                },
-                onDragUpdate: (d) => onDragUpdate(d.globalPosition),
-                onDragEnd: (_) => onDragEnd(),
-                feedback: _Lifted(child: chip),
-                child: const SizedBox.expand(),
-              ),
-            ),
-          ],
-        ),
+          ),
+        ],
       ),
     );
   }
