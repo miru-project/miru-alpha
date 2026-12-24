@@ -8,18 +8,18 @@ part of 'home_shortcuts_provider.dart';
 
 // GENERATED CODE - DO NOT MODIFY BY HAND
 // ignore_for_file: type=lint, type=warning
-/// The user's Quick Access layout, slot order, persisted in settings.
-/// Always exactly [kHomeShortcutSlots] distinct shortcuts.
+/// The user's Quick Access tiles in order, persisted in settings. Distinct,
+/// [kHomeShortcutMin]..[kHomeShortcutMax] long.
 
 @ProviderFor(HomeShortcuts)
 final homeShortcutsProvider = HomeShortcutsProvider._();
 
-/// The user's Quick Access layout, slot order, persisted in settings.
-/// Always exactly [kHomeShortcutSlots] distinct shortcuts.
+/// The user's Quick Access tiles in order, persisted in settings. Distinct,
+/// [kHomeShortcutMin]..[kHomeShortcutMax] long.
 final class HomeShortcutsProvider
     extends $NotifierProvider<HomeShortcuts, List<HomeShortcut>> {
-  /// The user's Quick Access layout, slot order, persisted in settings.
-  /// Always exactly [kHomeShortcutSlots] distinct shortcuts.
+  /// The user's Quick Access tiles in order, persisted in settings. Distinct,
+  /// [kHomeShortcutMin]..[kHomeShortcutMax] long.
   HomeShortcutsProvider._()
     : super(
         from: null,
@@ -47,10 +47,10 @@ final class HomeShortcutsProvider
   }
 }
 
-String _$homeShortcutsHash() => r'7e54d524fd72280f7c81726e63ef40a7355b023e';
+String _$homeShortcutsHash() => r'474f347341c3eae83668c1caa149fe0cd556114a';
 
-/// The user's Quick Access layout, slot order, persisted in settings.
-/// Always exactly [kHomeShortcutSlots] distinct shortcuts.
+/// The user's Quick Access tiles in order, persisted in settings. Distinct,
+/// [kHomeShortcutMin]..[kHomeShortcutMax] long.
 
 abstract class _$HomeShortcuts extends $Notifier<List<HomeShortcut>> {
   List<HomeShortcut> build();
