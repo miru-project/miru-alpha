@@ -287,7 +287,7 @@ List<WidgetbookComponent> buildMobilePageComponents() => [
           WatchTrackerBar(
             trackers: [
               proto.Tracker()
-                ..provider = 'anilist'
+                ..provider = proto.TrackerProvider.TRACKER_PROVIDER_ANILIST
                 ..trackerId = '21',
             ],
           ),

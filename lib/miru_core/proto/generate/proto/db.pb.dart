@@ -3001,7 +3001,7 @@ class DeleteTrackerRequest extends $pb.GeneratedMessage {
   factory DeleteTrackerRequest({
     $core.String? package,
     $core.String? detailUrl,
-    $core.String? provider,
+    $1.TrackerProvider? provider,
   }) {
     final result = DeleteTrackerRequest._();
     if (package != null) result.package = package;
@@ -3025,7 +3025,8 @@ class DeleteTrackerRequest extends $pb.GeneratedMessage {
       createEmptyInstance: DeleteTrackerRequest.$_createMessage)
     ..aOS(1, _omitFieldNames ? '' : 'package')
     ..aOS(2, _omitFieldNames ? '' : 'detailUrl')
-    ..aOS(3, _omitFieldNames ? '' : 'provider')
+    ..aE<$1.TrackerProvider>(4, _omitFieldNames ? '' : 'provider',
+        enumValues: $1.TrackerProvider.values)
     ..hasRequiredFields = false;
 
   @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
@@ -3069,14 +3070,14 @@ class DeleteTrackerRequest extends $pb.GeneratedMessage {
   @$pb.TagNumber(2)
   void clearDetailUrl() => $_clearField(2);
 
-  @$pb.TagNumber(3)
-  $core.String get provider => $_getSZ(2);
-  @$pb.TagNumber(3)
-  set provider($core.String value) => $_setString(2, value);
-  @$pb.TagNumber(3)
+  @$pb.TagNumber(4)
+  $1.TrackerProvider get provider => $_getN(2);
+  @$pb.TagNumber(4)
+  set provider($1.TrackerProvider value) => $_setField(4, value);
+  @$pb.TagNumber(4)
   $core.bool hasProvider() => $_has(2);
-  @$pb.TagNumber(3)
-  void clearProvider() => $_clearField(3);
+  @$pb.TagNumber(4)
+  void clearProvider() => $_clearField(4);
 }
 
 class DeleteTrackerResponse extends $pb.GeneratedMessage {
@@ -3141,7 +3142,7 @@ class DeleteTrackerResponse extends $pb.GeneratedMessage {
 class DeleteTrackerByTrackerIdRequest extends $pb.GeneratedMessage {
   factory DeleteTrackerByTrackerIdRequest({
     $core.String? trackerId,
-    $core.String? provider,
+    $1.TrackerProvider? provider,
   }) {
     final result = DeleteTrackerByTrackerIdRequest._();
     if (trackerId != null) result.trackerId = trackerId;
@@ -3163,7 +3164,8 @@ class DeleteTrackerByTrackerIdRequest extends $pb.GeneratedMessage {
       package: const $pb.PackageName(_omitMessageNames ? '' : 'miru'),
       createEmptyInstance: DeleteTrackerByTrackerIdRequest.$_createMessage)
     ..aOS(1, _omitFieldNames ? '' : 'trackerId')
-    ..aOS(2, _omitFieldNames ? '' : 'provider')
+    ..aE<$1.TrackerProvider>(3, _omitFieldNames ? '' : 'provider',
+        enumValues: $1.TrackerProvider.values)
     ..hasRequiredFields = false;
 
   @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
@@ -3203,14 +3205,14 @@ class DeleteTrackerByTrackerIdRequest extends $pb.GeneratedMessage {
   @$pb.TagNumber(1)
   void clearTrackerId() => $_clearField(1);
 
-  @$pb.TagNumber(2)
-  $core.String get provider => $_getSZ(1);
-  @$pb.TagNumber(2)
-  set provider($core.String value) => $_setString(1, value);
-  @$pb.TagNumber(2)
+  @$pb.TagNumber(3)
+  $1.TrackerProvider get provider => $_getN(1);
+  @$pb.TagNumber(3)
+  set provider($1.TrackerProvider value) => $_setField(3, value);
+  @$pb.TagNumber(3)
   $core.bool hasProvider() => $_has(1);
-  @$pb.TagNumber(2)
-  void clearProvider() => $_clearField(2);
+  @$pb.TagNumber(3)
+  void clearProvider() => $_clearField(3);
 }
 
 class DeleteTrackerByTrackerIdResponse extends $pb.GeneratedMessage {

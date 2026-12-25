@@ -1,6 +1,8 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_hooks/flutter_hooks.dart';
 import 'package:forui/forui.dart';
+import 'package:miru_alpha/utils/tracking/tracker_record.dart';
+import 'package:miru_alpha/miru_core/proto/proto.dart' as proto;
 import 'package:miru_alpha/ui/core/widget/miru_dialog.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
 import 'package:miru_alpha/model/anilist_model.dart';
@@ -135,12 +137,12 @@ class AnilistSearchDialog extends HookConsumerWidget {
                           ),
                           onPress: () async {
                             final dState = ref.read(detailPr);
-                            final trackers = dState.detailInfo?.trackers ?? [];
-                            final existing = trackers
-                                .where(
-                                  (t) => t.provider.toLowerCase() == 'anilist',
-                                )
-                                .firstOrNull;
+                            final trackers =
+                                dState.detailInfo?.trackers ??
+                                <proto.Tracker>[];
+                            final existing = trackers.of(
+                              proto.TrackerProvider.TRACKER_PROVIDER_ANILIST,
+                            );
 
                             if (existing != null) {
                               // If exist, don't prompt user, just use the existing one and update ID
@@ -156,7 +158,7 @@ class AnilistSearchDialog extends HookConsumerWidget {
                                   ),
                                 );
                                 if (existing.hasScore()) {
-                                  notifier.setScore(existing.score.toDouble());
+                                  notifier.setScore(existing.score);
                                 }
 
                                 await notifier.saveProgress(

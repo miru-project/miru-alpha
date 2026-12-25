@@ -58,7 +58,7 @@ final class EpisodeNotifierProvider
   }
 }
 
-String _$episodeNotifierHash() => r'd999d47e595a7f9f705158e617f795deaf2b4b32';
+String _$episodeNotifierHash() => r'c11f7ce8bb87d5bd2c34420aa6c1244a37176cfb';
 
 final class EpisodeNotifierFamily extends $Family
     with

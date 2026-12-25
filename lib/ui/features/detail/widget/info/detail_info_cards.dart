@@ -2,16 +2,15 @@ import 'package:flutter_hooks/flutter_hooks.dart';
 import 'package:forui/forui.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:miru_alpha/miru_core/proto/proto.dart' as proto;
 import 'package:miru_alpha/model/extension_meta_data.dart';
 import 'package:miru_alpha/model/index.dart';
 import 'package:miru_alpha/provider/detial_provider.dart';
-import 'package:miru_alpha/provider/tracking/anilist_track_page_provider.dart';
 import 'package:miru_alpha/ui/features/detail/widget/cast/cast_panel.dart';
 import 'package:miru_alpha/ui/features/detail/widget/info/detail_info_card.dart';
+import 'package:miru_alpha/ui/features/detail/widget/tracking/title_trackers.dart';
 import 'package:miru_alpha/ui/features/detail/widget/tracking/tracker_panel.dart';
 import 'package:miru_alpha/ui/features/detail/widget/tracking/tracker_service.dart';
-import 'package:miru_alpha/ui/features/detail/widget/tracking/tracker_service_row.dart';
+import 'package:miru_alpha/provider/tracking/tracker_provider.dart';
 import 'package:miru_alpha/utils/core/i18n.dart';
 
 enum _Panel { tracking, cast }
@@ -34,24 +33,53 @@ class DetailInfoCards extends HookConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final open = useState<_Panel?>(null);
-    final service = anilistTrackerService(
-      ref.watch(detailPr.select((s) => s.detailInfo?.trackers)) ??
-          const <proto.Tracker>[],
+    // Once opened, asked and kept until the page goes.
+    final opened = useState(false);
+    final (anilist: service, :listed) = useTitleTrackers(
+      ref,
+      detailPr: detailPr,
+      type: meta.type,
+      title: detail.title,
+      opened: opened.value,
     );
     final cast = ref.watch(
       detailPr.select((s) => s.tmdbDetail?.casts.length ?? 0),
     );
-    void toggle(_Panel panel) =>
-        open.value = open.value == panel ? null : panel;
+    void toggle(_Panel panel) {
+      if (panel == _Panel.tracking) opened.value = true;
+      open.value = open.value == panel ? null : panel;
+    }
+
+    final lists = [
+      for (final t in listed)
+        if (t.saved != null) t.tracker.name,
+    ];
+    final on = [
+      // Half a phone holds two services by name only.
+      if (service.isLinked) lists.isEmpty ? _progress(service) : service.label,
+      ...lists,
+    ];
 
     final cards = [
       DetailInfoCard(
-        mark: const AnilistMark(),
-        // By name: "Tracking" alone does not say where.
-        label: service.label,
-        state: service.isLinked
-            ? _progress(ref, service, open: open.value == _Panel.tracking)
-            : 'tracking.off'.i18n,
+        mark: Icon(
+          FLucideIcons.listChecks,
+          size: 18,
+          color: context.theme.colors.mutedForeground,
+        ),
+        label: 'tracking.name'.i18n,
+        // Not linked, it names the services: "Tracking" does not say where.
+        state:
+            (on.isNotEmpty
+                    ? on
+                    : [
+                        for (final t in trackersFor(
+                          ref.watch(trackersProvider),
+                          meta.type,
+                        ))
+                          t.name,
+                      ])
+                .join(', '),
         open: open.value == _Panel.tracking,
         onPress: () => toggle(_Panel.tracking),
       ),
@@ -102,6 +130,7 @@ class DetailInfoCards extends HookConsumerWidget {
                       detailUrl: detailUrl,
                       detailPr: detailPr,
                       service: service,
+                      listed: listed,
                     )
                   : CastPanel(detailPr: detailPr, mediaTitle: detail.title),
             ),
@@ -111,20 +140,11 @@ class DetailInfoCards extends HookConsumerWidget {
     );
   }
 
-  /// Open, the same live number the panel shows; closed, the saved one,
-  /// without asking AniList.
-  String _progress(
-    WidgetRef ref,
-    TrackerService service, {
-    required bool open,
-  }) {
-    final id = open ? int.tryParse(service.trackerId ?? '') : null;
-    final live = id == null ? null : ref.watch(anilistTrackPageProvider(id));
-    final loaded = live?.isLoading == false ? live : null;
-    final n = loaded?.progress ?? service.progress;
-    final total = loaded?.totalProgress ?? service.totalProgress;
+  /// The saved number: it follows AniList's own.
+  static String _progress(TrackerService service) {
+    final (n, total) = (service.progress, service.totalProgress);
     return [
-      'tracking.name'.i18n,
+      service.label,
       if (total > 0) '$n/$total' else if (n > 0) '$n',
     ].join(' · ');
   }

@@ -54,4 +54,7 @@ abstract class DomainTrackingEntry with _$DomainTrackingEntry {
   }) = _DomainTrackingEntry;
 }
 
+/// Where one title stands: the lists it is on, and the user's score.
+typedef TitleLists = ({Set<TrackingList> lists, double? score});
+
 typedef TrackingLists = Map<TrackingList, List<DomainTrackingEntry>>;

@@ -805,14 +805,25 @@ const DeleteTrackerRequest$json = {
   '2': [
     {'1': 'package', '3': 1, '4': 1, '5': 9, '10': 'package'},
     {'1': 'detail_url', '3': 2, '4': 1, '5': 9, '10': 'detailUrl'},
-    {'1': 'provider', '3': 3, '4': 1, '5': 9, '10': 'provider'},
+    {
+      '1': 'provider',
+      '3': 4,
+      '4': 1,
+      '5': 14,
+      '6': '.miru.TrackerProvider',
+      '10': 'provider'
+    },
+  ],
+  '9': [
+    {'1': 3, '2': 4},
   ],
 };
 
 /// Descriptor for `DeleteTrackerRequest`. Decode as a `google.protobuf.DescriptorProto`.
 final $typed_data.Uint8List deleteTrackerRequestDescriptor = $convert.base64Decode(
     'ChREZWxldGVUcmFja2VyUmVxdWVzdBIYCgdwYWNrYWdlGAEgASgJUgdwYWNrYWdlEh0KCmRldG'
-    'FpbF91cmwYAiABKAlSCWRldGFpbFVybBIaCghwcm92aWRlchgDIAEoCVIIcHJvdmlkZXI=');
+    'FpbF91cmwYAiABKAlSCWRldGFpbFVybBIxCghwcm92aWRlchgEIAEoDjIVLm1pcnUuVHJhY2tl'
+    'clByb3ZpZGVyUghwcm92aWRlckoECAMQBA==');
 
 @$core.Deprecated('Use deleteTrackerResponseDescriptor instead')
 const DeleteTrackerResponse$json = {
@@ -832,7 +843,17 @@ const DeleteTrackerByTrackerIdRequest$json = {
   '1': 'DeleteTrackerByTrackerIdRequest',
   '2': [
     {'1': 'tracker_id', '3': 1, '4': 1, '5': 9, '10': 'trackerId'},
-    {'1': 'provider', '3': 2, '4': 1, '5': 9, '10': 'provider'},
+    {
+      '1': 'provider',
+      '3': 3,
+      '4': 1,
+      '5': 14,
+      '6': '.miru.TrackerProvider',
+      '10': 'provider'
+    },
+  ],
+  '9': [
+    {'1': 2, '2': 3},
   ],
 };
 
@@ -840,7 +861,8 @@ const DeleteTrackerByTrackerIdRequest$json = {
 final $typed_data.Uint8List deleteTrackerByTrackerIdRequestDescriptor =
     $convert.base64Decode(
         'Ch9EZWxldGVUcmFja2VyQnlUcmFja2VySWRSZXF1ZXN0Eh0KCnRyYWNrZXJfaWQYASABKAlSCX'
-        'RyYWNrZXJJZBIaCghwcm92aWRlchgCIAEoCVIIcHJvdmlkZXI=');
+        'RyYWNrZXJJZBIxCghwcm92aWRlchgDIAEoDjIVLm1pcnUuVHJhY2tlclByb3ZpZGVyUghwcm92'
+        'aWRlckoECAIQAw==');
 
 @$core.Deprecated('Use deleteTrackerByTrackerIdResponseDescriptor instead')
 const DeleteTrackerByTrackerIdResponse$json = {

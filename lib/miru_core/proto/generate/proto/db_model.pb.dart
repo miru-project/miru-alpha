@@ -15,7 +15,11 @@ import 'dart:core' as $core;
 import 'package:fixnum/fixnum.dart' as $fixnum;
 import 'package:protobuf/protobuf.dart' as $pb;
 
+import 'db_model.pbenum.dart';
+
 export 'package:protobuf/protobuf.dart' show GeneratedMessageGenericExtensions;
+
+export 'db_model.pbenum.dart';
 
 /// DB - Detail
 class Detail extends $pb.GeneratedMessage {
@@ -192,24 +196,26 @@ class Tracker extends $pb.GeneratedMessage {
   factory Tracker({
     $core.int? id,
     $core.String? trackerId,
-    $core.String? provider,
     $core.String? status,
-    $core.int? score,
     $core.int? progress,
     $fixnum.Int64? startDate,
     $fixnum.Int64? finishDate,
     $core.int? totalProgress,
+    TrackerProvider? provider,
+    $core.double? score,
+    $core.Iterable<$core.String>? lists,
   }) {
     final result = Tracker._();
     if (id != null) result.id = id;
     if (trackerId != null) result.trackerId = trackerId;
-    if (provider != null) result.provider = provider;
     if (status != null) result.status = status;
-    if (score != null) result.score = score;
     if (progress != null) result.progress = progress;
     if (startDate != null) result.startDate = startDate;
     if (finishDate != null) result.finishDate = finishDate;
     if (totalProgress != null) result.totalProgress = totalProgress;
+    if (provider != null) result.provider = provider;
+    if (score != null) result.score = score;
+    if (lists != null) result.lists.addAll(lists);
     return result;
   }
 
@@ -228,13 +234,15 @@ class Tracker extends $pb.GeneratedMessage {
       createEmptyInstance: Tracker.$_createMessage)
     ..aI(1, _omitFieldNames ? '' : 'id')
     ..aOS(2, _omitFieldNames ? '' : 'trackerId')
-    ..aOS(3, _omitFieldNames ? '' : 'provider')
     ..aOS(4, _omitFieldNames ? '' : 'status')
-    ..aI(5, _omitFieldNames ? '' : 'score')
     ..aI(6, _omitFieldNames ? '' : 'progress')
     ..aInt64(7, _omitFieldNames ? '' : 'startDate')
     ..aInt64(8, _omitFieldNames ? '' : 'finishDate')
     ..aI(9, _omitFieldNames ? '' : 'totalProgress')
+    ..aE<TrackerProvider>(10, _omitFieldNames ? '' : 'provider',
+        enumValues: TrackerProvider.values)
+    ..aD(11, _omitFieldNames ? '' : 'score')
+    ..pPS(12, _omitFieldNames ? '' : 'lists')
     ..hasRequiredFields = false;
 
   @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
@@ -266,6 +274,7 @@ class Tracker extends $pb.GeneratedMessage {
   @$pb.TagNumber(1)
   void clearId() => $_clearField(1);
 
+  /// The title's id there; "tv/1396" where kinds count separately (TMDB)
   @$pb.TagNumber(2)
   $core.String get trackerId => $_getSZ(1);
   @$pb.TagNumber(2)
@@ -275,68 +284,73 @@ class Tracker extends $pb.GeneratedMessage {
   @$pb.TagNumber(2)
   void clearTrackerId() => $_clearField(2);
 
-  @$pb.TagNumber(3)
-  $core.String get provider => $_getSZ(2);
-  @$pb.TagNumber(3)
-  set provider($core.String value) => $_setString(2, value);
-  @$pb.TagNumber(3)
-  $core.bool hasProvider() => $_has(2);
-  @$pb.TagNumber(3)
-  void clearProvider() => $_clearField(3);
-
+  /// Empty for services without one
   @$pb.TagNumber(4)
-  $core.String get status => $_getSZ(3);
+  $core.String get status => $_getSZ(2);
   @$pb.TagNumber(4)
-  set status($core.String value) => $_setString(3, value);
+  set status($core.String value) => $_setString(2, value);
   @$pb.TagNumber(4)
-  $core.bool hasStatus() => $_has(3);
+  $core.bool hasStatus() => $_has(2);
   @$pb.TagNumber(4)
   void clearStatus() => $_clearField(4);
 
-  @$pb.TagNumber(5)
-  $core.int get score => $_getIZ(4);
-  @$pb.TagNumber(5)
-  set score($core.int value) => $_setSignedInt32(4, value);
-  @$pb.TagNumber(5)
-  $core.bool hasScore() => $_has(4);
-  @$pb.TagNumber(5)
-  void clearScore() => $_clearField(5);
-
   @$pb.TagNumber(6)
-  $core.int get progress => $_getIZ(5);
+  $core.int get progress => $_getIZ(3);
   @$pb.TagNumber(6)
-  set progress($core.int value) => $_setSignedInt32(5, value);
+  set progress($core.int value) => $_setSignedInt32(3, value);
   @$pb.TagNumber(6)
-  $core.bool hasProgress() => $_has(5);
+  $core.bool hasProgress() => $_has(3);
   @$pb.TagNumber(6)
   void clearProgress() => $_clearField(6);
 
   @$pb.TagNumber(7)
-  $fixnum.Int64 get startDate => $_getI64(6);
+  $fixnum.Int64 get startDate => $_getI64(4);
   @$pb.TagNumber(7)
-  set startDate($fixnum.Int64 value) => $_setInt64(6, value);
+  set startDate($fixnum.Int64 value) => $_setInt64(4, value);
   @$pb.TagNumber(7)
-  $core.bool hasStartDate() => $_has(6);
+  $core.bool hasStartDate() => $_has(4);
   @$pb.TagNumber(7)
   void clearStartDate() => $_clearField(7);
 
   @$pb.TagNumber(8)
-  $fixnum.Int64 get finishDate => $_getI64(7);
+  $fixnum.Int64 get finishDate => $_getI64(5);
   @$pb.TagNumber(8)
-  set finishDate($fixnum.Int64 value) => $_setInt64(7, value);
+  set finishDate($fixnum.Int64 value) => $_setInt64(5, value);
   @$pb.TagNumber(8)
-  $core.bool hasFinishDate() => $_has(7);
+  $core.bool hasFinishDate() => $_has(5);
   @$pb.TagNumber(8)
   void clearFinishDate() => $_clearField(8);
 
   @$pb.TagNumber(9)
-  $core.int get totalProgress => $_getIZ(8);
+  $core.int get totalProgress => $_getIZ(6);
   @$pb.TagNumber(9)
-  set totalProgress($core.int value) => $_setSignedInt32(8, value);
+  set totalProgress($core.int value) => $_setSignedInt32(6, value);
   @$pb.TagNumber(9)
-  $core.bool hasTotalProgress() => $_has(8);
+  $core.bool hasTotalProgress() => $_has(6);
   @$pb.TagNumber(9)
   void clearTotalProgress() => $_clearField(9);
+
+  @$pb.TagNumber(10)
+  TrackerProvider get provider => $_getN(7);
+  @$pb.TagNumber(10)
+  set provider(TrackerProvider value) => $_setField(10, value);
+  @$pb.TagNumber(10)
+  $core.bool hasProvider() => $_has(7);
+  @$pb.TagNumber(10)
+  void clearProvider() => $_clearField(10);
+
+  @$pb.TagNumber(11)
+  $core.double get score => $_getN(8);
+  @$pb.TagNumber(11)
+  set score($core.double value) => $_setDouble(8, value);
+  @$pb.TagNumber(11)
+  $core.bool hasScore() => $_has(8);
+  @$pb.TagNumber(11)
+  void clearScore() => $_clearField(11);
+
+  /// Lists the title is on, for services that keep lists: watchlist, favorite
+  @$pb.TagNumber(12)
+  $pb.PbList<$core.String> get lists => $_getList(9);
 }
 
 /// DB - Favorite

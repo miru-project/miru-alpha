@@ -220,6 +220,16 @@ class TMDBProvider {
     );
   }
 
+  /// Which of the user's lists one title is on, and its rating.
+  static Future<Map<String, dynamic>> getTitleState(
+    DomainTrackingAccount account,
+    TrackingMedia media,
+    int id,
+  ) => _userSend(
+    'GET',
+    '/${media.name}/$id/account_states?session_id=${account.session}',
+  );
+
   /// Puts a title on [list] (`watchlist` / `favorite`) or takes it off.
   static Future<void> setOnList(
     DomainTrackingAccount account,

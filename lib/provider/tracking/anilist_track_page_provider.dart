@@ -2,6 +2,7 @@ import 'dart:convert';
 
 import 'package:miru_alpha/model/anilist_model.dart';
 import 'package:miru_alpha/utils/tracking/anilist_provider.dart';
+import 'package:miru_alpha/utils/tracking/tracker_record.dart';
 import 'package:miru_alpha/ui/core/core/toast.dart';
 import 'package:riverpod_annotation/riverpod_annotation.dart';
 import 'package:miru_alpha/miru_core/grpc_client.dart';
@@ -12,6 +13,9 @@ part 'anilist_track_page_provider.g.dart';
 class AnilistTrackPageState {
   final bool isLoading;
   final bool isSaving;
+
+  /// [entry] is what AniList says now, not a copy from earlier.
+  final bool fresh;
   final AnilistMedia? media;
   final AnilistEntry? entry;
   final AnilistMediaListStatus status;
@@ -24,6 +28,7 @@ class AnilistTrackPageState {
   AnilistTrackPageState({
     this.isLoading = true,
     this.isSaving = false,
+    this.fresh = false,
     this.media,
     this.entry,
     this.status = AnilistMediaListStatus.current,
@@ -35,6 +40,7 @@ class AnilistTrackPageState {
   AnilistTrackPageState copyWith({
     bool? isLoading,
     bool? isSaving,
+    bool? fresh,
     Object? media = undefined,
     Object? entry = undefined,
     AnilistMediaListStatus? status,
@@ -45,6 +51,7 @@ class AnilistTrackPageState {
     return AnilistTrackPageState(
       isLoading: isLoading ?? this.isLoading,
       isSaving: isSaving ?? this.isSaving,
+      fresh: fresh ?? this.fresh,
       media: media == undefined ? this.media : media as AnilistMedia?,
       entry: entry == undefined ? this.entry : entry as AnilistEntry?,
       status: status ?? this.status,
@@ -71,6 +78,7 @@ class AnilistTrackPage extends _$AnilistTrackPage {
           ..provider = 'anilist',
       );
 
+      if (!ref.mounted) return;
       if (cache.hasTrack() && cache.track.data.isNotEmpty) {
         final cachedMedia = AnilistMedia.fromJson(
           jsonDecode(cache.track.data) as Map<String, dynamic>,
@@ -101,10 +109,17 @@ class AnilistTrackPage extends _$AnilistTrackPage {
     }
   }
 
-  Future<void> _fetchFromAniList() async {
+  /// False when AniList couldn't be asked.
+  Future<bool> _fetchFromAniList() async {
     try {
       final res = await AniListProvider.getMediaList(mediaId);
-      final newState = state.copyWith(isLoading: false, media: res);
+      if (!ref.mounted) return true;
+      final newState = state.copyWith(
+        isLoading: false,
+        fresh: true,
+        media: res,
+        entry: res.mediaListEntry,
+      );
 
       if (res.mediaListEntry != null) {
         state = newState.copyWith(
@@ -120,16 +135,26 @@ class AnilistTrackPage extends _$AnilistTrackPage {
         state = newState;
       }
 
+      await _cache(res);
+      return true;
+    } catch (e) {
+      // Cached media stays; without one the page shows its error, not a spinner
+      if (ref.mounted) state = state.copyWith(isLoading: false);
+      return false;
+    }
+  }
+
+  Future<void> _cache(AnilistMedia media) async {
+    try {
       await MiruGrpcClient.dbClient.putTrack(
         proto.PutTrackRequest()
           ..trackingId = mediaId.toString()
           ..provider = 'anilist'
-          ..mediaType = res.type ?? ''
-          ..data = jsonEncode(res.toJson()),
+          ..mediaType = media.type ?? ''
+          ..data = jsonEncode(media.toJson()),
       );
     } catch (e) {
-      // Cached media stays; without one the page shows its error, not a spinner
-      if (ref.mounted) state = state.copyWith(isLoading: false);
+      // Only a copy.
     }
   }
 
@@ -137,12 +162,9 @@ class AnilistTrackPage extends _$AnilistTrackPage {
     state = state.copyWith(status: s);
   }
 
-  /// Re-reads the entry from AniList (and the local cache) without writing
-  /// anything back — the detail page's "Sync All" action.
-  Future<void> refresh() async {
-    state = state.copyWith(isLoading: true);
-    await _loadData();
-  }
+  /// Asks AniList again; what is shown stays until the answer. False when it
+  /// couldn't be asked.
+  Future<bool> refresh() => _fetchFromAniList();
 
   void setProgress(int p) {
     state = state.copyWith(progress: p);
@@ -167,7 +189,7 @@ class AnilistTrackPage extends _$AnilistTrackPage {
       );
 
       // Refresh cache from AniList to get latest entry state
-      await _fetchFromAniList();
+      final fetched = await _fetchFromAniList();
 
       // Opened from the list: no detail to link.
       if (detailUrl.isNotEmpty) {
@@ -176,14 +198,7 @@ class AnilistTrackPage extends _$AnilistTrackPage {
             proto.UpsertTrackerRequest()
               ..package = package
               ..detailUrl = detailUrl
-              ..tracker = (proto.Tracker()
-                ..trackerId = mediaId.toString()
-                ..provider = 'anilist'
-                ..status = AniListProvider.mediaListStatusToQuery(state.status)
-                ..progress = state.progress
-                ..score = state.score.toInt()
-                ..totalProgress =
-                    state.media?.episodes ?? state.media?.chapters ?? 0),
+              ..tracker = _record(fetched: fetched),
           );
         } catch (e) {
           showSimpleToast('Failed to save to local database');
@@ -198,6 +213,22 @@ class AnilistTrackPage extends _$AnilistTrackPage {
     }
   }
 
+  /// What was just sent, when the answer to it didn't arrive.
+  proto.Tracker _record({required bool fetched}) {
+    final media = state.media;
+    if (fetched && media != null && state.entry != null) {
+      return anilistRecord(media, state.entry!);
+    }
+    final record = proto.Tracker()
+      ..trackerId = '$mediaId'
+      ..provider = .TRACKER_PROVIDER_ANILIST
+      ..status = AniListProvider.mediaListStatusToQuery(state.status)
+      ..progress = state.progress
+      ..totalProgress = media?.episodes ?? media?.chapters ?? 0;
+    if (state.score > 0) record.score = state.score;
+    return record;
+  }
+
   Future<bool> unlinkTracker({
     required String detailUrl,
     required String package,
@@ -208,7 +239,7 @@ class AnilistTrackPage extends _$AnilistTrackPage {
         proto.DeleteTrackerRequest()
           ..package = package
           ..detailUrl = detailUrl
-          ..provider = 'anilist',
+          ..provider = .TRACKER_PROVIDER_ANILIST,
       );
       state = state.copyWith(isSaving: false, entry: null);
       return true;
@@ -231,7 +262,7 @@ class AnilistTrackPage extends _$AnilistTrackPage {
           proto.DeleteTrackerRequest()
             ..package = package
             ..detailUrl = detailUrl
-            ..provider = 'anilist',
+            ..provider = .TRACKER_PROVIDER_ANILIST,
         );
       }
 
@@ -242,7 +273,7 @@ class AnilistTrackPage extends _$AnilistTrackPage {
       await MiruGrpcClient.dbClient.deleteTrackerByTrackerId(
         proto.DeleteTrackerByTrackerIdRequest()
           ..trackerId = mediaId.toString()
-          ..provider = 'anilist',
+          ..provider = .TRACKER_PROVIDER_ANILIST,
       );
 
       state = state.copyWith(isSaving: false, entry: null);

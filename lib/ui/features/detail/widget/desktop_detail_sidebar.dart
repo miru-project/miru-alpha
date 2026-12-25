@@ -3,6 +3,7 @@ import 'package:flutter_hooks/flutter_hooks.dart';
 import 'package:forui/forui.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:miru_alpha/utils/tracking/tracker_record.dart';
 import 'package:miru_alpha/model/extension_meta_data.dart';
 import 'package:miru_alpha/model/index.dart';
 import 'package:miru_alpha/miru_core/proto/proto.dart' as proto;
@@ -27,8 +28,7 @@ class _AnilistTracking {
     required this.detailPr,
   }) : tracker = ref
            .watch(detailPr.select((s) => s.detailInfo?.trackers))
-           ?.where((t) => t.provider.toLowerCase() == 'anilist')
-           .firstOrNull;
+           ?.of(proto.TrackerProvider.TRACKER_PROVIDER_ANILIST);
 
   final Detail detail;
   final ExtensionMeta meta;

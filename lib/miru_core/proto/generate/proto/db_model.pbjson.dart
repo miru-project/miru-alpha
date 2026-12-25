@@ -15,6 +15,21 @@ import 'dart:convert' as $convert;
 import 'dart:core' as $core;
 import 'dart:typed_data' as $typed_data;
 
+@$core.Deprecated('Use trackerProviderDescriptor instead')
+const TrackerProvider$json = {
+  '1': 'TrackerProvider',
+  '2': [
+    {'1': 'TRACKER_PROVIDER_UNSPECIFIED', '2': 0},
+    {'1': 'TRACKER_PROVIDER_ANILIST', '2': 1},
+    {'1': 'TRACKER_PROVIDER_TMDB', '2': 2},
+  ],
+};
+
+/// Descriptor for `TrackerProvider`. Decode as a `google.protobuf.EnumDescriptorProto`.
+final $typed_data.Uint8List trackerProviderDescriptor = $convert.base64Decode(
+    'Cg9UcmFja2VyUHJvdmlkZXISIAocVFJBQ0tFUl9QUk9WSURFUl9VTlNQRUNJRklFRBAAEhwKGF'
+    'RSQUNLRVJfUFJPVklERVJfQU5JTElTVBABEhkKFVRSQUNLRVJfUFJPVklERVJfVE1EQhAC');
+
 @$core.Deprecated('Use detailDescriptor instead')
 const Detail$json = {
   '1': 'Detail',
@@ -100,9 +115,17 @@ const Tracker$json = {
   '2': [
     {'1': 'id', '3': 1, '4': 1, '5': 5, '10': 'id'},
     {'1': 'tracker_id', '3': 2, '4': 1, '5': 9, '10': 'trackerId'},
-    {'1': 'provider', '3': 3, '4': 1, '5': 9, '10': 'provider'},
+    {
+      '1': 'provider',
+      '3': 10,
+      '4': 1,
+      '5': 14,
+      '6': '.miru.TrackerProvider',
+      '10': 'provider'
+    },
     {'1': 'status', '3': 4, '4': 1, '5': 9, '10': 'status'},
-    {'1': 'score', '3': 5, '4': 1, '5': 5, '9': 0, '10': 'score', '17': true},
+    {'1': 'score', '3': 11, '4': 1, '5': 1, '9': 0, '10': 'score', '17': true},
+    {'1': 'lists', '3': 12, '4': 3, '5': 9, '10': 'lists'},
     {'1': 'progress', '3': 6, '4': 1, '5': 5, '10': 'progress'},
     {
       '1': 'start_date',
@@ -138,17 +161,22 @@ const Tracker$json = {
     {'1': '_finish_date'},
     {'1': '_total_progress'},
   ],
+  '9': [
+    {'1': 3, '2': 4},
+    {'1': 5, '2': 6},
+  ],
 };
 
 /// Descriptor for `Tracker`. Decode as a `google.protobuf.DescriptorProto`.
 final $typed_data.Uint8List trackerDescriptor = $convert.base64Decode(
     'CgdUcmFja2VyEg4KAmlkGAEgASgFUgJpZBIdCgp0cmFja2VyX2lkGAIgASgJUgl0cmFja2VySW'
-    'QSGgoIcHJvdmlkZXIYAyABKAlSCHByb3ZpZGVyEhYKBnN0YXR1cxgEIAEoCVIGc3RhdHVzEhkK'
-    'BXNjb3JlGAUgASgFSABSBXNjb3JliAEBEhoKCHByb2dyZXNzGAYgASgFUghwcm9ncmVzcxIiCg'
-    'pzdGFydF9kYXRlGAcgASgDSAFSCXN0YXJ0RGF0ZYgBARIkCgtmaW5pc2hfZGF0ZRgIIAEoA0gC'
-    'UgpmaW5pc2hEYXRliAEBEioKDnRvdGFsX3Byb2dyZXNzGAkgASgFSANSDXRvdGFsUHJvZ3Jlc3'
-    'OIAQFCCAoGX3Njb3JlQg0KC19zdGFydF9kYXRlQg4KDF9maW5pc2hfZGF0ZUIRCg9fdG90YWxf'
-    'cHJvZ3Jlc3M=');
+    'QSMQoIcHJvdmlkZXIYCiABKA4yFS5taXJ1LlRyYWNrZXJQcm92aWRlclIIcHJvdmlkZXISFgoG'
+    'c3RhdHVzGAQgASgJUgZzdGF0dXMSGQoFc2NvcmUYCyABKAFIAFIFc2NvcmWIAQESFAoFbGlzdH'
+    'MYDCADKAlSBWxpc3RzEhoKCHByb2dyZXNzGAYgASgFUghwcm9ncmVzcxIiCgpzdGFydF9kYXRl'
+    'GAcgASgDSAFSCXN0YXJ0RGF0ZYgBARIkCgtmaW5pc2hfZGF0ZRgIIAEoA0gCUgpmaW5pc2hEYX'
+    'RliAEBEioKDnRvdGFsX3Byb2dyZXNzGAkgASgFSANSDXRvdGFsUHJvZ3Jlc3OIAQFCCAoGX3Nj'
+    'b3JlQg0KC19zdGFydF9kYXRlQg4KDF9maW5pc2hfZGF0ZUIRCg9fdG90YWxfcHJvZ3Jlc3NKBA'
+    'gDEARKBAgFEAY=');
 
 @$core.Deprecated('Use favoriteDescriptor instead')
 const Favorite$json = {

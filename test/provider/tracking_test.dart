@@ -131,6 +131,22 @@ void main() {
     expect(ids, [...ids]..sort());
   });
 
+  test('TMDB: one title: its lists, and a rating that may be false', () {
+    final none = TmdbTracker.toTitleLists({
+      'watchlist': true,
+      'favorite': false,
+      'rated': false,
+    });
+    expect((none.lists.single, none.score), (TrackingList.watchlist, null));
+    final rated = TmdbTracker.toTitleLists({
+      'watchlist': false,
+      'favorite': true,
+      'rated': {'value': 8},
+    });
+    expect(rated.lists, {TrackingList.favorite, TrackingList.rated});
+    expect(rated.score, 8.0);
+  });
+
   test('browse: query counts every list, pick narrows sections', () {
     final r = browseTracking(
       {

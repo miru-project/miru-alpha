@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:miru_alpha/data/services/trackers/tracker.dart';
 import 'package:miru_alpha/domain/models/tracking.dart';
 import 'package:miru_alpha/miru_core/grpc_client.dart';
+import 'package:miru_alpha/miru_core/proto/proto.dart' as proto;
 import 'package:miru_alpha/provider/backend_connection_provider.dart';
 import 'package:miru_alpha/utils/store/miru_settings.dart';
 
@@ -43,6 +44,8 @@ class FakeTracker extends Tracker {
   @override
   final String name;
   @override
+  proto.TrackerProvider get provider => .TRACKER_PROVIDER_TMDB;
+  @override
   final List<TrackingMedia> media;
   @override
   final Set<TrackingList> editableLists;
@@ -81,6 +84,23 @@ class FakeTracker extends Tracker {
     DomainTrackingAccount account,
     TrackingMedia media,
   ) async => media == this.media.first ? content : const {};
+
+  /// Where any title asked for stands.
+  TitleLists standing = (lists: const {}, score: null);
+
+  @override
+  int get scoreStep => 5;
+
+  @override
+  Future<TitleLists> listsOf(
+    DomainTrackingAccount account,
+    TrackingMedia media,
+    int mediaId,
+  ) async {
+    if (offline) throw StateError('offline');
+    calls.add('standing ${media.name} $mediaId');
+    return standing;
+  }
 
   @override
   Uri webPage(DomainTrackingEntry entry) =>

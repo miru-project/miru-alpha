@@ -57,7 +57,7 @@ final class DetialProvider extends $NotifierProvider<Detial, DetialState> {
   }
 }
 
-String _$detialHash() => r'30962e12679559429bdc41901713a55db3af98c2';
+String _$detialHash() => r'c3916d7d4c1996e77cef97871b5d49f4e9cbec80';
 
 final class DetialFamily extends $Family
     with

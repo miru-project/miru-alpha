@@ -448,7 +448,7 @@ void main() {
     final tracking = find.byType(TrackerPanel);
     final cast = find.byType(CastPanel);
     expect(tracking, findsNothing);
-    await tap(tester, find.text('AniList').first);
+    await tap(tester, find.text('Tracking'));
     expect(tracking, findsOneWidget);
     await shot(tester, 'batch-9-tracking');
     await tap(tester, find.text('Cast'));
@@ -460,7 +460,8 @@ void main() {
 
   testWidgets('a manga has no cast card', (tester) async {
     await pump(tester, type: ExtensionType.manga, size: const Size(407, 904));
-    expect(find.text('AniList').first, findsOneWidget);
+    // and AniList alone: TMDB has no manga
+    expect(find.text('AniList'), findsOneWidget);
     expect(find.text('Cast'), findsNothing);
   });
 

@@ -17,7 +17,7 @@ class DetailInfoCard extends StatelessWidget {
   final Widget mark;
   final String label;
 
-  /// "Tracking · 3/12", "24 members".
+  /// "AniList · 3/12", "24 members".
   final String state;
   final bool open;
   final VoidCallback onPress;

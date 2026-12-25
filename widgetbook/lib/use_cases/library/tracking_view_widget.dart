@@ -7,6 +7,7 @@ import 'package:hooks_riverpod/hooks_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:miru_alpha/data/services/trackers/tracker.dart';
 import 'package:miru_alpha/domain/models/tracking.dart';
+import 'package:miru_alpha/miru_core/proto/proto.dart' as proto;
 import 'package:miru_alpha/provider/backend_connection_provider.dart';
 import 'package:miru_alpha/provider/tracking/tracker_provider.dart';
 import 'package:miru_alpha/ui/features/tracking/view_models/tracking_view_model.dart';
@@ -125,6 +126,9 @@ class _Series extends _Fake {
   const _Series({super.id = 'series', super.name = 'Series', super.signedIn});
 
   @override
+  proto.TrackerProvider get provider => .TRACKER_PROVIDER_ANILIST;
+
+  @override
   List<TrackingMedia> get media => const [.anime, .manga];
 
   @override
@@ -149,6 +153,9 @@ class _Series extends _Fake {
 
 class _Films extends _Fake {
   const _Films() : super(id: 'films', name: 'Films');
+
+  @override
+  proto.TrackerProvider get provider => .TRACKER_PROVIDER_TMDB;
 
   @override
   List<TrackingMedia> get media => const [.movie, .tv];

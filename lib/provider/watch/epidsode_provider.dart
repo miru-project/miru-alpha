@@ -4,7 +4,6 @@ import 'package:miru_alpha/model/index.dart';
 import 'package:miru_alpha/utils/core/log.dart';
 import 'package:miru_alpha/provider/detial_provider.dart';
 import 'package:miru_alpha/provider/home/history_page_provider.dart';
-import 'package:miru_alpha/miru_core/grpc_client.dart';
 import 'package:miru_alpha/miru_core/proto/proto.dart' as proto;
 import 'package:miru_alpha/utils/router/page_entry.dart';
 import 'package:miru_alpha/utils/tracking/anilist_provider.dart';
@@ -193,18 +192,9 @@ class EpisodeNotifier extends _$EpisodeNotifier {
       if ((history.progress / history.totalProgress) >= 0.9) {
         if (trackers.isNotEmpty) {
           final newProgress = targetEpisode + 1;
-          Future<void> syncLocalTracker(proto.Tracker tracker) async {
-            await MiruGrpcClient.dbClient.upsertTracker(
-              proto.UpsertTrackerRequest()
-                ..package = history.package
-                ..detailUrl = history.detailUrl
-                ..tracker = tracker,
-            );
-          }
-
           for (final t in trackers) {
             if (newProgress > t.progress) {
-              if (t.provider.toLowerCase() == 'anilist') {
+              if (t.provider == .TRACKER_PROVIDER_ANILIST) {
                 try {
                   final mediaId = int.tryParse(t.trackerId);
                   if (mediaId != null) {
@@ -220,8 +210,9 @@ class EpisodeNotifier extends _$EpisodeNotifier {
                       // Online is already at or beyond this episode — heal
                       // the stale local cache to it instead of updating.
                       if (t.progress < onlineProgress) {
-                        t.progress = onlineProgress;
-                        await syncLocalTracker(t);
+                        await detailWriter?.keepTracker(
+                          t.deepCopy()..progress = onlineProgress,
+                        );
                       }
                       continue;
                     }
@@ -230,8 +221,9 @@ class EpisodeNotifier extends _$EpisodeNotifier {
                       progress: newProgress,
                       status: AniListProvider.stringToMediaListStatus(t.status),
                     );
-                    t.progress = newProgress;
-                    await syncLocalTracker(t);
+                    await detailWriter?.keepTracker(
+                      t.deepCopy()..progress = newProgress,
+                    );
                   }
                 } catch (error, stack) {
                   logger.warning('Failed to update tracking', error, stack);

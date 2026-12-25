@@ -1,72 +1,83 @@
+import 'package:flutter_hooks/flutter_hooks.dart';
 import 'package:forui/forui.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:miru_alpha/ui/features/download/widget/downloads_hub_widgets.dart';
+import 'package:miru_alpha/ui/core/widget/wheel_picker.dart';
+import 'package:miru_alpha/ui/core/widget/wheel_sheet.dart';
 import 'package:miru_alpha/utils/core/i18n.dart';
-import 'package:miru_alpha/ui/features/detail/widget/tracking/tracker_controls.dart';
 
-/// Score editor sheet: a 0–10 stepper in half points.
-class TrackerScoreSheet extends StatefulWidget {
+/// Asks for a score from 0 to 10; null when closed without saving. [step]:
+/// the smallest difference the service keeps, in tenths.
+Future<double?> showTrackerScoreSheet(
+  BuildContext context, {
+  required double initial,
+  int step = 1,
+  String? action,
+}) => showFSheet<double>(
+  context: context,
+  side: .btt,
+  mainAxisMaxRatio: null,
+  builder: (context) => TrackerScoreSheet(
+    initial: initial,
+    step: step,
+    action: action ?? 'common.save'.i18n,
+  ),
+);
+
+/// Two wheels, 8 . 5. On 10 the second holds 0 alone: there is no 10.9.
+class TrackerScoreSheet extends HookWidget {
   const TrackerScoreSheet({
     super.key,
     required this.initial,
-    required this.themeData,
+    required this.action,
+    this.step = 1,
   });
 
   final double initial;
-  final FThemeData themeData;
+  final int step;
+  final String action;
 
-  @override
-  State<TrackerScoreSheet> createState() => _ScoreSheetState();
-}
-
-class _ScoreSheetState extends State<TrackerScoreSheet> {
-  late double _value = widget.initial;
+  static const _top = 10;
 
   @override
   Widget build(BuildContext context) {
-    return FTheme(
-      data: widget.themeData,
-      child: HubSheetScaffold(
-        title: 'tracking.anilist.score'.i18n,
-        subtitle: null,
-        onClose: () => Navigator.of(context).pop(),
-        footer: FButton(
-          onPress: () => Navigator.of(context).pop(_value),
-          child: Text('common.save'.i18n),
-        ),
-        child: Row(
-          mainAxisAlignment: MainAxisAlignment.center,
-          children: [
-            _step(-0.5, FLucideIcons.minus, 'tracking.score_less'.i18n),
-            SizedBox(
-              width: 112,
-              child: Text(
-                trackerScoreText(_value),
-                textAlign: TextAlign.center,
-                style: context.theme.typography.body.xl.copyWith(
-                  color: context.theme.colors.foreground,
-                  fontSize: 32,
-                  fontWeight: FontWeight.w600,
-                ),
-              ),
-            ),
-            _step(0.5, FLucideIcons.plus, 'tracking.score_more'.i18n),
-          ],
+    final controller = useMemoized(() {
+      final steps = (initial.clamp(0, _top) * 10 / step).round();
+      final perPoint = 10 ~/ step;
+      return FPickerController(indexes: [steps ~/ perPoint, steps % perPoint]);
+    });
+    useEffect(() => controller.dispose, [controller]);
+    final top = useState(controller.value.first == _top);
+
+    double read() {
+      final [whole, part] = WheelPicker.read(controller);
+      return whole >= _top ? _top.toDouble() : (whole * 10 + part * step) / 10;
+    }
+
+    return WheelSheetFrame(
+      title: 'tracking.anilist.score'.i18n,
+      subtitle: 'tracking.score_hint'.i18n,
+      action: action,
+      onAction: () => Navigator.of(context).pop(read()),
+      child: Center(
+        heightFactor: 1,
+        child: SizedBox(
+          // Close together: it reads as one number.
+          width: MediaQuery.textScalerOf(context).scale(200).clamp(200, 300),
+          child: WheelPicker(
+            controller: controller,
+            separator: '.',
+            onChange: (value) => top.value = value.first == _top,
+            columns: [
+              WheelColumn.texts([
+                for (var i = 0; i <= _top; i++) '$i',
+              ], label: 'tracking.score_whole'.i18n),
+              WheelColumn.texts([
+                if (top.value) '0' else for (var i = 0; i < 10; i += step) '$i',
+              ], label: 'tracking.score_part'.i18n),
+            ],
+          ),
         ),
       ),
     );
   }
-
-  Widget _step(double by, IconData icon, String label) => SizedBox.square(
-    dimension: 44,
-    child: FButton.icon(
-      variant: .outline,
-      semanticsLabel: label,
-      onPress: () {
-        context.theme.hapticFeedback.selectionClick();
-        setState(() => _value = (_value + by).clamp(0, 10));
-      },
-      child: Icon(icon, size: 18),
-    ),
-  );
 }

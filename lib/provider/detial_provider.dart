@@ -1,6 +1,8 @@
 import 'dart:convert';
 
 import 'package:flutter/widgets.dart';
+import 'package:miru_alpha/utils/tracking/tracker_record.dart';
+import 'package:miru_alpha/utils/core/log.dart';
 import 'package:miru_alpha/model/extension_meta_data.dart';
 import 'package:miru_alpha/model/tmdb_model.dart';
 import 'package:miru_alpha/provider/home/history_page_provider.dart';
@@ -189,6 +191,52 @@ class Detial extends _$Detial {
         for (final h in state.historyList)
           if (h.package != row.package || h.url != row.url) h,
       ],
+    );
+  }
+
+  /// Saves where the title stands at a tracking service with the detail, and
+  /// shows it. Also works once the page is gone.
+  Future<void> keepTracker(proto.Tracker tracker) async {
+    if (ref.mounted) {
+      final saved = state.detailInfo?.trackers.of(tracker.provider);
+      if (sameRecord(saved, tracker)) return;
+      _putTracker(tracker.provider, tracker);
+    }
+    try {
+      await MiruGrpcClient.dbClient.upsertTracker(
+        proto.UpsertTrackerRequest()
+          ..package = meta.packageName
+          ..detailUrl = detailUrl
+          ..tracker = tracker,
+      );
+    } catch (e) {
+      logger.warning('Tracker not saved with the detail: $e');
+    }
+  }
+
+  /// Forgets a service the title is no longer on.
+  Future<void> dropTracker(proto.TrackerProvider provider) async {
+    if (state.detailInfo?.trackers.of(provider) == null) return;
+    _putTracker(provider, null);
+    try {
+      await MiruGrpcClient.dbClient.deleteTracker(
+        proto.DeleteTrackerRequest()
+          ..package = meta.packageName
+          ..detailUrl = detailUrl
+          ..provider = provider,
+      );
+    } catch (e) {
+      logger.warning('Tracker not removed from the detail: $e');
+    }
+  }
+
+  void _putTracker(proto.TrackerProvider provider, proto.Tracker? tracker) {
+    final info = state.detailInfo;
+    if (info == null) return;
+    state = state.copyWith(
+      detailInfo: info.deepCopy()
+        ..trackers.removeWhere((t) => t.provider == provider)
+        ..trackers.addAll([?tracker]),
     );
   }
 

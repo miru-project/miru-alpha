@@ -106,7 +106,7 @@ String _episodesJson() => jsonEncode([
 /// An AniList tracker record: CURRENT, progress 3/6, score 8.
 proto.Tracker _anilist() => proto.Tracker()
   ..trackerId = '21'
-  ..provider = 'anilist'
+  ..provider = proto.TrackerProvider.TRACKER_PROVIDER_ANILIST
   ..status = 'CURRENT'
   ..progress = 3
   ..totalProgress = 6
@@ -164,6 +164,7 @@ Widget _section(
         detailUrl: _url,
         detailPr: detailPr,
         service: anilistTrackerService(fixture.trackers),
+        listed: const [],
       ),
     ),
   );

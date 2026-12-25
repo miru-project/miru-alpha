@@ -63,7 +63,7 @@ class TrackingView extends HookConsumerWidget {
               if (!mobile)
                 FButton.icon(
                   variant: .ghost,
-                  semanticsLabel: 'tracking.sync_all'.i18n,
+                  semanticsLabel: 'tracking.refresh'.i18n,
                   onPress: reload,
                   child: Icon(
                     FLucideIcons.refreshCw,

@@ -312,14 +312,14 @@ void main() {
           '$mode-${prefix}top',
           light: light,
         );
-        await tester.tap(find.text('AniList').first);
+        await tester.tap(find.text('Tracking').first);
         await _settle(tester);
         found['${prefix}tracking'] = await _measure(
           tester,
           '$mode-${prefix}tracking',
           light: light,
         );
-        await tester.tap(find.text('AniList').first);
+        await tester.tap(find.text('Tracking').first);
         await _settle(tester);
         await tester.tap(find.byType(DetailMyTags));
         await _settle(tester);

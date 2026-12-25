@@ -1,14 +1,14 @@
-import 'dart:ui';
-
 import 'package:material_ui/material_ui.dart';
 import 'package:forui/forui.dart';
 import 'package:go_router/go_router.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
-import 'package:miru_alpha/provider/application_controller_provider.dart';
 import 'package:miru_alpha/utils/router/page_entry.dart';
 import 'package:miru_alpha/utils/tracking/anilist_provider.dart';
 import 'package:miru_alpha/provider/tracking/anilist_track_page_provider.dart';
 import 'package:miru_alpha/ui/core/index.dart';
+import 'package:miru_alpha/ui/core/widget/wheel_picker.dart';
+import 'package:miru_alpha/ui/core/widget/wheel_sheet.dart';
+import 'package:miru_alpha/ui/features/detail/widget/tracking/tracker_score_sheet.dart';
 import 'package:miru_alpha/utils/core/device_util.dart';
 import 'package:miru_alpha/utils/core/i18n.dart';
 
@@ -112,88 +112,45 @@ class AnilistProgressPage extends HookConsumerWidget {
       );
     }
 
-    void showSheet(String title, Widget child) {
-      showFSheet(
-        context: context,
-        side: .btt,
-        style: .delta(
-          barrierFilter: (context, animation) => .compose(
-            outer: ImageFilter.blur(
-              sigmaX: animation * 5,
-              sigmaY: animation * 5,
-            ),
-            inner: ColorFilter.mode(context.theme.colors.barrier, .srcOver),
-          ),
-        ),
-        builder: (context) => SizedBox(
-          height: 300,
-          child: FTheme(
-            data: ref.read(applicationControllerProvider).themeData,
-            child: FScaffold(
-              header: FHeader(title: Text(title)),
-              child: child,
-            ),
-          ),
-        ),
+    // "Done", not "Save": Save Progress on the page does that.
+    final done = 'common.done'.i18n;
+    final type = state.media?.type == 'MANGA'
+        ? AnilistType.manga
+        : AnilistType.anime;
+
+    Future<void> pickStatus() async {
+      const all = AnilistMediaListStatus.values;
+      final i = await showWheelSheet(
+        context,
+        title: 'common.status'.i18n,
+        initial: all.indexOf(state.status),
+        action: done,
+        column: WheelColumn.texts([
+          for (final s in all)
+            AniListProvider.mediaListStatusToTranslate(s, type),
+        ], label: 'common.status'.i18n),
       );
+      if (i != null && context.mounted) notifier.setStatus(all[i]);
     }
 
-    void showPicker({
-      required String title,
-      required int count,
-      required int initialIndex,
-      required ValueChanged<int> onSelected,
-      required String Function(int) labelBuilder,
-    }) => showSheet(
-      title,
-      FPicker(
-        control: .managed(
-          initial: [initialIndex],
-          onChange: (indexes) =>
-              indexes.isNotEmpty ? onSelected(indexes.first) : null,
-        ),
-        children: [
-          FPickerWheel(
-            children: List.generate(
-              count,
-              (i) => Center(child: Text(labelBuilder(i))),
-            ),
-          ),
-        ],
-      ),
-    );
-
-    void showScorePicker() {
-      final intPart = state.score.toInt();
-      final decimalPart = ((state.score * 10).toInt() % 10);
-      showSheet(
-        'tracking.anilist.score'.i18n,
-        FPicker(
-          control: .managed(
-            initial: [intPart, decimalPart],
-            onChange: (indexes) => indexes.length >= 2
-                ? notifier.setScore(indexes[0] + (indexes[1] / 10.0))
-                : null,
-          ),
-          children: [
-            FPickerWheel(
-              flex: 3,
-              children: List.generate(
-                10,
-                (i) => Center(child: Text(i.toString())),
-              ),
-            ),
-            const Center(child: Text('.')),
-            FPickerWheel(
-              flex: 2,
-              children: List.generate(
-                10,
-                (i) => Center(child: Text(i.toString())),
-              ),
-            ),
-          ],
-        ),
+    Future<void> pickProgress() async {
+      final n = await showNumberWheelSheet(
+        context,
+        title: 'tracking.anilist.progress'.i18n,
+        initial: state.progress,
+        max: state.media?.episodes ?? state.media?.chapters,
+        action: done,
       );
+      if (n != null && context.mounted) notifier.setProgress(n);
+    }
+
+    Future<void> pickScore() async {
+      final score = await showTrackerScoreSheet(
+        context,
+        initial: state.score,
+        action: done,
+      );
+      if (score != null && context.mounted) notifier.setScore(score);
     }
 
     return MiruScaffold.mobile(
@@ -286,45 +243,19 @@ class AnilistProgressPage extends HookConsumerWidget {
                               : AnilistType.anime,
                         ),
                       ),
-                      onPress: () => showPicker(
-                        title: 'common.status'.i18n,
-                        count: AnilistMediaListStatus.values.length,
-                        initialIndex: AnilistMediaListStatus.values.indexOf(
-                          state.status,
-                        ),
-                        onSelected: (index) => notifier.setStatus(
-                          AnilistMediaListStatus.values[index],
-                        ),
-                        labelBuilder: (index) =>
-                            AniListProvider.mediaListStatusToTranslate(
-                              AnilistMediaListStatus.values[index],
-                              state.media!.type == "MANGA"
-                                  ? AnilistType.manga
-                                  : AnilistType.anime,
-                            ),
-                      ),
+                      onPress: pickStatus,
                     ),
                     FTile(
                       title: Text('tracking.anilist.progress'.i18n),
                       subtitle: Text(
                         '${state.progress} / ${state.media!.episodes ?? state.media!.chapters ?? '?'}',
                       ),
-                      onPress: () => showPicker(
-                        title: 'tracking.anilist.progress'.i18n,
-                        count:
-                            (state.media!.episodes ??
-                                state.media!.chapters ??
-                                1000) +
-                            1,
-                        initialIndex: state.progress.toInt(),
-                        onSelected: (index) => notifier.setProgress(index),
-                        labelBuilder: (index) => index.toString(),
-                      ),
+                      onPress: pickProgress,
                     ),
                     FTile(
                       title: Text('tracking.anilist.score'.i18n),
                       subtitle: Text(state.score.toString()),
-                      onPress: showScorePicker,
+                      onPress: pickScore,
                     ),
                   ],
                 ),

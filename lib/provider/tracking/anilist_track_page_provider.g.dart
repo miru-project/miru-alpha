@@ -58,7 +58,7 @@ final class AnilistTrackPageProvider
   }
 }
 
-String _$anilistTrackPageHash() => r'9eb9c7d6cca02bed2cda0be6db109e6091615e9d';
+String _$anilistTrackPageHash() => r'e768fee454367a8c737a467a26299fa842383f00';
 
 final class AnilistTrackPageFamily extends $Family
     with

@@ -31,7 +31,7 @@ class _AutoSyncFooterState extends State<TrackerAutoSyncFooter> {
               widget.video
                   ? 'tracking.auto_sync'.i18n
                   : 'tracking.auto_sync_chapter'.i18n,
-              maxLines: 1,
+              maxLines: 2,
               overflow: TextOverflow.ellipsis,
               style: context.theme.typography.body.sm.copyWith(
                 color: colors.foreground,

@@ -1,11 +1,10 @@
-import 'package:miru_alpha/ui/core/widget/app_svgs.dart';
+import 'package:miru_alpha/data/services/trackers/anilist_tracker.dart';
 import 'package:forui/forui.dart';
 import 'package:go_router/go_router.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:miru_alpha/model/extension_meta_data.dart';
 import 'package:miru_alpha/model/index.dart';
-import 'package:miru_alpha/provider/application_controller_provider.dart';
 import 'package:miru_alpha/provider/detial_provider.dart';
 import 'package:miru_alpha/provider/tracking/anilist_track_page_provider.dart';
 import 'package:miru_alpha/provider/tracking/anilist_provider.dart';
@@ -15,32 +14,12 @@ import 'package:miru_alpha/utils/core/i18n.dart';
 import 'package:miru_alpha/utils/router/page_entry.dart';
 import 'package:miru_alpha/utils/theme/primary_ink.dart';
 import 'package:miru_alpha/utils/tracking/anilist_provider.dart';
-import 'package:url_launcher/url_launcher.dart';
+import 'package:miru_alpha/provider/tracking/tracker_provider.dart';
+import 'package:miru_alpha/ui/features/detail/widget/tracking/tracker_mark.dart';
+import 'package:miru_alpha/ui/features/detail/widget/tracking/tracker_row_parts.dart';
 import 'package:miru_alpha/ui/features/detail/widget/tracking/tracker_service.dart';
 import 'package:miru_alpha/ui/features/detail/widget/tracking/tracker_controls.dart';
 import 'package:miru_alpha/ui/features/detail/widget/tracking/tracker_score_sheet.dart';
-
-/// The AniList mark: the logo in a small bordered chip.
-class AnilistMark extends StatelessWidget {
-  const AnilistMark({super.key});
-
-  @override
-  Widget build(BuildContext context) {
-    final colors = context.theme.colors;
-    return Container(
-      width: 22,
-      height: 22,
-      alignment: Alignment.center,
-      clipBehavior: Clip.antiAlias,
-      decoration: BoxDecoration(
-        color: colors.muted,
-        borderRadius: BorderRadius.circular(6),
-        border: Border.all(color: colors.border),
-      ),
-      child: anilistLogo(size: 14, color: colors.foreground),
-    );
-  }
-}
 
 /// The AniList row: identity, live state, quick status pills, and the
 /// score control.
@@ -74,18 +53,22 @@ class TrackerServiceRow extends ConsumerWidget {
     final notifier = st == null
         ? null
         : ref.read(anilistTrackPageProvider(_mediaId).notifier);
-    // The live AniList state only wins once it has actually loaded: its
-    // initial value is all zeros, which would blank out the record the
-    // backend already holds for this detail.
-    final live = st?.isLoading == false ? st : null;
+    // Until AniList answers, what is saved with the detail.
+    final live = st != null && st!.fresh && st!.entry != null ? st : null;
+    final current =
+        live?.status ??
+        AniListProvider.stringToMediaListStatus(service.status ?? '');
     final progress = live?.progress ?? service.progress;
     final total = live?.totalProgress ?? service.totalProgress;
     final score = live?.score ?? service.score;
     final anilistAccount = ref.watch(anilistAccountProvider);
     final isAnilistLoggedIn = anilistAccount.value != null;
+    final waiting = ref.watch(trackingLoginProvider) == service.provider;
 
     return MiruTile(
-      leading: const AnilistMark(),
+      leading: const TrackerMark(AnilistTracker()),
+      gap: 10,
+      subtitleGap: 0,
       belowGap: 2,
       // The link button brings its own space on the right.
       padding: EdgeInsets.fromLTRB(12, 8, service.isLinked ? 0 : 12, 8),
@@ -106,7 +89,9 @@ class TrackerServiceRow extends ConsumerWidget {
         ],
       ),
       subtitle: Text(
-        !service.isLinked
+        waiting
+            ? 'tracking.waiting'.fill({'provider': service.label})
+            : !service.isLinked
             ? 'tracking.not_linked'.i18n
             : total > 0
             ? 'detail.of'.fill({'n': '$progress', 'total': '$total'})
@@ -118,29 +103,21 @@ class TrackerServiceRow extends ConsumerWidget {
         ),
       ),
       trailing: service.isLinked
-          ? SizedBox.square(
-              dimension: 44,
-              child: FButton.icon(
-                variant: .ghost,
-                semanticsLabel: 'tracking.open_site'.fill({
-                  'site': service.label,
-                }),
-                onPress: () => _openProvider(context),
-                child: const Icon(FLucideIcons.externalLink, size: 18),
+          ? TrackerSiteButton(
+              site: service.label,
+              page: Uri.parse(
+                'https://anilist.co/'
+                '${meta.type == ExtensionType.manga ? 'manga' : 'anime'}'
+                '/$_mediaId',
               ),
             )
-          : FButton(
-              variant: .outline,
-              mainAxisSize: .min,
-              onPress: service.isAnilist && !isAnilistLoggedIn
-                  ? () => _loginAnilist(ref, context)
-                  : () => _link(context),
-              child: Text(
-                service.isAnilist && !isAnilistLoggedIn
-                    ? 'tracking.login'.i18n
-                    : 'tracking.link'.i18n,
-              ),
-            ),
+          : isAnilistLoggedIn
+          ? TrackerRowButton(
+              icon: FLucideIcons.link,
+              label: 'tracking.link'.i18n,
+              onPress: () => _link(context),
+            )
+          : const TrackerLoginButton(AnilistTracker()),
       below: service.isLinked && notifier != null
           ? Wrap(
               spacing: 6,
@@ -155,12 +132,12 @@ class TrackerServiceRow extends ConsumerWidget {
                       status,
                       isAnime ? AnilistType.anime : AnilistType.manga,
                     ),
-                    selected: st?.status == status,
-                    onPress: () => _setStatus(context, notifier, status),
+                    selected: current == status,
+                    onPress: () => _setStatus(ref, notifier, status),
                   ),
                 TrackerScoreButton(
                   score: score ?? 0,
-                  onPress: () => _editScore(context, ref, notifier),
+                  onPress: () => _editScore(context, ref, notifier, score ?? 0),
                 ),
               ],
             )
@@ -170,11 +147,26 @@ class TrackerServiceRow extends ConsumerWidget {
 
   int get _mediaId => int.tryParse(service.trackerId ?? '') ?? 0;
 
+  /// A save sends status, progress and score together: without AniList's own
+  /// it would overwrite them with blanks.
+  Future<bool> _ready(WidgetRef ref, AnilistTrackPage notifier) async {
+    final page = anilistTrackPageProvider(_mediaId);
+    if (!ref.read(page).fresh && !await notifier.refresh()) {
+      showSimpleToast('tracking.refresh_failed'.i18n, 3);
+      return false;
+    }
+    if (!ref.context.mounted) return false;
+    // Not on the user's list there (any more): goes back as it was.
+    if (ref.read(page).entry == null) notifier.setProgress(service.progress);
+    return true;
+  }
+
   Future<void> _setStatus(
-    BuildContext context,
+    WidgetRef ref,
     AnilistTrackPage notifier,
     AnilistMediaListStatus status,
   ) async {
+    if (!await _ready(ref, notifier)) return;
     notifier.setStatus(status);
     final ok = await notifier.saveProgress(
       detailUrl: detailUrl,
@@ -183,6 +175,8 @@ class TrackerServiceRow extends ConsumerWidget {
     );
     if (!ok) {
       showSimpleToast('tracking.anilist.progress_save_failed'.i18n);
+      // What it really is.
+      await notifier.refresh();
     }
   }
 
@@ -190,17 +184,11 @@ class TrackerServiceRow extends ConsumerWidget {
     BuildContext context,
     WidgetRef ref,
     AnilistTrackPage notifier,
+    double score,
   ) async {
-    final result = await showFSheet<double>(
-      context: context,
-      side: .btt,
-      mainAxisMaxRatio: null,
-      builder: (context) => TrackerScoreSheet(
-        initial: st?.score ?? service.score ?? 0,
-        themeData: ref.read(applicationControllerProvider).themeData,
-      ),
-    );
-    if (result == null) return;
+    final result = await showTrackerScoreSheet(context, initial: score);
+    if (result == null || !context.mounted) return;
+    if (!await _ready(ref, notifier)) return;
     notifier.setScore(result);
     final ok = await notifier.saveProgress(
       detailUrl: detailUrl,
@@ -209,6 +197,8 @@ class TrackerServiceRow extends ConsumerWidget {
     );
     if (!ok) {
       showSimpleToast('tracking.anilist.progress_save_failed'.i18n);
+      // What it really is.
+      await notifier.refresh();
     }
   }
 
@@ -223,22 +213,6 @@ class TrackerServiceRow extends ConsumerWidget {
         detailPr: detailPr,
       ),
     );
-  }
-
-  void _loginAnilist(WidgetRef ref, BuildContext context) {
-    ref.read(anilistAccountProvider.notifier).login();
-  }
-
-  /// Opens the media's page on the provider site.
-  Future<void> _openProvider(BuildContext context) async {
-    if (!service.isAnilist) return;
-    final id = _mediaId;
-    if (id == 0) return;
-    final kind = meta.type == ExtensionType.manga ? 'manga' : 'anime';
-    final url = Uri.parse('https://anilist.co/$kind/$id');
-    if (!await launchUrl(url, mode: LaunchMode.externalApplication)) {
-      showSimpleToast('common.error'.i18n);
-    }
   }
 }
 

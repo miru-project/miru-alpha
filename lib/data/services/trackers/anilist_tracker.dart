@@ -3,6 +3,7 @@ import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:miru_alpha/data/services/trackers/tracker.dart';
 import 'package:miru_alpha/domain/models/tracking.dart';
+import 'package:miru_alpha/miru_core/proto/proto.dart' as proto;
 import 'package:miru_alpha/model/anilist_model.dart';
 import 'package:miru_alpha/provider/tracking/anilist_provider.dart';
 import 'package:miru_alpha/ui/core/widget/app_svgs.dart';
@@ -21,6 +22,9 @@ class AnilistTracker extends Tracker {
 
   @override
   String get name => 'AniList';
+
+  @override
+  proto.TrackerProvider get provider => .TRACKER_PROVIDER_ANILIST;
 
   @override
   Widget logo({required double size, required Color color}) =>
