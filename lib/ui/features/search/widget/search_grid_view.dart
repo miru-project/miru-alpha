@@ -18,7 +18,9 @@ import 'package:miru_alpha/ui/core/grid_view/index.dart';
 import 'package:miru_alpha/ui/features/search/widget/desktop_result_card.dart';
 import 'package:miru_alpha/ui/features/search/widget/directory_source_card.dart';
 import 'package:miru_alpha/ui/features/search/widget/pinned_extensions_strip.dart';
+import 'package:miru_alpha/ui/features/search/widget/search_result_actions.dart';
 import 'package:miru_alpha/ui/features/search/widget/search_tile.dart';
+import 'package:miru_alpha/ui/core/widget/context_menu.dart';
 import 'package:miru_alpha/utils/core/date_format.dart';
 import 'package:miru_alpha/provider/home/favorite_lookup_provider.dart';
 import 'package:miru_alpha/ui/core/platform_widget.dart';
@@ -243,12 +245,18 @@ class SearchGridView extends HookConsumerWidget {
               final item = result[index];
               return Consumer(
                 key: ValueKey(item.url),
-                builder: (context, ref, _) => SearchTile(
-                  onTap: () => open(index),
-                  title: item.title,
-                  cover: item.cover,
-                  update: itemUpdateLabel(item.update),
-                  favorite: watchIsFavorite(ref, meta.packageName, item.url),
+                builder: (context, ref, _) => ContextMenuRegion(
+                  label: item.title,
+                  actions: () =>
+                      searchResultActions(context, ref, meta: meta, item: item),
+                  builder: (context, openMenu) => SearchTile(
+                    onTap: () => open(index),
+                    onLongPress: openMenu,
+                    title: item.title,
+                    cover: item.cover,
+                    update: itemUpdateLabel(item.update),
+                    favorite: watchIsFavorite(ref, meta.packageName, item.url),
+                  ),
                 ),
               );
             },
