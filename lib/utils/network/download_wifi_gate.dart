@@ -10,9 +10,7 @@ DownloadNetworkPolicy downloadNetworkPolicy() {
   final raw = MiruSettings.getSettingSync<String>(
     SettingKey.downloadNetworkPolicy,
   );
-  return DownloadNetworkPolicy.values
-          .where((p) => p.name == raw)
-          .firstOrNull ??
+  return DownloadNetworkPolicy.values.where((p) => p.name == raw).firstOrNull ??
       DownloadNetworkPolicy.wifiOnly;
 }
 
@@ -25,8 +23,10 @@ Future<bool> downloadNetworkBlocked() async {
   final type = await NetworkWatcher.current();
   final blocked = !NetworkWatcher.allowedBy(type, policy);
   if (blocked) {
-    logger.info('Download refused: policy is ${policy.name} and the device '
-        'is on ${type.name}');
+    logger.info(
+      'Download refused: policy is ${policy.name} and the device '
+      'is on ${type.name}',
+    );
   }
   return blocked;
 }

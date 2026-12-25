@@ -6,29 +6,24 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:miru_alpha/miru_core/proto/proto.dart' as proto;
 import 'package:miru_alpha/provider/download/download_provider_helpers.dart';
 
-proto.DownloadProgress _task(
-  int id, {
-  String detailUrl = '',
-}) => proto.DownloadProgress()
-  ..taskId = id
-  ..title = 'Series $id - Ep $id'
-  ..status = proto.DownloadStatus.QUEUED
-  ..total = 100
-  ..package = 'pkg'
-  ..key = 'k$id'
-  ..mediaType = proto.DownloadMediaType.mp4
-  ..category = proto.DownloadCategory.video
-  ..detailUrl = detailUrl;
+proto.DownloadProgress _task(int id, {String detailUrl = ''}) =>
+    proto.DownloadProgress()
+      ..taskId = id
+      ..title = 'Series $id - Ep $id'
+      ..status = proto.DownloadStatus.QUEUED
+      ..total = 100
+      ..package = 'pkg'
+      ..key = 'k$id'
+      ..mediaType = proto.DownloadMediaType.mp4
+      ..category = proto.DownloadCategory.video
+      ..detailUrl = detailUrl;
 
 void main() {
   test('starting a batch puts it FIRST in the backend order', () {
     // A (running), B, C queued — the user starts C from Up Next.
     final full = [_task(10), _task(3), _task(4), _task(5)];
 
-    final order = backendOrderAfterStart(
-      full: full,
-      promotedIds: [3],
-    );
+    final order = backendOrderAfterStart(full: full, promotedIds: [3]);
 
     // C leads: the scheduler promotes the highest-priority QUEUED task.
     expect(order.first, 3);
@@ -57,10 +52,7 @@ void main() {
       _task(4),
     ];
 
-    final order = backendOrderAfterStart(
-      full: full,
-      promotedIds: [2, 3],
-    );
+    final order = backendOrderAfterStart(full: full, promotedIds: [2, 3]);
 
     // The batch's episodes lead, in their own order.
     expect(order.take(2), [2, 3]);

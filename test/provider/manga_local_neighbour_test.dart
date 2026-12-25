@@ -69,9 +69,12 @@ void main() {
   }
 
   Future<List<String>?> nextAfterOpen(WatchResult Function() next) async {
-    WatchChapterCache.resolver =
-        ({required watchUrl, required detailUrl, required meta, mirrorUrl}) async =>
-            next();
+    WatchChapterCache.resolver = ({
+      required watchUrl,
+      required detailUrl,
+      required meta,
+      mirrorUrl,
+    }) async => next();
     final c = ProviderContainer();
     addTearDown(c.dispose);
     c.listen(mangaReaderProvider, (_, _) {});

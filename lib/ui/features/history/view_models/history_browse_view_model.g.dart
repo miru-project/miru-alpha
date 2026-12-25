@@ -41,7 +41,7 @@ final class HistoryBrowseProvider
   }
 }
 
-String _$historyBrowseHash() => r'39bec72fddbacd4b5262cc6c5346ffcdd1bab030';
+String _$historyBrowseHash() => r'b76981a5ee0d4777a46aaad52de7ece8a006d133';
 
 abstract class _$HistoryBrowse extends $Notifier<HistoryFilter> {
   HistoryFilter build();

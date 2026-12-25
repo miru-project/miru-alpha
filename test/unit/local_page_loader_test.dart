@@ -43,11 +43,13 @@ void main() {
     return cbz.path;
   }
 
-  test('pageCount reads the central directory without inflating entries',
-      () async {
-    final cbz = await writeCbz(4);
-    expect(LocalPageLoader.instance.pageCount(cbz), 4);
-  });
+  test(
+    'pageCount reads the central directory without inflating entries',
+    () async {
+      final cbz = await writeCbz(4);
+      expect(LocalPageLoader.instance.pageCount(cbz), 4);
+    },
+  );
 
   test('the provider resolves a page through the image cache', () async {
     final cbz = await writeCbz(2);
@@ -56,11 +58,14 @@ void main() {
     final stream = provider.resolve(const ImageConfiguration());
     final completer = Completer<ImageInfo>();
     late ImageStreamListener listener;
-    listener = ImageStreamListener((info, _) {
-      if (!completer.isCompleted) completer.complete(info);
-    }, onError: (Object e, StackTrace? s) {
-      if (!completer.isCompleted) completer.completeError(e, s);
-    });
+    listener = ImageStreamListener(
+      (info, _) {
+        if (!completer.isCompleted) completer.complete(info);
+      },
+      onError: (Object e, StackTrace? s) {
+        if (!completer.isCompleted) completer.completeError(e, s);
+      },
+    );
     stream.addListener(listener);
     final info = await completer.future;
     stream.removeListener(listener);
@@ -84,7 +89,10 @@ void main() {
     expect(LocalPageLoader.instance.pageCount(cbz), 1);
 
     LocalPageLoader.instance.dispose();
-    expect(LocalPageLoader.instance.pageCount(cbz), 1,
-        reason: 'the loader must re-open on demand');
+    expect(
+      LocalPageLoader.instance.pageCount(cbz),
+      1,
+      reason: 'the loader must re-open on demand',
+    );
   });
 }

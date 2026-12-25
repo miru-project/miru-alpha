@@ -30,10 +30,7 @@ class NetworkWatcher {
     if (results.contains(ConnectivityResult.mobile)) {
       return NetworkType.mobile;
     }
-    const wifiSet = {
-      ConnectivityResult.wifi,
-      ConnectivityResult.ethernet,
-    };
+    const wifiSet = {ConnectivityResult.wifi, ConnectivityResult.ethernet};
     if (results.any(wifiSet.contains)) {
       // Ethernet is grouped with wifi: both are the unmetered class.
       return NetworkType.wifi;

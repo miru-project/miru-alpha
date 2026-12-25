@@ -40,8 +40,10 @@ void main() {
       byGroup: {},
       covers: {'test.pkg|https://example.com/series': 'https://cdn/cover.jpg'},
     );
-    expect(index.covers['test.pkg|https://example.com/series'],
-        'https://cdn/cover.jpg');
+    expect(
+      index.covers['test.pkg|https://example.com/series'],
+      'https://cdn/cover.jpg',
+    );
   });
 
   test('a live task row carries the detail url the cover lookup keys on', () {
@@ -49,8 +51,10 @@ void main() {
     // adapter reads the cover under the same key the sizes index seeds.
     final task = _task();
     expect(task.detailUrl, 'https://example.com/series');
-    expect('${task.package}|${task.detailUrl}',
-        'test.pkg|https://example.com/series');
+    expect(
+      '${task.package}|${task.detailUrl}',
+      'test.pkg|https://example.com/series',
+    );
   });
 
   test('a history row with an empty detail url contributes no group', () {

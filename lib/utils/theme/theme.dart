@@ -1,4 +1,5 @@
 import 'dart:math' as math;
+
 import 'package:flutter/services.dart';
 
 import 'package:miru_alpha/utils/theme/download_colors.dart';
@@ -147,10 +148,7 @@ class ThemeUtils {
         : baseColors_.muted;
     final secondarySurface = applyTint ? surface : baseColors_.secondary;
     final mutedForeground = applyTint
-        ? _ensureContrast(
-            Color(baseColors_.mutedForeground),
-            Color(surface),
-          )
+        ? _ensureContrast(Color(baseColors_.mutedForeground), Color(surface))
         : Color(baseColors_.mutedForeground);
     final destructive = applyTint
         ? _ensureContrast(

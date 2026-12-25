@@ -140,10 +140,10 @@ void main() {
     test('range starts at its declared default, wire [from, to]', () {
       expect(notifier.state.selected['year'], ['2000', '2025']);
       expect(notifier.state.isFilterAtDefault('year'), isTrue);
-      expect(
-        notifier.state.filterSelection.selections['year']!.values,
-        ['2000', '2025'],
-      );
+      expect(notifier.state.filterSelection.selections['year']!.values, [
+        '2000',
+        '2025',
+      ]);
     });
 
     test('valid range is stored and moves the filter off its default', () {

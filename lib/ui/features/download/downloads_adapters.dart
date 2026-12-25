@@ -1004,16 +1004,13 @@ OfflineEpisodeItem _episodeFromRow(
   // A LIVE task carries the fresher pair, so the running row's bar and
   // percent follow the transfer instead of the last DB write.
   final pagesDone = isPage
-      ? (live?.progress ?? (download.progress.isNotEmpty
-            ? download.progress.first
-            : 0))
+      ? (live?.progress ??
+            (download.progress.isNotEmpty ? download.progress.first : 0))
       : 0;
   final pagesTotal = isPage
       ? (live != null && live.total > 0
             ? live.total
-            : (download.progress.length > 1
-                  ? download.progress[1]
-                  : 0))
+            : (download.progress.length > 1 ? download.progress[1] : 0))
       : 0;
   // The stored row's counter is [done, total] for every media type (see the
   // backend's SyncDB), so a queued row can say "384 MB" before it starts.
@@ -1045,8 +1042,7 @@ OfflineEpisodeItem _episodeFromRow(
       // transferring episode offered no way to stop it.
       proto.DownloadStatus.PAUSED ||
       proto.DownloadStatus.CONVERTING ||
-      proto.DownloadStatus.DOWNLOADING =>
-        OfflineEpisodeState.downloading,
+      proto.DownloadStatus.DOWNLOADING => OfflineEpisodeState.downloading,
       _ => OfflineEpisodeState.queued,
     },
     watched: false,

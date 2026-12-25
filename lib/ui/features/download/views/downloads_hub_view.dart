@@ -733,9 +733,11 @@ class DownloadsHubView extends HookConsumerWidget {
                                   // the running ones hid the held entries
                                   // from the choice entirely.
                                   occupants: [
-                                    for (var s = 0, slot = 0;
-                                        s < model.slots.length;
-                                        s++)
+                                    for (
+                                      var s = 0, slot = 0;
+                                      s < model.slots.length;
+                                      s++
+                                    )
                                       DownloadQueueBatch(
                                         // The BATCH id — the detail
                                         // entry key the host's displace
@@ -746,8 +748,7 @@ class DownloadsHubView extends HookConsumerWidget {
                                         count: model.slots[s].batchTotal,
                                         sizeBytes: 0,
                                         extLabel: model.slots[s].extLabel,
-                                        formatLabel:
-                                            model.slots[s].formatLabel,
+                                        formatLabel: model.slots[s].formatLabel,
                                         paused: model.slots[s].paused,
                                         expanded: false,
                                         issues: 0,

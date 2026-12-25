@@ -133,9 +133,7 @@ Future<void> openDownloadWatchSession(
   final detail = await fetchDetailFromDb(download.package, download.detailUrl);
   if (!context.mounted) return;
   final groups = detail?.episodes;
-  final target = groups == null
-      ? null
-      : downloadEpisodeIndex(groups, download);
+  final target = groups == null ? null : downloadEpisodeIndex(groups, download);
   if (detail == null || groups == null || target == null) {
     openDownloadDetail(context, ref, download);
     return;

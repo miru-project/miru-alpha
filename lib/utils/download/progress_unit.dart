@@ -41,14 +41,13 @@ enum DownloadProgressUnit {
   /// The media type is the ONLY thing that decides this — the counter itself
   /// carries no unit, and a byte total and a page total are both plain
   /// integers.
-  static DownloadProgressUnit forMediaType(
-    proto.DownloadMediaType mediaType,
-  ) => switch (mediaType) {
-    proto.DownloadMediaType.hls => DownloadProgressUnit.segments,
-    proto.DownloadMediaType.media_type_manga ||
-    proto.DownloadMediaType.media_type_novel => DownloadProgressUnit.pages,
-    _ => DownloadProgressUnit.bytes,
-  };
+  static DownloadProgressUnit forMediaType(proto.DownloadMediaType mediaType) =>
+      switch (mediaType) {
+        proto.DownloadMediaType.hls => DownloadProgressUnit.segments,
+        proto.DownloadMediaType.media_type_manga ||
+        proto.DownloadMediaType.media_type_novel => DownloadProgressUnit.pages,
+        _ => DownloadProgressUnit.bytes,
+      };
 }
 
 /// The unit word for a progress pair, with the singular when there is only

@@ -34,7 +34,7 @@ final class DownloadSizesNotifierProvider
 }
 
 String _$downloadSizesNotifierHash() =>
-    r'519dd34151ba924128ba5b2c041e5d9fe2c1e4f2';
+    r'e36530f1a6b6de7c05d33f0c803a702447034835';
 
 abstract class _$DownloadSizesNotifier
     extends $AsyncNotifier<DownloadSizeIndex> {

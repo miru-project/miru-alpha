@@ -120,7 +120,7 @@ final class HomeTrendingProvider
   HomeTrending create() => HomeTrending();
 }
 
-String _$homeTrendingHash() => r'69e56919d203a631fcfdb2b90258e264d7d1b292';
+String _$homeTrendingHash() => r'40980f2a54b256863fa4ca54bf860b14a2a01b72';
 
 /// Trending catalogue for the home rail, from the selected
 /// [HomeTrendingSource]: AniList's public trending list (anime and manga

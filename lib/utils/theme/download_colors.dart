@@ -46,16 +46,16 @@ class DownloadStatusColors extends ThemeExtension<DownloadStatusColors> {
   /// passes it through [ThemeUtils.composeColorsWithExtensions].
   factory DownloadStatusColors.forBrightness(Brightness brightness) =>
       brightness == Brightness.light
-          ? const DownloadStatusColors(
-              warning: Color(0xFFB45309),
-              converting: Color(0xFFB45309),
-              completed: Color(0xFF15803D),
-            )
-          : const DownloadStatusColors(
-              warning: Color(0xFFF59E0B),
-              converting: Color(0xFFD97706),
-              completed: Color(0xFF16A34A),
-            );
+      ? const DownloadStatusColors(
+          warning: Color(0xFFB45309),
+          converting: Color(0xFFB45309),
+          completed: Color(0xFF15803D),
+        )
+      : const DownloadStatusColors(
+          warning: Color(0xFFF59E0B),
+          converting: Color(0xFFD97706),
+          completed: Color(0xFF16A34A),
+        );
 
   @override
   DownloadStatusColors copyWith({

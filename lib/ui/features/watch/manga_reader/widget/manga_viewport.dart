@@ -66,7 +66,8 @@ class MiruMangaViewPort extends ConsumerWidget {
     // A local chapter has no network watch data — its pages are the
     // `local:<artifactPath>:<index>` list the shell passed into
     // `reader.open(urls:)`, now living in the anchor segment.
-    final urls = data?.urls ??
+    final urls =
+        data?.urls ??
         (state.segments.isNotEmpty ? state.segments.first.items : null) ??
         const <String>[];
     final gap = state.pageGap.toDouble();

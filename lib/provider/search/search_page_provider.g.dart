@@ -42,7 +42,7 @@ final class SearchPageNotifierProvider
 }
 
 String _$searchPageNotifierHash() =>
-    r'5fa0c9e287651b6c591d73eaeece1a4fcd29b078';
+    r'7ae89c0e7397c306198dca99af86d50ae4e12781';
 
 abstract class _$SearchPageNotifier extends $Notifier<SearchPageState> {
   SearchPageState build();

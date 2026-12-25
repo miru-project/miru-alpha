@@ -667,9 +667,7 @@ Future<void> main() async {
           )..key = 'ep5',
         ],
         entrySizes: const {},
-        active: [
-          _task(id: 8, title: 'Series--Ep 05')..key = 'ep5',
-        ],
+        active: [_task(id: 8, title: 'Series--Ep 05')..key = 'ep5'],
       );
       final ep = summary.episodes.single;
       expect(ep.state, OfflineEpisodeState.queued);

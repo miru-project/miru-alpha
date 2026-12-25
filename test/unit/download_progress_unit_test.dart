@@ -64,41 +64,30 @@ Future<void> main() async {
       );
     });
 
-    test(
-      'a manga pair reads as pages — never as a byte figure',
-      () {
-        // The backend counts the pages it fetched for a page-list task
-        // (`Total: len(urls)`), so "13 / 14" is a page count. Printing it
-        // with a byte unit would read "13 / 14 B".
-        expect(
-          formatDownloadProgress(
-            13,
-            14,
-            proto.DownloadMediaType.media_type_manga,
-          ),
-          '13 / 14 pages',
-        );
-      },
-    );
+    test('a manga pair reads as pages — never as a byte figure', () {
+      // The backend counts the pages it fetched for a page-list task
+      // (`Total: len(urls)`), so "13 / 14" is a page count. Printing it
+      // with a byte unit would read "13 / 14 B".
+      expect(
+        formatDownloadProgress(
+          13,
+          14,
+          proto.DownloadMediaType.media_type_manga,
+        ),
+        '13 / 14 pages',
+      );
+    });
 
     test('a novel pair reads as pages too', () {
       expect(
-        formatDownloadProgress(
-          3,
-          5,
-          proto.DownloadMediaType.media_type_novel,
-        ),
+        formatDownloadProgress(3, 5, proto.DownloadMediaType.media_type_novel),
         '3 / 5 pages',
       );
     });
 
     test('a single page reads in the singular', () {
       expect(
-        formatDownloadProgress(
-          1,
-          1,
-          proto.DownloadMediaType.media_type_manga,
-        ),
+        formatDownloadProgress(1, 1, proto.DownloadMediaType.media_type_manga),
         '1 / 1 page',
       );
     });

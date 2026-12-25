@@ -81,7 +81,7 @@ final class SearchPageSingleProviderProvider
 }
 
 String _$searchPageSingleProviderHash() =>
-    r'c39296ee1f8823d6177143d59e0f72250ed8af47';
+    r'73aa9d0d303dfbd2810618059daa5d99a833592d';
 
 /// Per-extension search provider backing the `/search/single` page.
 ///
