@@ -16,6 +16,12 @@ import 'package:miru_alpha/ui/features/search/widget/search_filter_controls.dart
 import 'package:miru_alpha/utils/core/i18n.dart';
 import 'package:miru_alpha/utils/watch/history_session.dart';
 import 'package:miru_alpha/ui/core/widget/context_menu.dart';
+import 'package:miru_alpha/provider/home/favorite_page_provider.dart';
+import 'package:miru_alpha/provider/home/home_stage_provider.dart';
+import 'package:miru_alpha/ui/features/favorite/widget/favorite_tags_sheet.dart';
+import 'package:miru_alpha/ui/features/home/widget/desktop_dashboard/home_desktop_continue.dart'
+    show nextEpisodeOf;
+import 'package:miru_alpha/utils/watch/history_label.dart';
 import 'package:miru_alpha/ui/core/scaffold/page_gutter.dart';
 
 const _cardWidth = 280.0;
@@ -135,24 +141,64 @@ class _ResumeCard extends ConsumerWidget {
     final percent = (progress * 100).round();
     final type = item.extensionType;
     final isVideo = type == ExtensionType.bangumi;
+    // Local DB only, so the menu has it by the time it opens.
+    final next = nextEpisodeOf(
+      item,
+      ref.watch(homeStageDetailProvider(historySeriesKey(item))).value,
+    );
     void resume() =>
         openHistoryWatchSession(context: context, ref: ref, history: item);
 
     return ContextMenuRegion(
       label: item.title,
-      // Deleting the entry drops the card from this rail reactively.
-      actions: () => [
-        ContextMenuAction(
-          label: 'home.remove_from_continue'.i18n,
-          icon: FLucideIcons.trash2,
-          destructive: true,
-          onPress: () => removeHistorySeries(
-            ref,
-            item,
-            message: 'home.removed_from_continue'.i18n,
+      actions: () {
+        final favorite = ref
+            .read(favoritePageProvider)
+            .favorites
+            .where((f) => f.package == item.package && f.url == item.detailUrl)
+            .firstOrNull;
+        return [
+          ContextMenuAction(
+            label: 'home.resume'.i18n,
+            detail: historyProgressLabel(item),
+            icon: FLucideIcons.play,
+            onPress: resume,
           ),
-        ),
-      ],
+          if (next != null)
+            ContextMenuAction(
+              label: 'home.up_next'.i18n,
+              detail: historyEpisodeName(next),
+              icon: FLucideIcons.skipForward,
+              onPress: () => openHistoryWatchSession(
+                context: context,
+                ref: ref,
+                history: next,
+              ),
+            ),
+          ContextMenuAction(
+            label: 'history_tools.go_to_detail'.i18n,
+            icon: FLucideIcons.info,
+            onPress: () => openHistoryDetail(context, ref, item),
+          ),
+          if (favorite != null)
+            ContextMenuAction(
+              label: 'favorite.tags'.i18n,
+              detail: favoriteTagsLabel(ref, favorite),
+              icon: FLucideIcons.tag,
+              onPress: () => showFavoriteTagsSheet(context, [favorite]),
+            ),
+          ContextMenuAction(
+            label: 'home.remove_from_continue'.i18n,
+            icon: FLucideIcons.trash2,
+            destructive: true,
+            onPress: () => removeHistorySeries(
+              ref,
+              item,
+              message: 'home.removed_from_continue'.i18n,
+            ),
+          ),
+        ];
+      },
       builder: (context, open) => AnimatedBox.nopadding(
         onTap: resume,
         onLongPress: open,
