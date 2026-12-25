@@ -18,6 +18,7 @@ import 'package:miru_alpha/ui/features/watch/manga_reader/widget/reader_status_p
 import 'package:miru_alpha/ui/features/watch/manga_reader/widget/reader_top_bar.dart';
 import 'package:miru_alpha/utils/core/log.dart';
 import 'package:miru_alpha/utils/download/local_page_loader.dart';
+import 'package:miru_alpha/utils/router/push_tab.dart';
 import 'package:miru_alpha/utils/watch/history_session.dart';
 
 /// Full-screen manga reader.
@@ -434,16 +435,18 @@ class MiruMangaReader extends HookConsumerWidget {
             // frosted surface covers the status-bar strip instead of leaving
             // the canvas showing through above it.
             child: ReaderTopBar(
+              // chapter name + list live in the control panel, in thumb reach
               title: name,
-              subtitle: chapterLabel,
               topInset: mediaPadding.top,
               onBack: () => Navigator.of(context).maybePop(),
-              onToggleChapters: () => showChapterDrawer(
-                context,
-                epProvider: epProvider,
-                openPosition: page,
-                openTotal: totalPage,
-              ),
+              onOpenDetail: switch (detailUrl) {
+                final url? when url.isNotEmpty => () => openTitleDetail(
+                  context,
+                  meta: meta,
+                  url: url,
+                ),
+                _ => null,
+              },
               onOpenSettings: () => showReaderSettingsSheet(
                 context,
                 mangaProvider: mangaProvider,

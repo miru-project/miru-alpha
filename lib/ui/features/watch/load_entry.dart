@@ -9,12 +9,14 @@ import 'package:hooks_riverpod/hooks_riverpod.dart';
 import 'package:miru_alpha/ui/features/watch/manga_reader/manga_reader.dart';
 import 'package:miru_alpha/ui/features/watch/novel_reader/novel_reader.dart';
 import 'package:miru_alpha/ui/features/watch/video_player/video_player.dart';
+import 'package:miru_alpha/ui/features/watch/widget/title_link.dart';
 import 'package:miru_alpha/provider/application_controller_provider.dart';
 import 'package:miru_alpha/model/index.dart';
 import 'package:miru_alpha/provider/watch/epidsode_provider.dart';
 import 'package:miru_alpha/provider/watch/manga_reader_provider.dart';
 import 'package:miru_alpha/utils/core/device_util.dart';
 import 'package:miru_alpha/utils/router/page_entry.dart';
+import 'package:miru_alpha/utils/router/push_tab.dart';
 import 'package:miru_alpha/ui/core/error.dart';
 import 'package:miru_alpha/miru_core/proto/proto.dart' as proto;
 import 'package:miru_alpha/ui/features/watch/watch_data.dart' as watch_data;
@@ -199,19 +201,26 @@ class _WatchLoadEntryState extends ConsumerState<WatchLoadEntry> {
               }
             },
             error: (error, trace) => FScaffold(
-              child: Center(
-                child: ErrorDisplay.grpc(
-                  err: error,
-                  stack: trace,
-                  prefix: FButton(
-                    variant: .ghost,
-                    prefix: Icon(FLucideIcons.undo2),
-                    onPress: () {
-                      context.pop();
-                    },
-                    child: Text('common.return_text'.i18n),
+              header: FHeader.nested(
+                // opened from history: other chapters are found there
+                title: TitleLink(
+                  onPress: widget.param.detailUrl.isEmpty
+                      ? null
+                      : () => openTitleDetail(
+                          context,
+                          meta: meta,
+                          url: widget.param.detailUrl,
+                        ),
+                  child: Text(
+                    widget.param.name,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
                   ),
                 ),
+                prefixes: [FHeaderAction.back(onPress: () => context.pop())],
+              ),
+              child: Center(
+                child: ErrorDisplay.grpc(err: error, stack: trace),
               ),
             ),
             loading: () => const Center(child: FCircularProgress()),

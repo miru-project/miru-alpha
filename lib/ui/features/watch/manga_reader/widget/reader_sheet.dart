@@ -67,17 +67,18 @@ class ReaderSheetHandle extends StatelessWidget {
         borderRadius: .circular(2),
       ),
     );
-    return Padding(
+    // the padding is part of the target, not around it
+    final handle = Padding(
       padding: const EdgeInsets.symmetric(vertical: 10),
-      child: Center(
-        child: onPress == null
-            ? pill
-            : FTappable(
-                onPress: onPress!,
-                semanticsLabel: 'common.close'.i18n,
-                child: pill,
-              ),
-      ),
+      child: Center(child: pill),
+    );
+    final onPress = this.onPress;
+    if (onPress == null) return handle;
+    return FTappable(
+      onPress: onPress,
+      behavior: HitTestBehavior.opaque,
+      semanticsLabel: 'common.close'.i18n,
+      child: handle,
     );
   }
 }

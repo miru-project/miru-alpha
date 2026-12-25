@@ -116,7 +116,7 @@ class ReaderStatusPill extends StatelessWidget {
                   Text(
                     '${(progress * 100).round()}%',
                     style: context.theme.typography.body.xs.copyWith(
-                      color: colors.mutedForeground,
+                      color: colors.foreground,
                     ),
                   ),
                 ],

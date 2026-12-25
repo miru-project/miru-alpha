@@ -18,8 +18,9 @@ import 'package:miru_alpha/ui/core/scrollable_position_list/scrollable_positione
 
 part 'manga_reader_provider.g.dart';
 
-/// Bounds of the reader's [MangaReaderState.brightness] slider, in percent.
-const kMangaBrightnessMin = 20;
+/// Bounds of the reader's [MangaReaderState.brightness] slider, in percent of
+/// the phone's own slider (`screenLevelOf`): 0 is its dimmest, not off.
+const kMangaBrightnessMin = 0;
 const kMangaBrightnessMax = 100;
 
 /// 100 = no scrim. The page must render untouched by default; dimming is
@@ -1347,7 +1348,11 @@ class MangaReader extends _$MangaReader {
   /// slider, so every caller gets it and it can be tested.
   void setBrightness(int value) {
     final clamped = value.clamp(kMangaBrightnessMin, kMangaBrightnessMax);
-    if (clamped == state.brightness) return;
+    // the same value in auto still takes the screen over
+    if (clamped == state.brightness &&
+        state.brightnessMode == MangaBrightnessMode.manual) {
+      return;
+    }
     MiruSettings.setSettingSync(SettingKey.mangaBrightness, '$clamped');
     state = state.copyWith(brightness: clamped);
     if (state.brightnessMode == MangaBrightnessMode.auto) {
@@ -1398,8 +1403,9 @@ class MangaReader extends _$MangaReader {
     changeReadMode(MangaReadMode.standard);
     setFitMode(MangaFitMode.fitWidth);
     setCanvasBackground(MangaCanvasBackground.black);
-    setBrightnessMode(kMangaBrightnessModeDefault);
+    // mode last: setting a value turns it to manual
     setBrightness(kMangaBrightnessDefault);
+    setBrightnessMode(kMangaBrightnessModeDefault);
     setPageGap(kMangaPageGapDefault);
     setInvertColors(false);
     setKeepScreenOn(true);

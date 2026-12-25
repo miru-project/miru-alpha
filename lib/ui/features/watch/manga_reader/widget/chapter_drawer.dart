@@ -1,15 +1,28 @@
+import 'dart:math' as math;
+
 import 'package:flutter_hooks/flutter_hooks.dart';
 import 'package:forui/forui.dart';
-import 'package:forui_hooks/forui_hooks.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:miru_alpha/model/index.dart';
+import 'package:miru_alpha/provider/home/history_page_provider.dart';
 import 'package:miru_alpha/provider/watch/epidsode_provider.dart';
-import 'package:miru_alpha/ui/core/widget/book_flip_indicator.dart';
+import 'package:miru_alpha/ui/core/scaffold/page_gutter.dart';
+import 'package:miru_alpha/ui/features/detail/widget/episode/episode_filter.dart';
+import 'package:miru_alpha/ui/features/detail/widget/episode/episode_filter_bar.dart';
+import 'package:miru_alpha/ui/features/detail/widget/episode/episode_group_sheet.dart';
+import 'package:miru_alpha/ui/features/detail/widget/episode/episode_list_empty.dart';
+import 'package:miru_alpha/ui/features/detail/widget/episode/episode_rail.dart';
+import 'package:miru_alpha/ui/features/detail/widget/episode/flat_episode_row.dart';
+import 'package:miru_alpha/ui/features/detail/widget/episode/mobile_detail_tile.dart';
+import 'package:miru_alpha/ui/features/watch/manga_reader/widget/chapter_drawer_bar.dart';
 import 'package:miru_alpha/ui/features/watch/manga_reader/widget/reader_sheet.dart';
-import 'package:miru_alpha/utils/core/date_format.dart';
 import 'package:miru_alpha/utils/core/episode_label.dart';
 import 'package:miru_alpha/utils/core/i18n.dart';
+import 'package:miru_alpha/utils/router/page_entry.dart';
+import 'package:miru_alpha/utils/store/miru_settings.dart';
+import 'package:miru_alpha/utils/watch/episode_story.dart';
+import 'package:miru_alpha/utils/watch/history_label.dart';
 
 /// Opens the chapter list as a FORUI modal sheet and resolves once dismissed.
 ///
@@ -45,9 +58,6 @@ Future<void> showChapterDrawer(
   );
 }
 
-/// Which direction the chapter list is sorted in.
-enum ChapterOrder { ascending, descending }
-
 class _ChapterDrawer extends StatelessWidget {
   const _ChapterDrawer({
     required this.epProvider,
@@ -79,11 +89,9 @@ class _ChapterDrawer extends StatelessWidget {
   }
 }
 
-/// The drawer's panel: handle, header, filter field and the chapter list.
-///
-/// Hooks live here rather than in [_ChapterDrawer] because the list's scroll
-/// controller only exists inside the sheet's builder, and the auto-scroll
-/// effect needs it.
+/// Handle, heading, search, shortcuts and the chapters, in story order like the
+/// detail page's list. Looking around never leaves the open chapter: only a
+/// tapped row does.
 class _ChapterSheetBody extends HookConsumerWidget {
   const _ChapterSheetBody({
     required this.epProvider,
@@ -99,516 +107,316 @@ class _ChapterSheetBody extends HookConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
+    final param = epProvider.argument as WatchParams;
+    final package = param.meta.packageName;
     final epState = ref.watch(epProvider);
-    final epReader = ref.read(epProvider.notifier);
-    final groupIndex = epState.selectedGroupIndex.clamp(
-      0,
-      epState.epGroup.isEmpty ? 0 : epState.epGroup.length - 1,
-    );
-    final group = epState.epGroup.isEmpty ? null : epState.epGroup[groupIndex];
-    final order = useState(ChapterOrder.descending);
-    final filter = useState('');
+    final groups = epState.epGroup;
+    int clampGroup(int i) => i.clamp(0, math.max(0, groups.length - 1));
+    final openGroup = clampGroup(epState.selectedGroupIndex);
 
-    final episodes = group?.urls ?? const <ExtensionEpisode>[];
-    final visible = _filter(episodes, filter.value, order.value);
-    final selectedDisplay = visible.indexWhere(
-      (entry) => entry.index == epState.selectedEpisodeIndex,
+    // the group looked at, not the one read
+    final browsed = useState(openGroup);
+    final group = clampGroup(browsed.value);
+    final urls =
+        groups.elementAtOrNull(group)?.urls ?? const <ExtensionEpisode>[];
+    final openIndex = group == openGroup ? epState.selectedEpisodeIndex : null;
+
+    final history = ref.watch(historyPageProvider.select((s) => s.history));
+    final rows = useMemoized(
+      () => {
+        for (final h in history)
+          if (h.package == package) h.url: h,
+      },
+      [history, package],
+    );
+    final story = useMemoized(() => storyOrder(urls), [urls]);
+    final ordinals = useMemoized(
+      () => !urls.every((e) => saysOwnNumber(e.name)),
+      [urls],
     );
 
-    // The open chapter is brought into view once the list has laid out, and
-    // again after every sort flip (the flip reverses the rows under a fixed
-    // scroll offset, which would otherwise leave the open chapter off-screen).
-    // A row the lazy list never built (far from the top) is jumped to by
-    // estimate first and refined on the following frame.
-    final selectedKey = useMemoized(GlobalKey.new, const []);
-    useEffect(() {
-      WidgetsBinding.instance.addPostFrameCallback((_) {
-        void reveal() => Scrollable.ensureVisible(
-          selectedKey.currentContext!,
-          alignment: 0.25,
-          duration: const Duration(milliseconds: 250),
-        );
-        if (selectedKey.currentContext != null) {
-          reveal();
-        } else if (selectedDisplay > 0 && scrollController.hasClients) {
-          final estimate = (selectedDisplay * 72.0).clamp(
-            0.0,
-            scrollController.position.maxScrollExtent,
-          );
-          scrollController.jumpTo(estimate);
-          WidgetsBinding.instance.addPostFrameCallback((_) {
-            if (selectedKey.currentContext != null) reveal();
-          });
-        }
+    // the detail page's own setting: one order for both lists
+    final reversed = useState(
+      MiruSettings.getSettingSync<bool>(SettingKey.detailNewestFirst),
+    );
+    final unread = useState(false);
+    // the whole value: an IME's composing text must survive the rebuild
+    final query = useState(TextEditingValue.empty);
+    final needle = query.value.text.trim().toLowerCase();
+
+    // places in the story, as listed
+    final shown = useMemoized(() {
+      final places = [
+        for (final (at, index) in story.indexed)
+          if ((needle.isEmpty ||
+                  urls[index].name.toLowerCase().contains(needle)) &&
+              (!unread.value ||
+                  index == openIndex ||
+                  switch (rows[urls[index].url]) {
+                    final h? => !isHistoryFinished(h),
+                    null => true,
+                  }))
+            at,
+      ];
+      return reversed.value ? places.reversed.toList() : places;
+    }, [story, needle, unread.value, reversed.value, rows, openIndex]);
+    final narrowed = unread.value || needle.isNotEmpty;
+
+    final extent = FlatEpisodeRow.extentOf(context);
+    int rowOfOpen() =>
+        openIndex == null ? -1 : shown.indexOf(story.indexOf(openIndex));
+
+    // rows are all as tall, so any of them can be gone to without building
+    // the ones before it; [lead] rows stay above it
+    void goTo(int Function() row, {int lead = 0}) => WidgetsBinding.instance
+      ..ensureVisualUpdate()
+      ..addPostFrameCallback((_) {
+        if (!context.mounted || !scrollController.hasClients) return;
+        final position = scrollController.position;
+        final to = math.max(0, row() - lead) * extent;
+        position.jumpTo(to.clamp(0.0, position.maxScrollExtent));
       });
+    // read after the rebuild, when it is the new list's
+    final latest = useRef<int Function(int? range)>((_) => 0);
+    latest.value = (range) => range == null
+        ? rowOfOpen()
+        : shown.indexWhere((at) => EpisodeRange.of(at) == range);
+
+    void locate() => goTo(() => latest.value(null), lead: 2);
+    // opens on the chapter being read, and stays with it when the order turns
+    useEffect(() {
+      locate();
       return null;
-    }, [order.value]);
+    }, [reversed.value, group]);
+
+    final range = useValueNotifier(0);
+    useEffect(() {
+      void look() {
+        if (!scrollController.hasClients || shown.isEmpty) return;
+        final position = scrollController.position;
+        if (!position.hasContentDimensions) return;
+        // a short last range never reaches the top: the end counts as it
+        final end =
+            position.pixels > 0 &&
+            position.pixels >= position.maxScrollExtent - 1;
+        final row = end
+            ? shown.length - 1
+            : (position.pixels / extent + 0.5).floor();
+        range.value = EpisodeRange.of(shown[row.clamp(0, shown.length - 1)]);
+      }
+
+      scrollController.addListener(look);
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (context.mounted) look();
+      });
+      return () => scrollController.removeListener(look);
+    }, [scrollController, shown, extent]);
+
+    void tick() => context.theme.hapticFeedback.selectionClick();
+    void showAll() {
+      unread.value = false;
+      query.value = TextEditingValue.empty;
+    }
+
+    Future<void> pickGroup() async {
+      tick();
+      final picked = await showEpisodeGroupSheet(
+        context,
+        groups: groups,
+        selected: group,
+        history: rows.values.toList(),
+        video: false,
+      );
+      if (picked == null || !context.mounted) return;
+      showAll();
+      browsed.value = picked;
+    }
+
+    final detail = useMemoized(
+      () => Detail(
+        title: param.name,
+        cover: param.detailImageUrl,
+        episodes: groups,
+        detailUrl: param.detailUrl,
+        package: package,
+      ),
+      [groups],
+    );
+
+    void open(int index) {
+      ref.read(epProvider.notifier).selectEpisode(group, index);
+      Navigator.of(context).maybePop();
+    }
+
+    final openUrls =
+        groups.elementAtOrNull(openGroup)?.urls ?? const <ExtensionEpisode>[];
+    final openAt = epState.selectedEpisodeIndex;
 
     return ReaderSheetPanel(
       child: Column(
-        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          const ReaderSheetHandle(),
-          // Header, laid out like the detail page's episode section: a
-          // "Chapters (N)" heading, then the volume selector and the sort
-          // toggle pinned to the right edge. The heading sits on the CONTENT
-          // text grid (the card's inner text line, where the ordinals and the
-          // field's hint start — x≈32), inset one step from the card edge
-          // below it, instead of hanging on the card's border line.
+          ReaderSheetHandle(onPress: () => Navigator.of(context).maybePop()),
           Padding(
-            padding: const EdgeInsets.fromLTRB(32, 0, 16, 4),
-            child: Row(
-              children: [
-                // Title + count share ONE Expanded slot. A loose Flexible
-                // beside a Spacer loses its unused flex share as trailing
-                // dead space (RenderFlex never redistributes it), which left
-                // the close button ~58px short of the row's end.
-                Expanded(
-                  child: Row(
-                    children: [
-                      Flexible(
-                        child: Text(
-                          'reader.manga.chapters_title'.i18n,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: context.theme.typography.body.sm.copyWith(
-                            fontWeight: FontWeight.w600,
-                            color: context.theme.colors.foreground,
-                          ),
-                        ),
-                      ),
-                      const SizedBox(width: 6),
-                      Text(
-                        '(${episodes.length})',
-                        style: context.theme.typography.body.xs.copyWith(
-                          color: context.theme.colors.mutedForeground,
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-                if (epState.epGroup.length > 1) ...[
-                  _GroupSelector(
-                    groups: epState.epGroup,
-                    selected: groupIndex,
-                    onSelect: (index) => epReader.selectEpisode(index, 0),
-                  ),
-                  const SizedBox(width: 8),
-                ],
-                // Sort keeps the outline box; the close is a bare ghost glyph
-                // in a content-tight box, flush with the row's trailing inset
-                // — a full-width hit box around a 16px glyph read as a huge
-                // dead zone at the sheet's edge.
-                _headerIconButton(
-                  context,
-                  icon: order.value == ChapterOrder.descending
-                      ? const Icon(FLucideIcons.arrowUp10)
-                      : const Icon(FLucideIcons.arrowDown01),
-                  onPress: () =>
-                      order.value = order.value == ChapterOrder.descending
-                      ? ChapterOrder.ascending
-                      : ChapterOrder.descending,
-                ),
-                const SizedBox(width: 8),
-                _headerIconButton(
-                  context,
-                  variant: .ghost,
-                  // 40 = the touch-target floor: the glyph stays visually
-                  // where it was, the hit box stops failing Fitts's Law.
-                  box: 40,
-                  icon: const Icon(FLucideIcons.x, size: 16),
-                  semanticLabel: 'common.close'.i18n,
-                  onPress: () => Navigator.of(context).maybePop(),
-                ),
-              ],
+            padding: const EdgeInsets.symmetric(horizontal: kPageGutter),
+            child: EpisodeRail(
+              groups: groups,
+              selectedGroup: group,
+              onGroups: pickGroup,
+              count: urls.length,
+              video: false,
+              reversed: reversed.value,
+              onReverse: () {
+                tick();
+                reversed.value = !reversed.value;
+                MiruSettings.setSettingSync(
+                  SettingKey.detailNewestFirst,
+                  '${reversed.value}',
+                );
+              },
             ),
           ),
-          Padding(
-            padding: const EdgeInsets.fromLTRB(16, 4, 16, 8),
-            // A plain FORUI field: the hand-prefixed search icon never aligned
-            // its baseline with the hint text, and the field carries its own
-            // clear affordance.
-            child: FTextField(
-              hint: 'reader.manga.filter_chapters'.i18n,
-              control: FTextFieldControl.lifted(
-                value: TextEditingValue(text: filter.value),
-                onChange: (value) => filter.value = value.text,
+          if (EpisodeFilterBar.worthIt(urls.length)) ...[
+            Padding(
+              padding: const EdgeInsets.fromLTRB(
+                kPageGutter,
+                4,
+                kPageGutter,
+                4,
               ),
-              clearable: (_) => filter.value.isNotEmpty,
+              child: FTextField(
+                hint: 'reader.manga.filter_chapters'.i18n,
+                control: FTextFieldControl.lifted(
+                  value: query.value,
+                  onChange: (value) => query.value = value,
+                ),
+                clearable: (_) => query.value.text.isNotEmpty,
+              ),
             ),
-          ),
+            ValueListenableBuilder(
+              valueListenable: range,
+              builder: (context, at, _) => ChapterDrawerBar(
+                count: urls.length,
+                openNumber: openAt < openUrls.length
+                    ? episodeNumberAt(openUrls, openAt)
+                    : '',
+                onLocate: () {
+                  tick();
+                  showAll();
+                  browsed.value = openGroup;
+                  locate();
+                },
+                unread: unread.value,
+                onUnread: () {
+                  tick();
+                  unread.value = !unread.value;
+                  locate();
+                },
+                range: narrowed ? null : at,
+                onRange: (i) {
+                  tick();
+                  showAll();
+                  goTo(() => latest.value(i));
+                },
+                reversed: reversed.value,
+              ),
+            ),
+          ],
+          const SizedBox(height: 4),
           Expanded(
-            child: visible.isEmpty
-                ? Padding(
-                    padding: const EdgeInsets.all(32),
-                    child: Center(
-                      child: Text(
-                        'reader.manga.no_chapters'.i18n,
-                        style: context.theme.typography.body.sm.copyWith(
-                          color: context.theme.colors.mutedForeground,
-                        ),
-                      ),
-                    ),
+            child: shown.isEmpty
+                // scrolls, so the sheet still drags
+                ? SingleChildScrollView(
+                    controller: scrollController,
+                    child: unread.value && needle.isEmpty
+                        ? const EpisodeFilterEmpty(kind: .unseen)
+                        : Padding(
+                            padding: const EdgeInsets.all(32),
+                            child: Center(
+                              child: Text(
+                                'reader.manga.no_chapters'.i18n,
+                                style: context.theme.typography.body.sm
+                                    .copyWith(
+                                      color:
+                                          context.theme.colors.mutedForeground,
+                                    ),
+                              ),
+                            ),
+                          ),
                   )
-                // FORUI's own tile group with full dividers — the same list
-                // chrome the detail page's episode section uses. The scroll
-                // controller is the sheet's: the two scroll as one. The group
-                // is inset to the SAME 16px line as the filter field above it,
-                // so the sheet reads one grid instead of a full-bleed list
-                // under a padded field.
-                : Padding(
-                    padding: const EdgeInsets.symmetric(horizontal: 16),
-                    child: FTileGroup.builder(
-                      scrollController: scrollController,
-                      divider: .full,
-                      count: visible.length,
-                      tileBuilder: (context, index) {
-                        final entry = visible[index];
-                        final selected =
-                            entry.index == epState.selectedEpisodeIndex;
-                        final tile = _ChapterTile(
-                          position: entry.index,
-                          episode: entry.episode,
-                          selected: selected,
-                          page: selected ? openPosition : 0,
-                          totalPage: openTotal,
-                          onPress: () =>
-                              _open(context, epReader, groupIndex, entry.index),
+                : RawScrollbar(
+                    controller: scrollController,
+                    interactive: true,
+                    thickness: 4,
+                    radius: const Radius.circular(2),
+                    minThumbLength: 48,
+                    thumbColor: context.theme.colors.mutedForeground.withValues(
+                      alpha: 0.6,
+                    ),
+                    child: ListView.builder(
+                      controller: scrollController,
+                      itemExtent: extent,
+                      padding: EdgeInsets.fromLTRB(
+                        kPageGutter - kFlatRowInset,
+                        0,
+                        kPageGutter - kFlatRowInset,
+                        MediaQuery.paddingOf(context).bottom + 8,
+                      ),
+                      itemCount: shown.length,
+                      itemBuilder: (context, i) {
+                        final at = shown[i];
+                        final index = story[at];
+                        final isOpen = index == openIndex;
+                        return FlatEpisodeRow(
+                          key: ValueKey(urls[index].url),
+                          last: i == shown.length - 1,
+                          // the detail page's own tile, menu and download too
+                          child: MobileDetailTile(
+                            item: urls[index],
+                            idx: index,
+                            position: at + 1,
+                            selectedGpIndex: group,
+                            detail: detail,
+                            meta: param.meta,
+                            detailUrl: param.detailUrl,
+                            detailPr: param.detailPr,
+                            history: isOpen
+                                ? _live(param, urls[index], index, group)
+                                : rows[urls[index].url],
+                            flat: true,
+                            selected: isOpen,
+                            ordinal: ordinals,
+                            onPress: () => open(index),
+                          ),
                         );
-                        return selected
-                            ? KeyedSubtree(key: selectedKey, child: tile)
-                            : tile;
                       },
                     ),
                   ),
           ),
-          // The last row must clear the home indicator: FORUI's bottom sheet
-          // keeps the bottom inset in MediaQuery (it only strips the top), so
-          // the panel pays it here rather than clipping behind it.
-          SizedBox(height: MediaQuery.paddingOf(context).bottom + 8),
         ],
       ),
     );
   }
 
-  /// Opens a chapter and gets the drawer out of the way.
-  void _open(
-    BuildContext context,
-    EpisodeNotifier epReader,
-    int groupIndex,
-    int episodeIndex,
-  ) {
-    epReader.selectEpisode(groupIndex, episodeIndex);
-    // Picking a chapter navigates, so get out of the way and let the reader take
-    // the screen back.
-    Navigator.of(context).maybePop();
-  }
-
-  List<_ChapterEntry> _filter(
-    List<ExtensionEpisode> episodes,
-    String query,
-    ChapterOrder order,
-  ) {
-    final needle = query.trim().toLowerCase();
-    final matches = episodes.asMap().entries.where(
-      (entry) =>
-          needle.isEmpty || entry.value.name.toLowerCase().contains(needle),
-    );
-    // The toggle is a REVERSE, nothing more: ascending is the source's own
-    // order, descending is that reversed. No title parsing, no re-sorting.
-    final entries = [
-      for (final entry in matches) _ChapterEntry(entry.key, entry.value),
-    ];
-    if (order == ChapterOrder.descending) {
-      entries.sort((a, b) => b.index.compareTo(a.index));
-    }
-    return entries;
-  }
-}
-
-class _ChapterEntry {
-  const _ChapterEntry(this.index, this.episode);
-
-  final int index;
-  final ExtensionEpisode episode;
-}
-
-/// The header's compact icon button, shared by the sort toggle and the close
-/// button so the pair is one control group. [box] sizes the hit box; the
-/// glyph stays content-centred inside it with no extra dead space.
-Widget _headerIconButton(
-  BuildContext context, {
-  required Widget icon,
-  FButtonVariant variant = .outline,
-  double box = 36,
-  String? semanticLabel,
-  required VoidCallback onPress,
-}) => FButton.icon(
-  variant: variant,
-  size: .xs,
-  style: .delta(
-    iconContentStyle: .delta(
-      constraints: BoxConstraints(minWidth: box, minHeight: box),
-      padding: EdgeInsetsGeometryDelta.value(
-        EdgeInsets.symmetric(
-          horizontal: (box - 16) / 2,
-          vertical: (box - 16) / 2,
-        ),
-      ),
-    ),
-  ),
-  onPress: onPress,
-  child: semanticLabel == null
-      ? icon
-      : Semantics(label: semanticLabel, button: true, child: icon),
-);
-
-/// One chapter, laid out like the detail page's episode row: a muted ordinal
-/// that pairs with the title's own chapter number, the stripped title as the
-/// primary label, and the open chapter as the accent-carded "playing" row with
-/// a reading-progress bar. Tapping a row goes straight to that chapter — the
-/// extension's `selectedEpisodeIndex` is all the reader needs, so there is no
-/// intermediate confirm step.
-class _ChapterTile extends StatelessWidget {
-  const _ChapterTile({
-    required this.position,
-    required this.episode,
-    required this.selected,
-    required this.page,
-    required this.totalPage,
-    required this.onPress,
-  });
-
-  /// Zero-based position in the source list, so the number badge stays stable
-  /// whichever sort order the list is in.
-  final int position;
-
-  final ExtensionEpisode episode;
-  final bool selected;
-  final int page;
-  final int totalPage;
-  final VoidCallback onPress;
-
-  @override
-  Widget build(BuildContext context) {
-    final accent = context.theme.colors.primary;
-    return FTile(
-      onPress: onPress,
-      selected: selected,
-      style: .delta(
-        contentDecoration: .delta([
-          // Same raised treatment as the detail list's playing row. Emitted
-          // UNCONDITIONALLY (no `.match({.selected}, …)`) on purpose: Forui
-          // 0.27.6's FItem never adds `selected` to its style variants, so
-          // variant-matched selected decorations never paint — the condition
-          // lives here in the build.
-          if (selected)
-            .base(
-              DecorationDelta.boxDelta(
-                color: accent.withAlpha(26),
-                border: Border.all(color: accent.withAlpha(128)),
-                borderRadius: BorderRadius.circular(10),
-              ),
-            ),
-        ]),
-        contentStyle: .delta(
-          suffixedPadding: EdgeInsetsGeometryDelta.value(
-            // Leading 16 puts the ordinal on the sheet's content-text grid
-            // (x=32, the same line as the heading and the field's text); the
-            // forui default's 15 landed it one pixel off.
-            const EdgeInsets.fromLTRB(16, 8, 13, 8),
-          ),
-          titleSpacing: 2,
-        ),
-      ),
-      // Secondary metadata, deliberately quiet: the title is the row's
-      // primary label, and a bold ordinal next to a regular title reads
-      // inverted (the number used to outweigh the content).
-      prefix: SizedBox(
-        width: 30,
-        child: Text(
-          _ordinal(),
-          textAlign: TextAlign.center,
-          style: context.theme.typography.body.xs.copyWith(
-            fontWeight: FontWeight.w500,
-            color: selected ? accent : context.theme.colors.mutedForeground,
-          ),
-        ),
-      ),
-      // No trailing action: the row itself opens the chapter, and bookmarking
-      // lives in the reader top bar for the open chapter only.
-      suffix: selected
-          ? Row(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                const BookFlipIndicator(),
-                const SizedBox(width: 6),
-                FBadge(
-                  variant: .primary,
-                  style: .delta(
-                    padding: EdgeInsetsGeometryDelta.value(
-                      const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
-                    ),
-                  ),
-                  child: Text(
-                    'reader.manga.reading'.i18n,
-                    style: context.theme.typography.body.xs2.copyWith(
-                      fontSize: 9,
-                      fontWeight: FontWeight.w700,
-                      letterSpacing: 0.4,
-                      color: context.theme.colors.primaryForeground,
-                    ),
-                  ),
-                ),
-              ],
-            )
-          : null,
-      title: Text(
-        _title(),
-        maxLines: 1,
-        overflow: TextOverflow.ellipsis,
-        style: context.theme.typography.body.sm.copyWith(
-          fontWeight: selected ? FontWeight.w700 : FontWeight.w600,
-          color: context.theme.colors.foreground.withAlpha(216),
-        ),
-      ),
-      subtitle: _subtitle(context),
-    );
-  }
-
-  /// The prefix box carries the row's source position: a plain, quiet
-  /// counter that stays stable whichever way the list is reversed.
-  String _ordinal() => '${position + 1}';
-
-  /// The prefix box already carries the ordinal, so an "Episode N - " title
-  /// prefix is stripped the same way the detail list strips it. A name that is
-  /// itself a bare backend number ("0") renders as a human "Episode N" instead
-  /// of "01 | 0".
-  String _title() {
-    if (isBareEpisodeName(episode.name)) {
-      return 'media.episode_number'.fill({'n': '${position + 1}'});
-    }
-    return stripEpisodePrefix(episode.name);
-  }
-
-  /// The open chapter reads like the detail list's in-progress row: a thin
-  /// progress bar, then the page position. Other rows show the extension's
-  /// update stamp, and nothing at all if there is no stamp. Never falls back to
-  /// [ExtensionEpisode.url] or `.description`: several manga sources put the
-  /// chapter URL in `description`, and a raw URL is noise in a chapter list.
-  Widget _subtitle(BuildContext context) {
-    if (selected && totalPage > 0) {
-      final frac = (page / totalPage).clamp(0.0, 1.0);
-      return Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          ClipRRect(
-            borderRadius: BorderRadius.circular(2),
-            child: SizedBox(
-              height: 4,
-              width: double.infinity,
-              child: DecoratedBox(
-                decoration: BoxDecoration(color: context.theme.colors.muted),
-                child: FractionallySizedBox(
-                  alignment: Alignment.centerLeft,
-                  widthFactor: frac,
-                  child: ColoredBox(color: context.theme.colors.primary),
-                ),
-              ),
-            ),
-          ),
-          const SizedBox(height: 4),
-          Text(
-            '${'reader.manga.page'.i18n} $page/$totalPage',
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-            style: context.theme.typography.body.xs.copyWith(
-              color: context.theme.colors.mutedForeground,
-            ),
-          ),
-        ],
-      );
-    }
-    final date = tryFormatTimeAgo(episode.update);
-    if (date == null || date.isEmpty) return const SizedBox.shrink();
-    return Text(
-      date,
-      maxLines: 1,
-      overflow: TextOverflow.ellipsis,
-      style: context.theme.typography.body.xs.copyWith(
-        color: context.theme.colors.mutedForeground,
-      ),
-    );
-  }
-}
-
-/// The detail list's volume picker: an outline button showing the open volume's
-/// title, opening a tile menu of every `epGroup` entry. Selecting one switches
-/// the group and its first episode, which is what the extension API's
-/// `selectEpisode` means.
-class _GroupSelector extends HookWidget {
-  const _GroupSelector({
-    required this.groups,
-    required this.selected,
-    required this.onSelect,
-  });
-
-  final List<ExtensionEpisodeGroup> groups;
-  final int selected;
-  final void Function(int index) onSelect;
-
-  @override
-  Widget build(BuildContext context) {
-    final controller = useFPopoverController();
-    return FPopoverMenu.tiles(
-      menuAnchor: .topCenter,
-      menu: [
-        .group(
-          children: [
-            for (var i = 0; i < groups.length; i++)
-              FTile(
-                onPress: () {
-                  onSelect(i);
-                  controller.toggle();
-                },
-                title: Text(groups[i].title),
-              ),
-          ],
-        ),
-      ],
-      control: .managed(controller: controller),
-      child: FButton(
-        variant: .outline,
-        size: .xs,
-        mainAxisAlignment: .start,
-        style: .delta(
-          contentStyle: .delta(
-            constraints: const BoxConstraints(minHeight: 36),
-          ),
-        ),
-        onPress: () {
-          controller.toggle();
-        },
-        suffix: Icon(
-          FLucideIcons.chevronDown,
-          size: 14,
-          color: context.theme.colors.mutedForeground,
-        ),
-        // Cap keeps long volume titles from squeezing the sort button on
-        // 320 px phones, exactly like the detail list's selector.
-        child: ConstrainedBox(
-          constraints: const BoxConstraints(maxWidth: 100),
-          child: Text(
-            groups[selected].title,
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-            style: context.theme.typography.body.xs.copyWith(
-              fontWeight: FontWeight.w600,
-            ),
-          ),
-        ),
-      ),
-    );
-  }
+  /// Where the reader is now: the saved row is only written on leaving.
+  History? _live(
+    WatchParams param,
+    ExtensionEpisode at,
+    int index,
+    int group,
+  ) => openTotal <= 0
+      ? null
+      : History(
+          title: param.name,
+          package: param.meta.packageName,
+          type: param.type.name,
+          episodeGroupId: group,
+          episodeId: index,
+          progress: openPosition,
+          totalProgress: openTotal,
+          episodeTitle: at.name,
+          url: at.url,
+          detailUrl: param.detailUrl,
+          date: DateTime.now(),
+        );
 }

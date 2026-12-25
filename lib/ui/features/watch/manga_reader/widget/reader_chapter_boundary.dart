@@ -1,6 +1,7 @@
 import 'package:forui/forui.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:miru_alpha/utils/core/i18n.dart';
+import 'package:miru_alpha/utils/theme/primary_ink.dart';
 
 /// Divider between two chapters of the infinite webtoon.
 ///
@@ -102,7 +103,7 @@ class ChapterBoundaryTile extends StatelessWidget {
               'reader.manga.chapter_load_failed_retry'.i18n,
               textAlign: TextAlign.center,
               style: context.theme.typography.body.xs2.copyWith(
-                color: colors.primary,
+                color: colors.primaryInk,
                 fontWeight: FontWeight.w600,
               ),
             ),
@@ -201,7 +202,7 @@ class ChapterLoadErrorTile extends StatelessWidget {
               'reader.manga.chapter_load_failed_retry'.i18n,
               textAlign: TextAlign.center,
               style: context.theme.typography.body.xs2.copyWith(
-                color: colors.primary,
+                color: colors.primaryInk,
                 fontWeight: FontWeight.w600,
               ),
             ),

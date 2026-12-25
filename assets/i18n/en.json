@@ -706,8 +706,8 @@
       "chapters": "Chapters",
       "chapters_title": "Chapters",
       "settings": "Reader Settings",
-      "previous": "Prev",
-      "next": "Next",
+      "previous": "Previous chapter",
+      "next": "Next chapter",
       "page": "Page",
       "no_chapters": "No chapters",
       "filter_chapters": "Filter by name...",
@@ -728,7 +728,8 @@
       },
       "tap_to_turn_page": {
         "name": "Tap zones to turn page",
-        "hint": "Touch left/right edges for navigation"
+        "hint": "Touch left/right edges for navigation",
+        "unavailable": "Not used in Continuous mode"
       },
       "apply_defaults": "Apply Defaults",
       "read_mode": {
@@ -736,24 +737,19 @@
         "information": "Change the reading direction",
         "standard": "Left to Right",
         "rightToLeft": "Right to Left",
-        "webToon": "Continuous",
-        "short": {
-          "standard": "L to R",
-          "rightToLeft": "R to L",
-          "webToon": "Webtoon"
-        }
+        "webToon": "Continuous"
       },
       "canvas_options": {
         "black": "Black",
         "darkGray": "Dark Gray",
         "light": "White"
       },
-      "reading": "Reading",
       "chapter_end": "End of chapter",
       "next_chapter": "Next: {name}",
       "first_chapter": "This is the first chapter",
       "last_chapter": "This is the last chapter",
       "loading_chapter": "Loading chapter...",
+      "page_load_failed": "Couldn't load this page",
       "chapter_load_failed": "Couldn't load this chapter",
       "chapter_load_failed_retry": "Retry"
     },

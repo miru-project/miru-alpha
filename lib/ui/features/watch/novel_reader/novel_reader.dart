@@ -16,6 +16,7 @@ import 'package:miru_alpha/ui/features/watch/manga_reader/widget/reader_top_bar.
 import 'package:miru_alpha/ui/features/watch/novel_reader/novel_content.dart';
 import 'package:miru_alpha/ui/features/watch/novel_reader/widget/novel_bottom_bar.dart';
 import 'package:miru_alpha/ui/features/watch/novel_reader/widget/novel_reading_view.dart';
+import 'package:miru_alpha/utils/router/push_tab.dart';
 import 'package:miru_alpha/utils/download/local_chapter_archive.dart';
 import 'package:miru_alpha/ui/features/watch/novel_reader/widget/novel_settings_sheet.dart';
 import 'package:miru_alpha/utils/watch/history_session.dart';
@@ -302,6 +303,14 @@ class MiruNovelReader extends HookConsumerWidget {
                   subtitle: chapterLabel,
                   topInset: mediaPadding.top,
                   onBack: () => Navigator.of(context).maybePop(),
+                  onOpenDetail: switch (detailUrl) {
+                    final url? when url.isNotEmpty => () => openTitleDetail(
+                      context,
+                      meta: meta,
+                      url: url,
+                    ),
+                    _ => null,
+                  },
                   onToggleChapters: openChapters,
                   onOpenSettings: openSettings,
                   bookmarked: reader.isBookmarked(groupIndex, episodeIndex),

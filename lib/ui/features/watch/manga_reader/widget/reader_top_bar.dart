@@ -3,10 +3,11 @@ import 'dart:ui' show ImageFilter;
 import 'package:forui/forui.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:miru_alpha/ui/features/watch/manga_reader/widget/reader_button.dart';
+import 'package:miru_alpha/ui/features/watch/widget/title_link.dart';
 import 'package:miru_alpha/utils/core/i18n.dart';
 
-/// Floating reader header: back affordance, title block, and the three
-/// reader-level actions (bookmark, chapter list, settings).
+/// Floating reader header: back affordance, title block, settings, and the
+/// optional bookmark and chapter-list actions (left out when null).
 ///
 /// Sits above the page canvas rather than in a [FScaffold] header so the manga
 /// stays edge-to-edge underneath it.
@@ -14,10 +15,11 @@ class ReaderTopBar extends StatelessWidget {
   const ReaderTopBar({
     super.key,
     required this.title,
-    required this.subtitle,
     required this.onBack,
-    required this.onToggleChapters,
     required this.onOpenSettings,
+    this.subtitle,
+    this.onOpenDetail,
+    this.onToggleChapters,
     this.onToggleBookmark,
     this.bookmarked = false,
 
@@ -28,9 +30,12 @@ class ReaderTopBar extends StatelessWidget {
   });
 
   final String title;
-  final String subtitle;
+  final String? subtitle;
   final VoidCallback onBack;
-  final VoidCallback onToggleChapters;
+
+  /// The title block's tap; null where the title has no page to go to.
+  final VoidCallback? onOpenDetail;
+  final VoidCallback? onToggleChapters;
   final VoidCallback onOpenSettings;
   final VoidCallback? onToggleBookmark;
   final bool bookmarked;
@@ -45,7 +50,7 @@ class ReaderTopBar extends StatelessWidget {
       // The chrome fills the safe area: the inset is padding ABOVE the row, so
       // the surface and its bottom hairline span from the very top of the
       // screen down past the buttons.
-      padding: EdgeInsets.fromLTRB(16, 10 + topInset, 16, 10),
+      padding: EdgeInsets.fromLTRB(4, 6 + topInset, 4, 6),
       child: SizedBox(
         height: 48,
         child: Row(
@@ -53,54 +58,58 @@ class ReaderTopBar extends StatelessWidget {
             ReaderIconAction(
               icon: FLucideIcons.chevronLeft,
               tooltip: 'reader.manga.back'.i18n,
-              height: ReaderControlSize.medium,
+              height: ReaderControlSize.touch,
               onPress: onBack,
             ),
-            const SizedBox(width: 8),
+            const SizedBox(width: 4),
             Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                mainAxisAlignment: MainAxisAlignment.center,
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  // Reference: text-sm (14px) semibold title, text-xs (12px)
-                  // muted subtitle.
-                  ReaderLabel(
-                    title,
-                    style: context.theme.typography.body.sm.copyWith(
-                      fontWeight: FontWeight.w600,
-                      color: colors.foreground,
+              child: TitleLink(
+                onPress: onOpenDetail,
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    ReaderLabel(
+                      title,
+                      style: context.theme.typography.body.sm.copyWith(
+                        fontWeight: FontWeight.w600,
+                        color: colors.foreground,
+                      ),
                     ),
-                  ),
-                  ReaderLabel(
-                    subtitle,
-                    style: context.theme.typography.body.xs.copyWith(
-                      color: colors.mutedForeground,
-                    ),
-                  ),
-                ],
+                    if (subtitle case final subtitle?)
+                      ReaderLabel(
+                        subtitle,
+                        style: context.theme.typography.body.xs.copyWith(
+                          color: colors.foreground,
+                        ),
+                      ),
+                  ],
+                ),
               ),
             ),
             const SizedBox(width: 8),
-            ReaderIconAction(
-              icon: bookmarked
-                  ? FLucideIcons.bookmarkCheck
-                  : FLucideIcons.bookmark,
-              tooltip: 'reader.manga.bookmark'.i18n,
-              height: ReaderControlSize.medium,
-              selected: bookmarked,
-              onPress: onToggleBookmark,
-            ),
-            ReaderIconAction(
-              icon: FLucideIcons.tableOfContents,
-              tooltip: 'reader.manga.chapters'.i18n,
-              height: ReaderControlSize.medium,
-              onPress: onToggleChapters,
-            ),
+            if (onToggleBookmark != null)
+              ReaderIconAction(
+                icon: bookmarked
+                    ? FLucideIcons.bookmarkCheck
+                    : FLucideIcons.bookmark,
+                tooltip: 'reader.manga.bookmark'.i18n,
+                height: ReaderControlSize.touch,
+                selected: bookmarked,
+                onPress: onToggleBookmark,
+              ),
+            if (onToggleChapters != null)
+              ReaderIconAction(
+                icon: FLucideIcons.tableOfContents,
+                tooltip: 'reader.manga.chapters'.i18n,
+                height: ReaderControlSize.touch,
+                onPress: onToggleChapters,
+              ),
             ReaderIconAction(
               icon: FLucideIcons.settings,
               tooltip: 'reader.manga.settings'.i18n,
-              height: ReaderControlSize.medium,
+              height: ReaderControlSize.touch,
               onPress: onOpenSettings,
             ),
           ],
@@ -246,7 +255,7 @@ class ReaderIconAction extends StatelessWidget {
         onPress: onPress,
         mainAxisSize: .min,
         mainAxisAlignment: .center,
-        icon: Icon(icon, size: 18),
+        icon: Icon(icon, size: 20, semanticLabel: tooltip),
         child: const SizedBox.shrink(),
       ),
     );

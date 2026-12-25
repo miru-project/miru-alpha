@@ -5,7 +5,8 @@ import 'package:hooks_riverpod/hooks_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:miru_alpha/model/extension_meta_data.dart';
 import 'package:miru_alpha/model/index.dart';
-import 'package:miru_alpha/model/model.dart';
+import 'package:miru_alpha/provider/download_provider.dart';
+import 'package:miru_alpha/provider/home/history_page_provider.dart';
 import 'package:miru_alpha/provider/watch/epidsode_provider.dart';
 import 'package:miru_alpha/provider/watch/manga_reader_provider.dart';
 import 'package:miru_alpha/ui/features/watch/manga_reader/widget/chapter_drawer.dart';
@@ -87,6 +88,7 @@ WatchParams _params(List<ExtensionEpisodeGroup> groups) => WatchParams(
 void _pinReaderDefaults() {
   void pin(String key, Object value) =>
       MiruSettings.setSettingSync(key, '$value');
+  pin(SettingKey.detailNewestFirst, 'false');
   pin(SettingKey.mangaReadingMode, 'standard');
   pin(SettingKey.mangaFitMode, 'fitWidth');
   pin(SettingKey.mangaCanvasBackground, 'black');
@@ -98,9 +100,44 @@ void _pinReaderDefaults() {
   pin(SettingKey.mangaTapToTurnPage, 'true');
 }
 
+class _NoDownloads extends DownloadNotifier {
+  @override
+  AsyncValue<DownloadState> build() => AsyncData(DownloadState());
+}
+
+/// Read up to [finished], then one left halfway.
+class _FakeHistory extends HistoryPageNotifier {
+  _FakeHistory(this.finished);
+
+  final int finished;
+
+  @override
+  HistoryPageState build() {
+    final rows = [
+      for (var i = 1; i <= finished + 1; i++)
+        History(
+          package: 't.pkg',
+          url: 'https://example.com/c$i',
+          detailUrl: 'https://example.com/d',
+          type: 'manga',
+          episodeGroupId: 0,
+          episodeId: i - 1,
+          title: 'TestManga',
+          episodeTitle: 'Chapter $i',
+          progress: i > finished ? 8 : 20,
+          totalProgress: 20,
+          date: DateTime(2026).add(Duration(hours: i)),
+        ),
+    ];
+    return HistoryPageState(history: rows, filteredHistory: rows);
+  }
+}
+
 ({ProviderContainer container, WatchParams params}) _sheetHarness(
-  List<ExtensionEpisodeGroup> groups,
-) {
+  List<ExtensionEpisodeGroup> groups, {
+  int open = 0,
+  int finished = 0,
+}) {
   MiruSettings.seedDefaults();
   _pinReaderDefaults();
   final params = _params(groups);
@@ -108,22 +145,26 @@ void _pinReaderDefaults() {
     overrides: [
       episodeProvider(params).overrideWith(
         () => _FakeEpisodes(
-          EpisodeNotifierState(name: 'TestManga', epGroup: groups),
+          EpisodeNotifierState(
+            name: 'TestManga',
+            epGroup: groups,
+            selectedEpisodeIndex: open,
+          ),
         ),
       ),
+      historyPageProvider.overrideWith(() => _FakeHistory(finished)),
+      downloadProvider.overrideWith(_NoDownloads.new),
     ],
   );
-  container
-      .read(mangaReaderProvider.notifier)
-      .open(groupIndex: 0, episodeIndex: 0, totalPage: 10);
   return (container: container, params: params);
 }
 
 /// Opens the sheet on mount through the same `showFSheet` path the HUD uses,
 /// and keeps the reader session the tests' launcher watched alive.
 class _SheetLauncher extends ConsumerStatefulWidget {
-  const _SheetLauncher({required this.open});
+  const _SheetLauncher({required this.open, required this.seed});
 
+  final void Function(MangaReader reader) seed;
   final Future<void> Function(BuildContext context) open;
 
   @override
@@ -139,6 +180,8 @@ class _SheetLauncherState extends ConsumerState<_SheetLauncher> {
     // directly.
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
+      // not in the builder: a provider write during build throws
+      widget.seed(ref.read(mangaReaderProvider.notifier));
       unawaited(widget.open(context));
     });
   }
@@ -154,11 +197,21 @@ class _SheetLauncherState extends ConsumerState<_SheetLauncher> {
   }
 }
 
+void _openTenPages(MangaReader reader) =>
+    reader.open(groupIndex: 0, episodeIndex: 0, totalPage: 10);
+
 /// Owns the container for one sheet use-case and frames the launcher.
 class _SheetStage extends StatefulWidget {
-  const _SheetStage({required this.container, required this.open});
+  const _SheetStage({
+    required this.container,
+    required this.open,
+    this.seed = _openTenPages,
+  });
 
   final ProviderContainer container;
+
+  /// Reader state the sheet opens on, written after the first frame.
+  final void Function(MangaReader reader) seed;
   final Future<void> Function(BuildContext context) open;
 
   @override
@@ -166,17 +219,31 @@ class _SheetStage extends StatefulWidget {
 }
 
 class _SheetStageState extends State<_SheetStage> {
+  // the first builder run's pair: a rebuild brings a new container, whose
+  // episodes the open sheet does not know
+  late final _container = widget.container;
+  late final _open = widget.open;
+
   @override
   void dispose() {
-    widget.container.dispose();
+    _container.dispose();
     super.dispose();
   }
 
   @override
   Widget build(BuildContext context) {
     return UncontrolledProviderScope(
-      container: widget.container,
-      child: catalogFrame(_SheetLauncher(open: widget.open)),
+      container: _container,
+      // own navigator: the sheet stays in the phone and in this container
+      child: PhoneFrame(
+        child: Navigator(
+          onGenerateRoute: (_) => PageRouteBuilder<void>(
+            pageBuilder: (_, _, _) => Center(
+              child: _SheetLauncher(open: _open, seed: widget.seed),
+            ),
+          ),
+        ),
+      ),
     );
   }
 }
@@ -202,14 +269,12 @@ WidgetbookComponent buildReaderSettingsSheetComponent() {
         name: 'Open — manual brightness selected',
         builder: (context) {
           final harness = _sheetHarness([_group(4)]);
-          // The test taps the manual segment inside the open sheet; the
-          // settled state is seeded here, on the same provider the sheet
-          // reads.
-          harness.container
-              .read(mangaReaderProvider.notifier)
-              .setBrightnessMode(MangaBrightnessMode.manual);
           return _SheetStage(
             container: harness.container,
+            seed: (reader) {
+              _openTenPages(reader);
+              reader.setBrightnessMode(MangaBrightnessMode.manual);
+            },
             open: (context) => showReaderSettingsSheet(
               context,
               mangaProvider: mangaReaderProvider,
@@ -226,7 +291,23 @@ WidgetbookComponent buildChapterDrawerComponent() {
     name: 'ChapterDrawer',
     useCases: [
       WidgetbookUseCase(
-        name: 'Open — newest first, Reading badge',
+        name: 'Long series — 240 chapters, on 142',
+        builder: (context) {
+          final groups = [_group(240), _group(12, title: 'Side stories')];
+          final harness = _sheetHarness(groups, open: 141, finished: 142);
+          return _SheetStage(
+            container: harness.container,
+            open: (context) => showChapterDrawer(
+              context,
+              epProvider: episodeProvider(harness.params),
+              openPosition: 6,
+              openTotal: 20,
+            ),
+          );
+        },
+      ),
+      WidgetbookUseCase(
+        name: 'Short list — two volumes',
         builder: (context) {
           final groups = [_group(4), _group(3, title: 'Volume 2')];
           final harness = _sheetHarness(groups);
@@ -245,11 +326,10 @@ WidgetbookComponent buildChapterDrawerComponent() {
         name: 'Empty chapter list',
         builder: (context) {
           final harness = _sheetHarness(const []);
-          harness.container
-              .read(mangaReaderProvider.notifier)
-              .open(groupIndex: 0, episodeIndex: 0, totalPage: 0);
           return _SheetStage(
             container: harness.container,
+            seed: (reader) =>
+                reader.open(groupIndex: 0, episodeIndex: 0, totalPage: 0),
             open: (context) => showChapterDrawer(
               context,
               epProvider: episodeProvider(harness.params),

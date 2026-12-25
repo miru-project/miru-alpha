@@ -1,20 +1,13 @@
 import 'package:forui/forui.dart';
 import 'package:material_ui/material_ui.dart';
 
-/// Control heights taken straight from the reference design.
-///
-/// FORUI's touch platform sizes buttons to a 44px minimum
-/// (`contentConstraints: minWidth/minHeight 44`), which is correct Material
-/// guidance but much taller than the reader HUD the reference specifies
-/// (h-8 = 32px, h-9 = 36px). The HUD is a transient overlay whose primary
-/// interaction — turning the page — is a full-screen tap zone, not these
-/// buttons, so the reference geometry is applied deliberately.
+/// Control heights of the readers' HUD.
 abstract final class ReaderControlSize {
-  /// Reference h-8: the bottom bar's Prev/Next/selector and shortcut buttons.
+  /// The novel bar's Prev / Next / selector and shortcut buttons.
   static const double compact = 32;
 
-  /// Reference h-9: the top bar's back/bookmark/chapters/settings buttons.
-  static const double medium = 36;
+  /// FORUI's own touch minimum: top bar, manga control panel, sheets.
+  static const double touch = 44;
 }
 
 /// [FButton] lays its content out in a NON-flexible [Row], so a long label

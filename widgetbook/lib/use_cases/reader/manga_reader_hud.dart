@@ -184,6 +184,7 @@ class _ReaderStageState extends State<_ReaderStage> {
 WidgetbookUseCase _readerUseCase({
   required String name,
   void Function(ProviderContainer container)? script,
+  ExtensionMangaWatch? watch,
 }) {
   return WidgetbookUseCase(
     name: name,
@@ -201,10 +202,11 @@ WidgetbookUseCase _readerUseCase({
           container: container,
           script: script,
           child: MiruMangaReader(
-            value: _watch(),
+            value: watch ?? _watch(),
             name: 'TestManga',
             meta: _meta,
             url: 'https://example.com/c1',
+            detailUrl: 'https://example.com/d',
             epProvider: episodeProvider(params),
           ),
         ),
@@ -239,6 +241,31 @@ WidgetbookComponent buildMangaReaderComponent() {
           final reader = container.read(mangaReaderProvider.notifier)
             ..setHudVisible(true);
           reader.setBrightnessMode(MangaBrightnessMode.manual);
+        },
+      ),
+      _readerUseCase(
+        name: 'Page failed — retry',
+        // a local page whose archive is missing: fails at once, no network
+        watch: ExtensionMangaWatch(
+          urls: [for (var i = 0; i < 3; i++) 'local:/missing.cbz:$i'],
+        ),
+      ),
+      _readerUseCase(
+        name: 'Long chapter — ticks every 5th page',
+        watch: _watch(pages: 84),
+        script: (container) {
+          final reader = container.read(mangaReaderProvider.notifier)
+            ..setHudVisible(true);
+          reader.setPageNumber(30);
+        },
+      ),
+      _readerUseCase(
+        name: 'Right to left — HUD visible',
+        script: (container) {
+          final reader = container.read(mangaReaderProvider.notifier)
+            ..changeReadMode(MangaReadMode.rightToLeft);
+          reader.setHudVisible(true);
+          reader.setPageNumber(3);
         },
       ),
       _readerUseCase(

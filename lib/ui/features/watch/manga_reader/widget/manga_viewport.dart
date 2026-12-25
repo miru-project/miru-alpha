@@ -7,12 +7,13 @@ import 'package:miru_alpha/provider/watch/epidsode_provider.dart';
 import 'package:miru_alpha/provider/watch/manga_reader_provider.dart';
 import 'package:miru_alpha/ui/features/watch/manga_reader/infinite_window.dart';
 import 'package:miru_alpha/ui/features/watch/manga_reader/widget/manag_image.dart';
+import 'package:miru_alpha/ui/features/watch/manga_reader/widget/reader_canvas_theme.dart';
 import 'package:miru_alpha/ui/features/watch/manga_reader/widget/reader_chapter_boundary.dart';
 import 'package:miru_alpha/ui/features/watch/manga_reader/widget/reader_zoom_surface.dart';
 import 'package:miru_alpha/ui/features/watch/manga_reader/widget/webtoon_zoom_surface.dart';
 import 'package:miru_alpha/utils/core/log.dart';
 
-/// Horizontal share of the viewport treated as a "previous page" tap zone.
+/// Horizontal share of the viewport each edge tap zone takes.
 const kReaderTapZoneExtent = 0.3;
 
 /// URL of the chapter that owns [imageUrl], for the aspect store shared across
@@ -100,7 +101,7 @@ class MiruMangaViewPort extends ConsumerWidget {
 
     return _Canvas(
       background: canvasColor(state.canvasBackground),
-      child: pages,
+      child: ReaderCanvasTheme(canvas: state.canvasBackground, child: pages),
     );
   }
 
@@ -231,10 +232,12 @@ class _PagedPages extends HookConsumerWidget {
       onTapCenter();
       return;
     }
+    // right-to-left: the next page comes from the left
+    final right = reverse ? -1 : 1;
     if (fromStart < kReaderTapZoneExtent) {
-      onStep(-1);
+      onStep(-right);
     } else if (fromStart > 1 - kReaderTapZoneExtent) {
-      onStep(1);
+      onStep(right);
     } else {
       onTapCenter();
     }

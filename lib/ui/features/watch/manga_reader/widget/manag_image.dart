@@ -1,8 +1,10 @@
 import 'dart:math' as math;
 
+import 'package:flutter_hooks/flutter_hooks.dart';
 import 'package:forui/forui.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:miru_alpha/ui/core/core/image_widget.dart';
+import 'package:miru_alpha/ui/features/watch/manga_reader/widget/manga_page_error.dart';
 
 /// Both loading indicators render at one shared diameter: the indeterminate
 /// spinner and the determinate ring are the same size.
@@ -32,25 +34,22 @@ class MobileMangaLoading extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final colors = context.theme.colors;
-    return ColoredBox(
-      color: colors.background,
-      child: Center(
-        child: AspectRatio(
-          aspectRatio: aspectRatio ?? 2 / 3,
-          child: Center(
-            child: progress == null
-                // The forui spinner's icon slot carries the ring's own painter
-                // (quarter arc), so spinner and ring share track, fill, stroke
-                // and diameter by construction while forui keeps the rotation
-                // motion and its reduced-motion handling.
-                ? const FCircularProgress(icon: _SpinnerArc())
-                // forui ships no determinate circular progress (0.27: linear
-                // FDeterminateProgress, spinning FCircularProgress), so the
-                // ring is the smallest native-token primitive that holds a
-                // real value.
-                : _DeterminateRing(progress: progress!),
-          ),
+    // no fill of its own: the canvas colour shows, so a page turn never flashes
+    return Center(
+      child: AspectRatio(
+        aspectRatio: aspectRatio ?? 2 / 3,
+        child: Center(
+          child: progress == null
+              // The forui spinner's icon slot carries the ring's own painter
+              // (quarter arc), so spinner and ring share track, fill, stroke
+              // and diameter by construction while forui keeps the rotation
+              // motion and its reduced-motion handling.
+              ? const FCircularProgress(icon: _SpinnerArc())
+              // forui ships no determinate circular progress (0.27: linear
+              // FDeterminateProgress, spinning FCircularProgress), so the
+              // ring is the smallest native-token primitive that holds a
+              // real value.
+              : _DeterminateRing(progress: progress!),
         ),
       ),
     );
@@ -204,7 +203,15 @@ void _rememberDecodedAspect(String chapterUrl, Size size) {
 void rememberDecodedAspectForTest(String chapterUrl, Size size) =>
     _rememberDecodedAspect(chapterUrl, size);
 
-class MangaImage extends StatelessWidget {
+/// Its own inverse, so a second pass gives the colours back.
+const _invert = ColorFilter.matrix(<double>[
+  -1, 0, 0, 0, 255, //
+  0, -1, 0, 0, 255, //
+  0, 0, -1, 0, 255, //
+  0, 0, 0, 1, 0, //
+]);
+
+class MangaImage extends HookWidget {
   const MangaImage({
     super.key,
     required this.imageUrl,
@@ -228,12 +235,21 @@ class MangaImage extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final controller = useMemoized(ImageWidgetController.new, const []);
+    final aspectRatio = aspectRatioFor(chapterUrl);
+    // placeholder and error sit on the canvas, which is not inverted
+    Widget onCanvas(Widget child) => invertColors
+        ? ColorFiltered(colorFilter: _invert, child: child)
+        : child;
     final image = ImageWidget(
       fit: fit,
       imageUrl: imageUrl,
-      loadingProgressBuilder: (progress) => MobileMangaLoading(
-        progress: progress,
-        aspectRatio: aspectRatioFor(chapterUrl),
+      controller: controller,
+      loadingProgressBuilder: (progress) => onCanvas(
+        MobileMangaLoading(progress: progress, aspectRatio: aspectRatio),
+      ),
+      errChild: onCanvas(
+        MangaPageError(aspectRatio: aspectRatio, onRetry: controller.retry),
       ),
       onCompletedSize: chapterUrl == null
           ? null
@@ -241,14 +257,6 @@ class MangaImage extends StatelessWidget {
       borderRadius: 0,
     );
     if (!invertColors) return image;
-    return ColorFiltered(
-      colorFilter: const ColorFilter.matrix(<double>[
-        -1, 0, 0, 0, 255, //
-        0, -1, 0, 0, 255, //
-        0, 0, -1, 0, 255, //
-        0, 0, 0, 1, 0, //
-      ]),
-      child: image,
-    );
+    return ColorFiltered(colorFilter: _invert, child: image);
   }
 }

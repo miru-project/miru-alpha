@@ -88,7 +88,7 @@ void main() {
       final reader = container.read(mangaReaderProvider.notifier);
       reader.open(groupIndex: 0, episodeIndex: 0, totalPage: 8);
 
-      reader.setBrightness(5);
+      reader.setBrightness(-5);
       expect(
         container.read(mangaReaderProvider).brightness,
         kMangaBrightnessMin,
@@ -175,6 +175,7 @@ void main() {
       expect(state.fitMode, MangaFitMode.fitWidth);
       expect(state.canvasBackground, MangaCanvasBackground.black);
       expect(state.brightness, kMangaBrightnessDefault);
+      expect(state.brightnessMode, MangaBrightnessMode.auto);
       expect(state.pageGap, kMangaPageGapDefault);
       expect(state.invertColors, isFalse);
       expect(state.keepScreenOn, isTrue);

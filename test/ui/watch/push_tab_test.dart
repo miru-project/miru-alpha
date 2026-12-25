@@ -215,4 +215,65 @@ void main() {
     await tester.pumpWidget(const SizedBox());
     await tester.pump(const Duration(seconds: 12));
   });
+
+  testWidgets('title detail: pushed once, returned to when it lies under', (
+    tester,
+  ) async {
+    final router = GoRouter(
+      initialLocation: '/search',
+      routes: [
+        GoRoute(path: '/watch', builder: (_, _) => const Text('reader')),
+        StatefulShellRoute.indexedStack(
+          builder: (_, _, shell) => shell,
+          branches: [
+            StatefulShellBranch(
+              routes: [
+                GoRoute(
+                  path: '/search',
+                  builder: (_, _) => const Text('history'),
+                  routes: [
+                    GoRoute(
+                      path: 'single/detail',
+                      builder: (_, state) =>
+                          Text('detail ${(state.extra! as DetailParam).url}'),
+                    ),
+                  ],
+                ),
+              ],
+            ),
+          ],
+        ),
+      ],
+    );
+    addTearDown(router.dispose);
+    await tester.pumpWidget(MaterialApp.router(routerConfig: router));
+
+    Future<void> readThenDetail(String url) async {
+      router.push('/watch');
+      await tester.pumpAndSettle();
+      openTitleDetail(
+        tester.element(find.text('reader')),
+        meta: _param.meta,
+        url: url,
+      );
+      await tester.pumpAndSettle();
+      expect(tester.takeException(), isNull);
+      expect(find.text('reader'), findsNothing);
+      expect(find.text('detail $url'), findsOneWidget);
+    }
+
+    // from history
+    await readThenDetail('a');
+    // from the detail page: back to it, one pop from history
+    await readThenDetail('a');
+    router.pop();
+    await tester.pumpAndSettle();
+    expect(find.text('history'), findsOneWidget);
+    // from another title's detail
+    await readThenDetail('a');
+    await readThenDetail('b');
+    router.pop();
+    await tester.pumpAndSettle();
+    expect(find.text('detail a'), findsOneWidget);
+  });
 }

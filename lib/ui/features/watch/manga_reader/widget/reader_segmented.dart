@@ -58,7 +58,7 @@ class ReaderSegmented<T> extends StatelessWidget {
         border: Border.all(color: colors.border),
       ),
       child: Padding(
-        padding: const EdgeInsets.all(4),
+        padding: expand ? EdgeInsets.zero : const EdgeInsets.all(4),
         child: Row(
           // `max` so the strip fills its box when [expand] is set; the
           // `Expanded`/`Flexible` split below is what makes the columns equal.
@@ -73,7 +73,7 @@ class ReaderSegmented<T> extends StatelessWidget {
                 Expanded(child: _segment(context, option))
               else
                 Flexible(child: _segment(context, option)),
-              if (option != options.last) const SizedBox(width: 4),
+              if (!expand && option != options.last) const SizedBox(width: 4),
             ],
           ],
         ),
@@ -114,26 +114,32 @@ class ReaderSegmented<T> extends StatelessWidget {
       ),
     );
 
+    final pill = DecoratedBox(
+      // The selected pill is the *background* colour on a muted track, which is
+      // exactly what FORUI's own `FTabs` draws for its indicator
+      // (`FTabsStyle.inherit` -> `indicatorDecoration: colors.background`). It
+      // keeps the thumb neutral, so the strip stays legible when the app's
+      // primary is a saturated hue.
+      decoration: BoxDecoration(
+        color: selected ? colors.background : null,
+        borderRadius: .circular(6),
+        border: Border.all(color: selected ? colors.muted : Colors.transparent),
+      ),
+      child: content,
+    );
+
     return FTappable(
       selected: selected,
       selectable: true,
       onPress: () => onChanged(option),
       semanticsLabel: labelBuilder(option),
-      child: DecoratedBox(
-        // The selected pill is the *background* colour on a muted track, which is
-        // exactly what FORUI's own `FTabs` draws for its indicator
-        // (`FTabsStyle.inherit` -> `indicatorDecoration: colors.background`). It
-        // keeps the thumb neutral, so the strip stays legible when the app's
-        // primary is a saturated hue.
-        decoration: BoxDecoration(
-          color: selected ? colors.background : null,
-          borderRadius: .circular(6),
-          border: Border.all(
-            color: selected ? colors.muted : Colors.transparent,
-          ),
-        ),
-        child: content,
-      ),
+      // the strip's inset belongs to the segment, so its whole height answers
+      child: expand
+          ? SizedBox(
+              height: ReaderControlSize.touch,
+              child: Padding(padding: const EdgeInsets.all(4), child: pill),
+            )
+          : pill,
     );
   }
 }

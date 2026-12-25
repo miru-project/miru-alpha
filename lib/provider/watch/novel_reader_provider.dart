@@ -43,7 +43,7 @@ const MangaBrightnessMode kNovelBrightnessModeDefault =
 /// 100 = no scrim, so the page is untouched until the reader asks otherwise.
 const int kNovelBrightnessDefault = 100;
 
-const int kNovelBrightnessMin = 20;
+const int kNovelBrightnessMin = 0;
 const int kNovelBrightnessMax = 100;
 
 /// Immutable reader state: reading position plus every display preference the
@@ -1252,7 +1252,11 @@ class NovelReader extends _$NovelReader {
   /// slider, so every caller gets it and it can be tested.
   void setBrightness(int value) {
     final clamped = value.clamp(kNovelBrightnessMin, kNovelBrightnessMax);
-    if (clamped == state.brightness) return;
+    // the same value in auto still takes the screen over
+    if (clamped == state.brightness &&
+        state.brightnessMode == MangaBrightnessMode.manual) {
+      return;
+    }
     MiruSettings.setSettingSync(SettingKey.mangaBrightness, '$clamped');
     state = state.copyWith(brightness: clamped);
     if (state.brightnessMode == MangaBrightnessMode.auto) {
@@ -1271,8 +1275,9 @@ class NovelReader extends _$NovelReader {
     setKeepScreenOn(true);
     setTapToTurnPage(true);
     setVolumeKeysTurnPage(false);
-    setBrightnessMode(kNovelBrightnessModeDefault);
+    // mode last: setting a value turns it to manual
     setBrightness(kNovelBrightnessDefault);
+    setBrightnessMode(kNovelBrightnessModeDefault);
   }
 
   /// Whether [episodeIndex] in [groupIndex] is bookmarked.

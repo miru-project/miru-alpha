@@ -197,7 +197,9 @@ class MobileDetailTile extends ConsumerWidget {
           if (flat)
             .base(
               DecorationDelta.boxDelta(
-                color: current ? accent.withAlpha(26) : const Color(0x00000000),
+                color: current || selected
+                    ? accent.withAlpha(26)
+                    : const Color(0x00000000),
                 borderRadius: BorderRadius.circular(10),
               ),
             ),
@@ -206,7 +208,7 @@ class MobileDetailTile extends ConsumerWidget {
           // omits `selected` from its style variants; see the note above).
           // The condition lives in this build: the delta is only emitted
           // for the active row.
-          if (selected)
+          if (selected && !flat)
             .base(
               DecorationDelta.boxDelta(
                 // Follows the user's selected theme accent (not a hardcoded
@@ -286,12 +288,15 @@ class MobileDetailTile extends ConsumerWidget {
           // the download button's box: one column of icons
           ? SizedBox.square(
               dimension: 44,
-              child: Center(
-                // Manga rows show the replayable book flip (the chapter the
-                // reader is on); episode rows keep the equalizer.
-                child: meta.type == ExtensionType.manga
-                    ? const BookFlipIndicator()
-                    : Semantics(label: 'watch.now'.i18n, child: const EqBars()),
+              child: Align(
+                alignment: flat
+                    ? AlignmentDirectional.centerEnd
+                    : Alignment.center,
+                // What is read shows the replayable book flip (the chapter
+                // the reader is on); episode rows keep the equalizer.
+                child: meta.type == ExtensionType.bangumi
+                    ? Semantics(label: 'watch.now'.i18n, child: const EqBars())
+                    : const BookFlipIndicator(),
               ),
             )
           // own tap target; never forwards to the row's onPress
@@ -312,7 +317,7 @@ class MobileDetailTile extends ConsumerWidget {
               overflow: TextOverflow.ellipsis,
               style: selected || resolving
                   ? context.theme.typography.body.sm.copyWith(
-                      fontWeight: FontWeight.w700,
+                      fontWeight: flat ? FontWeight.w600 : FontWeight.w700,
                     )
                   : failed
                   ? context.theme.typography.body.sm.copyWith(
