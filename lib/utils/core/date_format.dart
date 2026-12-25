@@ -5,8 +5,8 @@ import 'package:miru_alpha/utils/core/i18n.dart';
 /// Extracted from the library and download cards, which each had their own
 /// private copy, so the reader's chapter list can reuse one implementation
 /// (rule: do not duplicate logic).
-String formatTimeAgo(DateTime date) {
-  final difference = DateTime.now().difference(date);
+String formatTimeAgo(DateTime date, {DateTime? now}) {
+  final difference = (now ?? DateTime.now()).difference(date);
 
   if (difference.inMinutes < 1) {
     return 'common.just_now'.i18n;
@@ -55,4 +55,35 @@ String? tryFormatTimeAgo(String raw) {
   final parsed = DateTime.tryParse(raw);
   if (parsed == null) return null;
   return formatTimeAgo(parsed.toLocal());
+}
+
+/// A list item's `update` as a tile shows it. The field is free text, each
+/// source's own: a plain date reads as an age while recent and as the day
+/// after a week; anything else ("Episode 12", "2 hours ago") stays as sent.
+/// Empty when there is nothing to say.
+String itemUpdateLabel(String raw, {DateTime? now}) {
+  final text = raw.replaceAll(RegExp(r'\s+'), ' ').trim();
+  if (const {
+    '',
+    '-',
+    'null',
+    'undefined',
+    'n/a',
+  }.contains(text.toLowerCase())) {
+    return '';
+  }
+  // Only a full date: DateTime.tryParse also takes bare digits.
+  if (!RegExp(r'^\d{4}-\d{2}-\d{2}([T ]\d{2}:\d{2}.*)?$').hasMatch(text)) {
+    return text;
+  }
+  final date = DateTime.tryParse(text)?.toLocal();
+  if (date == null) return text;
+  final age = (now ?? DateTime.now()).difference(date);
+  if (age.isNegative || age.inDays >= 7) {
+    String two(int n) => n.toString().padLeft(2, '0');
+    return '${date.year}-${two(date.month)}-${two(date.day)}';
+  }
+  // A day without a time isn't "13 hours ago".
+  if (text.length == 10 && age.inDays == 0) return 'history_tools.today'.i18n;
+  return formatTimeAgo(date, now: now);
 }

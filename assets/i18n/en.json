@@ -990,6 +990,7 @@
     "sort_by": "Sort By",
     "sort_label": "Sort",
     "sort_relevance": "Relevance",
+    "sort_latest_none": "These sources sent no dates",
     "sort_latest": "Latest Release",
     "sort_source_priority": "Source Priority",
     "sort_pinned_first": "Pinned",

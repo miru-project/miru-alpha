@@ -617,13 +617,28 @@ String searchSortLabel(SearchSortMode mode) => switch (mode) {
   SearchSortMode.sourcePriority => 'search.sort_source_priority'.i18n,
 };
 
+IconData searchSortIcon(SearchSortMode mode) => switch (mode) {
+  SearchSortMode.relevance => FLucideIcons.target,
+  SearchSortMode.latest => FLucideIcons.clock,
+  // Pinned sources come first.
+  SearchSortMode.sourcePriority => FLucideIcons.pin,
+};
+
 /// One row of a [showSearchOptionSheet].
 class SearchOption<T> {
-  const SearchOption({required this.value, required this.label, this.icon});
+  const SearchOption({
+    required this.value,
+    required this.label,
+    this.icon,
+    this.unavailable,
+  });
 
   final T value;
   final String label;
   final IconData? icon;
+
+  /// Why it can't be picked now; null when it can.
+  final String? unavailable;
 }
 
 /// FORUI bottom sheet listing [options]; resolves to the chosen option, or
@@ -679,6 +694,14 @@ Future<SearchOption<T>?> showSearchOptionSheet<T>({
                       ? null
                       : Icon(option.icon, size: 18),
                   title: Text(option.label),
+                  enabled: option.unavailable == null,
+                  subtitle: switch (option.unavailable) {
+                    final why? => Text(why),
+                    null => null,
+                  },
+                  suffix: option.value == selected
+                      ? const Icon(FLucideIcons.check, size: 18)
+                      : null,
                   onPress: () => Navigator.of(context).pop(option),
                 ),
             ],

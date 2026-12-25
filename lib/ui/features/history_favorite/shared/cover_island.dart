@@ -6,14 +6,14 @@ import 'package:material_ui/material_ui.dart';
 class CoverIsland extends StatelessWidget {
   const CoverIsland({
     super.key,
-    required this.icon,
+    this.icon,
     this.label,
     this.iconColor = Colors.white,
     this.gap = 4,
     this.fontSize = 9,
   });
 
-  final IconData icon;
+  final IconData? icon;
   final String? label;
   final Color iconColor;
   final double gap;
@@ -30,9 +30,9 @@ class CoverIsland extends StatelessWidget {
     child: Row(
       mainAxisSize: MainAxisSize.min,
       children: [
-        Icon(icon, size: fontSize + 1, color: iconColor),
+        if (icon != null) Icon(icon, size: fontSize + 1, color: iconColor),
         if (label case final label?) ...[
-          SizedBox(width: gap),
+          if (icon != null) SizedBox(width: gap),
           Flexible(
             child: Text(
               label,

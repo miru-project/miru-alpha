@@ -192,6 +192,8 @@ final globalSearchAggregateProvider =
 
         var settled = true;
         var lastPageYielded = false;
+        // Some sources ignore the page number and answer with page one again.
+        final seen = <String>{};
 
         for (var page = 1; page <= pages; page++) {
           final snapshot = ref.watch(
@@ -210,26 +212,29 @@ final globalSearchAggregateProvider =
             );
           }
 
-          final pageItems = snapshot.whenOrNull(data: (items) => items);
-          if (page == pages) lastPageYielded = pageItems?.isNotEmpty ?? false;
+          final fresh = [
+            for (final (i, item)
+                in (snapshot.whenOrNull(data: (items) => items) ?? const [])
+                    .indexed)
+              if (seen.add(item.url)) (i, item),
+          ];
+          if (page == pages) lastPageYielded = fresh.isNotEmpty;
 
           if (meta == null) continue;
-          snapshot.whenOrNull(
-            data: (items) => entries.addAll([
-              for (var i = 0; i < items.length; i++)
-                GlobalSearchEntry(
-                  meta: meta,
-                  item: items[i],
-                  sourcePinned: pinned.contains(pkg),
-                  origin: i,
-                  page: page,
-                ),
-            ]),
-          );
+          entries.addAll([
+            for (final (i, item) in fresh)
+              GlobalSearchEntry(
+                meta: meta,
+                item: item,
+                sourcePinned: pinned.contains(pkg),
+                origin: i,
+                page: page,
+              ),
+          ]);
         }
 
         // Page one always offers more; past that, a source only does while its
-        // last requested page still contributed something (a source whose
+        // last requested page still contributed something new (a source whose
         // first page came back empty — or errored — is done).
         more[pkg] = lastPageYielded;
         if (settled) {
@@ -264,34 +269,51 @@ List<GlobalSearchEntry> orderGlobalResults(
 ) {
   // Content-type tab filtering happens at the call site: an `all` extension
   // returns mixed results that cannot be attributed to a single tab.
-  final filtered = [...entries];
-
-  switch (sort) {
-    case SearchSortMode.relevance:
-      final q = query.trim().toLowerCase();
-      filtered.sort((a, b) {
-        final score = _relevance(a, q).compareTo(_relevance(b, q));
-        if (score != 0) return score;
-        final pinned = _pinnedRank(a).compareTo(_pinnedRank(b));
-        if (pinned != 0) return pinned;
-        return a.origin.compareTo(b.origin);
-      });
-    case SearchSortMode.latest:
-      filtered.sort((a, b) {
-        final date = _updateDate(b).compareTo(_updateDate(a));
-        if (date != 0) return date;
-        return a.origin.compareTo(b.origin);
-      });
-    case SearchSortMode.sourcePriority:
-      filtered.sort((a, b) {
-        final pinned = _pinnedRank(a).compareTo(_pinnedRank(b));
-        if (pinned != 0) return pinned;
-        final name = a.meta.name.compareTo(b.meta.name);
-        if (name != 0) return name;
-        return a.origin.compareTo(b.origin);
-      });
+  final q = query.trim().toLowerCase();
+  int relevance(GlobalSearchEntry a, GlobalSearchEntry b) {
+    final score = _relevance(a, q).compareTo(_relevance(b, q));
+    return score != 0 ? score : _pinnedRank(a).compareTo(_pinnedRank(b));
   }
-  return filtered;
+
+  // The source's own order: page first, `origin` restarts on each.
+  int asSent(GlobalSearchEntry a, GlobalSearchEntry b) {
+    final page = a.page.compareTo(b.page);
+    return page != 0 ? page : a.origin.compareTo(b.origin);
+  }
+
+  final now = DateTime.now();
+  final dates = sort == SearchSortMode.latest
+      ? {for (final e in entries) e: parseUpdateDate(e.item.update, now: now)}
+      : const <GlobalSearchEntry, DateTime?>{};
+
+  int compare(GlobalSearchEntry a, GlobalSearchEntry b) {
+    switch (sort) {
+      case SearchSortMode.relevance:
+        return relevance(a, b);
+      case SearchSortMode.latest:
+        // Undated ones go last, by relevance.
+        return switch ((dates[a], dates[b])) {
+          (null, null) => relevance(a, b),
+          (null, _) => 1,
+          (_, null) => -1,
+          (final x?, final y?) => y.compareTo(x),
+        };
+      case SearchSortMode.sourcePriority:
+        final pinned = _pinnedRank(a).compareTo(_pinnedRank(b));
+        if (pinned != 0) return pinned;
+        return a.meta.name.toLowerCase().compareTo(b.meta.name.toLowerCase());
+    }
+  }
+
+  // List.sort isn't stable: arrival order settles what is still a tie.
+  final indexed = entries.indexed.toList()
+    ..sort((a, b) {
+      final order = compare(a.$2, b.$2);
+      if (order != 0) return order;
+      final sent = asSent(a.$2, b.$2);
+      return sent != 0 ? sent : a.$1.compareTo(b.$1);
+    });
+  return [for (final (_, entry) in indexed) entry];
 }
 
 int _pinnedRank(GlobalSearchEntry entry) => entry.sourcePinned ? 0 : 1;
@@ -414,30 +436,34 @@ int _relevance(GlobalSearchEntry entry, String query) {
   return 3;
 }
 
-/// Timestamp of `ExtensionListItem.update`: an absolute one when the source
-/// writes one, otherwise a relative one ("3h ago", "2 days ago"). Unparsable
-/// entries sort last but keep their source order.
-DateTime _updateDate(GlobalSearchEntry entry) {
-  final raw = entry.item.update.trim();
-  if (raw.isEmpty) return DateTime.fromMillisecondsSinceEpoch(0);
-  final normalized = raw.replaceFirst(' ', 'T');
-  final parsed = DateTime.tryParse(normalized) ?? DateTime.tryParse(raw);
-  return parsed ?? _relativeDate(raw) ?? DateTime.fromMillisecondsSinceEpoch(0);
-}
+/// When an `ExtensionListItem.update` says the item was updated: a date, or
+/// an age ("3h ago", "2 months ago"). Null for anything else ("Episode 12"):
+/// the field is free text.
+DateTime? parseUpdateDate(String raw, {DateTime? now}) {
+  final text = raw.trim().toLowerCase();
+  if (text.isEmpty) return null;
+  // Only a full date: DateTime.tryParse also takes bare digits.
+  final date = RegExp(r'^(\d{4})[-/.](\d{2})[-/.](\d{2})(.*)$')
+      .firstMatch(text);
+  if (date != null) {
+    final day = '${date[1]}-${date[2]}-${date[3]}';
+    return DateTime.tryParse('$day${date[4]!.toUpperCase()}') ??
+        DateTime.tryParse(day);
+  }
 
-/// Parses the relative timestamps sources publish instead of dates, so
-/// "Latest Release" can still order them.
-DateTime? _relativeDate(String raw) {
-  final lower = raw.toLowerCase();
-  if (lower.contains('just now')) return DateTime.now();
+  final today = now ?? DateTime.now();
+  if (text.contains('just now') || text == 'today') return today;
+  if (text == 'yesterday') return today.subtract(const Duration(days: 1));
 
-  final match = RegExp(
-    r'(\d+)\s*(seconds?|secs?|s|minutes?|mins?|m|hours?|hrs?|h|days?|d|weeks?|w|months?|mo|years?|y)',
-  ).firstMatch(lower);
+  const amount = r'(\d+|an?)\s*';
+  const units =
+      r'(seconds?|secs?|s|minutes?|mins?|months?|mo|m|hours?|hrs?|h|days?|d|weeks?|w|years?|yrs?|y)';
+  // "... 3 hours ago" anywhere, or nothing but the age ("3h").
+  final match =
+      RegExp('\\b$amount$units\\s+ago\\b').firstMatch(text) ??
+      RegExp('^$amount$units\$').firstMatch(text);
   if (match == null) return null;
-
-  final amount = int.tryParse(match.group(1) ?? '') ?? 0;
-  return DateTime.now().subtract(_unitOf(match.group(2) ?? '') * amount);
+  return today.subtract(_unitOf(match[2]!) * (int.tryParse(match[1]!) ?? 1));
 }
 
 Duration _unitOf(String unit) => switch (unit) {

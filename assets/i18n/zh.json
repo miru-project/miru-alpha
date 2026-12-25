@@ -916,6 +916,7 @@
     "sort_by": "排序方式",
     "sort_label": "排序",
     "sort_relevance": "相关度",
+    "sort_latest_none": "这些来源未提供日期",
     "sort_latest": "最新发布",
     "sort_source_priority": "来源优先",
     "sort_pinned_first": "置顶",

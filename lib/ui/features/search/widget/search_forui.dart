@@ -34,29 +34,6 @@ abstract final class SearchDeltas {
     ),
   );
 
-  /// tabs: 36 -> 44 touch floor; no built-in gap (content is slivers);
-  /// selected segment gets a mutedForeground edge: its default fill is
-  /// ~1.1:1 (light) / 1.34:1 (dark) on the track.
-  static FTabsStyleDelta tabs(BuildContext context) {
-    final t = context.theme;
-    return .delta(
-      minHeight: 44,
-      spacing: 0,
-      indicatorDecoration: .value(
-        ShapeDecoration(
-          color: t.colors.background,
-          shape: RoundedSuperellipseBorder(
-            borderRadius: t.style.borderRadius.md,
-            side: BorderSide(
-              color: t.colors.mutedForeground,
-              width: t.style.borderWidth,
-            ),
-          ),
-        ),
-      ),
-    );
-  }
-
   /// tile with a 44 icon-button suffix: 14.5 + 44 + 14.5 = 73 -> 48 rows;
   /// end 0 puts the glyph on the chevron column.
   static const compactSuffixTile = FItemStyleDelta.delta(
@@ -82,11 +59,6 @@ abstract final class SearchDeltas {
       suffixedPadding: .value(EdgeInsetsDirectional.fromSTEB(0, 2, 0, 2)),
     ),
   );
-
-  /// destructive alert body in foreground: a red paragraph shouts; red
-  /// stays on icon + title.
-  static FAlertStyleDelta alertBody(BuildContext context) =>
-      .delta(subtitleTextStyle: .delta(color: context.theme.colors.foreground));
 }
 
 /// Mobile search top bar: FHeader.nested + FHeaderAction.back, so every

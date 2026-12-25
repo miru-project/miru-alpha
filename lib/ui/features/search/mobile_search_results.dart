@@ -17,6 +17,12 @@ import 'package:miru_alpha/ui/features/search/widget/extension_load_status.dart'
 import 'package:miru_alpha/ui/features/search/widget/search_forui.dart';
 import 'package:miru_alpha/utils/core/i18n.dart';
 import 'package:miru_alpha/utils/core/log.dart';
+import 'package:miru_alpha/ui/features/download/widget/app_chip_rail.dart';
+import 'package:miru_alpha/ui/features/history_favorite/shared/cover_island.dart';
+import 'package:miru_alpha/ui/features/extension/widget/extension_icon.dart';
+import 'package:miru_alpha/ui/features/search/widget/search_filter_controls.dart';
+import 'package:miru_alpha/ui/features/search/widget/search_page_header.dart';
+import 'package:miru_alpha/utils/core/date_format.dart';
 import 'package:miru_alpha/utils/router/page_entry.dart';
 
 /// Subsystem logger for the relevance prefetch, so a live run can be read off
@@ -38,21 +44,30 @@ const double kSearchGridRowGap = 16;
 /// Shelf poster width on the By-source rails.
 const double _railPosterWidth = 112;
 
-/// Height of a poster: 2:3 cover + title (2 lines) + one meta line, from
+/// Title lines: seasons differ at the end of the name, two cut it off.
+const int _titleLines = 3;
+
+/// Height of a poster: 2:3 cover + title + one [meta] line, from
 /// the live text scale so 1.3x text never clips.
-double searchPosterExtent(BuildContext context, double width) {
+double searchPosterExtent(
+  BuildContext context,
+  double width, {
+  bool meta = true,
+}) {
   final body = context.theme.typography.body;
   final scaler = MediaQuery.textScalerOf(context);
   return width * 3 / 2 +
       8 +
-      scaler.scale(body.xs.fontSize ?? 14) * 1.3 * 2 +
+      scaler.scale(body.xs.fontSize ?? 14) * 1.3 * _titleLines +
       4 +
-      scaler.scale(body.xs2.fontSize ?? 12) * 1.4 +
-      4;
+      (meta ? scaler.scale(body.xs2.fontSize ?? 12) * 1.4 + 4 : 0);
 }
 
-/// `/search/input` once a query is submitted: status (count + sort +
-/// progress), the All results / By source switch, then the results.
+/// `/search/input` once a query is submitted: one pinned rail (sort, sources
+/// with counts, grid / shelves), then the hits.
+///
+/// The rail's hairline is the progress bar while sources are answering, so
+/// finishing neither leaves a bar behind nor moves the content.
 class MobileSearchResultsBody extends HookConsumerWidget {
   const MobileSearchResultsBody({
     super.key,
@@ -70,10 +85,21 @@ class MobileSearchResultsBody extends HookConsumerWidget {
     final state = ref.watch(searchPageProvider);
     final aggregate = ref.watch(globalSearchAggregateProvider);
 
-    final entries = useMemoized(
+    final all = useMemoized(
       () => orderGlobalResults(aggregate.entries, state.sort, query),
       [aggregate, state.sort, query],
     );
+    // Source pill picked in the rail; dropped with its last hit.
+    final pickedSource = useState<String?>(null);
+    final source = all.any((e) => e.meta.packageName == pickedSource.value)
+        ? pickedSource.value
+        : null;
+    final entries = source == null
+        ? all
+        : [
+            for (final e in all)
+              if (e.meta.packageName == source) e,
+          ];
 
     if (aggregate.total == 0) {
       return _EmptyState(
@@ -119,7 +145,11 @@ class MobileSearchResultsBody extends HookConsumerWidget {
     // settles empty is what stops a source), so `isPending` is what keeps the
     // skeletons painted during the wait (first page included).
     final showSkeletons =
-        !byExtension && (aggregate.hasMore || aggregate.isPending);
+        !byExtension &&
+        (source == null
+            ? aggregate.hasMore || aggregate.isPending
+            : aggregate.pendingPackages.contains(source) ||
+                  (!aggregate.isPending && aggregate.sourceHasMore(source)));
 
     // Pages currently on the wire; the allocation latch compares against it.
     final depth = ref.watch(globalSearchPagesProvider);
@@ -197,7 +227,11 @@ class MobileSearchResultsBody extends HookConsumerWidget {
       if (unseen >= kPrefetchUnseenThreshold) return;
 
       // Buffer is running dry: the predictor picks who refills it.
-      final pkg = pickNextFetchPackage(aggregate, query);
+      final pkg = source == null
+          ? pickNextFetchPackage(aggregate, query)
+          : aggregate.sourceHasMore(source)
+          ? source
+          : null;
       if (pkg == null) return;
       ref.read(globalSearchPagesProvider.notifier).loadMore(pkg);
       latchedDepth.value = ref.read(globalSearchPagesProvider);
@@ -227,11 +261,16 @@ class MobileSearchResultsBody extends HookConsumerWidget {
     useEffect(() {
       Future.microtask(() => runPrefetch.value());
       return null;
-    }, [aggregate, entries.length]);
+    }, [aggregate, entries.length, source]);
 
     void retry(Iterable<String> packages) => ref
         .read(globalSearchPagesProvider.notifier)
         .retryFailed(packages, ref.read(searchPageProvider).query.trim());
+
+    // Another order or source is another list: start at its top.
+    void toTop() {
+      if (scrollController.hasClients) scrollController.jumpTo(0);
+    }
 
     Widget box(Widget child) => SliverToBoxAdapter(child: child);
 
@@ -240,32 +279,15 @@ class MobileSearchResultsBody extends HookConsumerWidget {
         final width = constraints.maxWidth - kSearchGutter * 2;
         gridWidth.value = width;
         final cell = cellWidth(width);
+        final manySources = bySource.length > 1;
+        final metaLine = entries.isEmpty || manySources;
+        final manyKinds = entries.map((e) => e.meta.type).toSet().length > 1;
         // skeletons finish the current row (a full row when it is complete)
         final skeletons =
             kSearchGridColumns - entries.length % kSearchGridColumns;
 
         final slivers = <Widget>[
-          box(_StatusRow(count: entries.length, aggregate: aggregate)),
-          box(const SizedBox(height: 8)),
-          // slot always reserved: finishing never moves the content below
-          box(
-            FDeterminateProgress(
-              value: aggregate.total == 0
-                  ? 1
-                  : aggregate.done / aggregate.total,
-              semanticsLabel:
-                  searchPlural(
-                    'search.progress_sources',
-                    aggregate.total,
-                  ).i18n.fill({
-                    'done': '${aggregate.done}',
-                    'total': '${aggregate.total}',
-                  }),
-            ),
-          ),
-          box(const SizedBox(height: 16)),
-          box(const _ViewTabs()),
-          box(const SizedBox(height: 16)),
+          box(const SizedBox(height: 12)),
           if (byExtension)
             box(
               _BySource(
@@ -279,47 +301,23 @@ class MobileSearchResultsBody extends HookConsumerWidget {
           else ...[
             if (aggregate.failed.isNotEmpty) ...[
               box(
-                FAlert(
-                  variant: .destructive,
-                  style: SearchDeltas.alertBody(context),
-                  icon: const Icon(FLucideIcons.circleAlert),
-                  title: Text(
-                    searchPlural(
-                      'search.failed_title',
-                      aggregate.failed.length,
-                    ).i18n.fill({'count': '${aggregate.failed.length}'}),
-                  ),
-                  subtitle: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(aggregate.failed.join(', ')),
-                      const SizedBox(height: 8),
-                      FButton(
-                        variant: .outline,
-                        mainAxisSize: .min,
-                        prefix: const Icon(FLucideIcons.rotateCw),
-                        onPress: () => retry(aggregate.failedPackages),
-                        child: Text(
-                          searchPlural(
-                            'search.retry_sources',
-                            aggregate.failedPackages.length,
-                          ).i18n.fill({
-                            'count': '${aggregate.failedPackages.length}',
-                          }),
-                        ),
-                      ),
-                    ],
-                  ),
+                _FailedRow(
+                  names: aggregate.failed,
+                  onRetry: () => retry(aggregate.failedPackages),
                 ),
               ),
-              box(const SizedBox(height: 16)),
+              box(const SizedBox(height: 12)),
             ],
             SliverGrid.builder(
               gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
                 crossAxisCount: kSearchGridColumns,
                 crossAxisSpacing: kSearchGridColumnGap,
                 mainAxisSpacing: kSearchGridRowGap,
-                mainAxisExtent: searchPosterExtent(context, cell),
+                mainAxisExtent: searchPosterExtent(
+                  context,
+                  cell,
+                  meta: metaLine,
+                ),
               ),
               itemCount: entries.length + (showSkeletons ? skeletons : 0),
               itemBuilder: (context, index) {
@@ -328,6 +326,8 @@ class MobileSearchResultsBody extends HookConsumerWidget {
                 return _Poster(
                   entry: entry,
                   siblings: bySource[entry.meta.packageName]!,
+                  showSource: manySources,
+                  showKind: manyKinds,
                 );
               },
             ),
@@ -338,6 +338,24 @@ class MobileSearchResultsBody extends HookConsumerWidget {
         final list = CustomScrollView(
           controller: scrollController,
           slivers: [
+            SliverPersistentHeader(
+              pinned: true,
+              delegate: searchHeaderSliver(
+                context,
+                extent: kAppChipRailHeight + 6,
+                child: _ResultsRail(
+                  entries: all,
+                  aggregate: aggregate,
+                  source: source,
+                  onSource: (value) {
+                    context.theme.hapticFeedback.selectionClick();
+                    pickedSource.value = value;
+                    toTop();
+                  },
+                  onSorted: toTop,
+                ),
+              ),
+            ),
             SliverPadding(
               padding: const EdgeInsets.symmetric(horizontal: kSearchGutter),
               sliver: SliverMainAxisGroup(slivers: slivers),
@@ -370,69 +388,148 @@ class MobileSearchResultsBody extends HookConsumerWidget {
   }
 }
 
-/// Count + sources answered, sort on the right (forui select: one value).
-class _StatusRow extends ConsumerWidget {
-  const _StatusRow({required this.count, required this.aggregate});
+/// Sort, then one pill per source with hits; grid / shelves pinned at the end.
+class _ResultsRail extends ConsumerWidget {
+  const _ResultsRail({
+    required this.entries,
+    required this.aggregate,
+    required this.source,
+    required this.onSource,
+    required this.onSorted,
+  });
 
-  final int count;
+  final List<GlobalSearchEntry> entries;
   final GlobalSearchAggregate aggregate;
+  final String? source;
+  final ValueChanged<String?> onSource;
+  final VoidCallback onSorted;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final colors = context.theme.colors;
     final sort = ref.watch(searchPageProvider.select((s) => s.sort));
+    final shelves = ref.watch(
+      searchPageProvider.select(
+        (s) => s.resultsViewMode == ResultsViewMode.byExtension,
+      ),
+    );
     final notifier = ref.read(searchPageProvider.notifier);
+    final counts = <String, int>{};
+    final names = <String, String>{};
+    for (final e in entries) {
+      final pkg = e.meta.packageName;
+      counts[pkg] = (counts[pkg] ?? 0) + 1;
+      names[pkg] = e.meta.name;
+    }
+    // Most hits first; a tie falls back to the name.
+    final sources = counts.keys.toList()
+      ..sort((a, b) {
+        final size = counts[b]!.compareTo(counts[a]!);
+        return size != 0 ? size : names[a]!.compareTo(names[b]!);
+      });
 
-    return ConstrainedBox(
-      constraints: const BoxConstraints(minHeight: 44),
-      child: Row(
+    // Everything came from one source: its pill says so, "All" would only
+    // repeat it. Not while others may still answer.
+    final onlyOne = sources.length == 1 && !aggregate.isPending;
+
+    Future<void> pickSort() async {
+      final dated = entries.any((e) => parseUpdateDate(e.item.update) != null);
+      final picked = await showSearchOptionSheet<SearchSortMode>(
+        context: context,
+        title: 'search.sort_by'.i18n,
+        selected: sort,
+        options: [
+          for (final mode in SearchSortMode.values)
+            SearchOption(
+              value: mode,
+              label: searchSortLabel(mode),
+              icon: searchSortIcon(mode),
+              unavailable: mode == SearchSortMode.latest && !dated
+                  ? 'search.sort_latest_none'.i18n
+                  : null,
+            ),
+        ],
+      );
+      if (picked == null) return;
+      notifier.setSort(picked.value);
+      onSorted();
+    }
+
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: kSearchGutter),
+      child: Stack(
         children: [
-          Expanded(
-            child: Text.rich(
-              TextSpan(
-                children: [
-                  TextSpan(
-                    text:
-                        (count == 1
-                                ? 'search.result_one'
-                                : 'search.results_count')
-                            .i18n
-                            .fill({'count': '$count'}),
-                    style: TextStyle(
-                      color: colors.foreground,
-                      fontWeight: FontWeight.w500,
+          AppChipRail(
+            actionPadding: EdgeInsets.zero,
+            action: FTappable(
+              semanticsLabel: shelves
+                  ? 'search.tab_all_results'.i18n
+                  : 'search.tab_by_source'.i18n,
+              onPress: () {
+                context.theme.hapticFeedback.selectionClick();
+                notifier.setResultsViewMode(
+                  shelves
+                      ? ResultsViewMode.relevance
+                      : ResultsViewMode.byExtension,
+                );
+              },
+              child: SizedBox(
+                width: 44,
+                height: 44,
+                // Glyph on the covers' right edge, box reaching inwards.
+                child: Align(
+                  alignment: Alignment.centerRight,
+                  child: Icon(
+                    shelves ? FLucideIcons.layoutGrid : FLucideIcons.rows3,
+                    size: 18,
+                    color: colors.foreground,
+                  ),
+                ),
+              ),
+            ),
+            children: [
+              Center(
+                child: SearchPill(
+                  label: searchSortLabel(sort),
+                  leading: Icon(searchSortIcon(sort), size: 13),
+                  icon: FLucideIcons.chevronDown,
+                  selected: false,
+                  onTap: pickSort,
+                ),
+              ),
+              if (sources.isNotEmpty) ...[
+                Center(
+                  child: Container(width: 1, height: 20, color: colors.border),
+                ),
+                if (!onlyOne)
+                  Center(
+                    child: SearchPill(
+                      label: 'search.all'.i18n,
+                      count: entries.length,
+                      selected: source == null,
+                      onTap: () => onSource(null),
                     ),
                   ),
-                  TextSpan(
-                    text:
-                        ' · ${searchPlural('search.progress_sources', aggregate.total).i18n.fill({'done': '${aggregate.done}', 'total': '${aggregate.total}'})}',
+                for (final pkg in sources)
+                  Center(
+                    key: ValueKey(pkg),
+                    child: SearchPill(
+                      label: names[pkg]!,
+                      count: counts[pkg],
+                      selected: onlyOne || source == pkg,
+                      // Tap again to clear.
+                      onTap: () =>
+                          onSource(onlyOne || source == pkg ? null : pkg),
+                    ),
                   ),
-                ],
-              ),
-              maxLines: 2,
-              overflow: TextOverflow.ellipsis,
-              style: context.theme.typography.body.xs.copyWith(
-                color: colors.mutedForeground,
-              ),
-            ),
+              ],
+            ],
           ),
-          const SizedBox(width: 8),
-          SizedBox(
-            width: 148,
-            child: FSelect<SearchSortMode>(
-              control: FSelectControl.lifted(
-                value: sort,
-                onChange: (value) {
-                  if (value != null) notifier.setSort(value);
-                },
-              ),
-              items: {
-                'search.sort_relevance'.i18n: SearchSortMode.relevance,
-                'search.sort_latest'.i18n: SearchSortMode.latest,
-                'search.sort_source_priority'.i18n:
-                    SearchSortMode.sourcePriority,
-              },
-            ),
+          Positioned(
+            left: 0,
+            right: 0,
+            bottom: 0,
+            child: _ProgressHairline(aggregate: aggregate),
           ),
         ],
       ),
@@ -440,31 +537,78 @@ class _StatusRow extends ConsumerWidget {
   }
 }
 
-/// All results / By source: forui tabs used as the switch only; the
-/// content below is slivers (prefetch + pull-to-refresh need them).
-class _ViewTabs extends ConsumerWidget {
-  const _ViewTabs();
+/// The rail's lower edge: fills while sources answer, then is just the edge.
+class _ProgressHairline extends StatelessWidget {
+  const _ProgressHairline({required this.aggregate});
+
+  final GlobalSearchAggregate aggregate;
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final mode = ref.watch(searchPageProvider.select((s) => s.resultsViewMode));
-    final notifier = ref.read(searchPageProvider.notifier);
-    return FTabs(
-      style: SearchDeltas.tabs(context),
-      control: FTabControl.lifted(
-        index: mode == ResultsViewMode.byExtension ? 1 : 0,
-        onChange: (index) => notifier.setResultsViewMode(
-          index == 1 ? ResultsViewMode.byExtension : ResultsViewMode.relevance,
+  Widget build(BuildContext context) {
+    final colors = context.theme.colors;
+    final value = aggregate.total == 0 ? 1.0 : aggregate.done / aggregate.total;
+    return Semantics(
+      label: searchPlural(
+        'search.progress_sources',
+        aggregate.total,
+      ).i18n.fill({'done': '${aggregate.done}', 'total': '${aggregate.total}'}),
+      child: SizedBox(
+        height: 2,
+        child: Stack(
+          alignment: Alignment.bottomLeft,
+          children: [
+            Container(height: 0.5, color: colors.border),
+            AnimatedOpacity(
+              opacity: aggregate.isPending ? 1 : 0,
+              duration: const Duration(milliseconds: 300),
+              child: TweenAnimationBuilder(
+                // Never empty: a sliver says it has started.
+                tween: Tween(end: math.max(value, 0.06)),
+                duration: const Duration(milliseconds: 300),
+                curve: Curves.easeOut,
+                builder: (context, value, _) => FractionallySizedBox(
+                  alignment: Alignment.centerLeft,
+                  widthFactor: value.toDouble(),
+                  child: Container(height: 2, color: colors.primary),
+                ),
+              ),
+            ),
+          ],
         ),
       ),
+    );
+  }
+}
+
+/// Which sources failed, one line, one way out.
+class _FailedRow extends StatelessWidget {
+  const _FailedRow({required this.names, required this.onRetry});
+
+  final List<String> names;
+  final VoidCallback onRetry;
+
+  @override
+  Widget build(BuildContext context) {
+    final t = context.theme;
+    return Row(
       children: [
-        FTabEntry(
-          label: Text('search.tab_all_results'.i18n),
-          child: const SizedBox.shrink(),
+        Icon(FLucideIcons.circleAlert, size: 16, color: t.colors.destructive),
+        const SizedBox(width: 8),
+        Expanded(
+          child: Text(
+            '${searchPlural('search.failed_title', names.length).i18n.fill({'count': '${names.length}'})} · ${names.join(', ')}',
+            maxLines: 2,
+            overflow: TextOverflow.ellipsis,
+            style: t.typography.body.xs.copyWith(
+              color: t.colors.mutedForeground,
+            ),
+          ),
         ),
-        FTabEntry(
-          label: Text('search.tab_by_source'.i18n),
-          child: const SizedBox.shrink(),
+        FButton(
+          variant: .ghost,
+          mainAxisSize: .min,
+          onPress: onRetry,
+          child: Text('search.retry'.i18n),
         ),
       ],
     );
@@ -529,7 +673,7 @@ class _BySource extends StatelessWidget {
           ),
           const SizedBox(height: 8),
           SizedBox(
-            height: searchPosterExtent(context, _railPosterWidth),
+            height: searchPosterExtent(context, _railPosterWidth, meta: false),
             child: ListView.separated(
               scrollDirection: Axis.horizontal,
               itemCount: shelf.length,
@@ -646,85 +790,147 @@ class _SourceAvatar extends StatelessWidget {
   }
 }
 
-/// Cover 2:3 + title (2 lines) under it + one meta line: no text over art.
-/// [showSource] names the source in the flat grid; on a shelf the header
-/// already does, so the line shows the item's own update text.
+void _openDetail(
+  BuildContext context,
+  GlobalSearchEntry entry,
+  List<GlobalSearchEntry> siblings,
+) => context.push(
+  '/search/single/detail',
+  extra: DetailParam(
+    meta: entry.meta,
+    url: entry.item.url,
+    items: [for (final sibling in siblings) sibling.item],
+    index: siblings.indexOf(entry),
+  ),
+);
+
+/// Cover with Favorites' hairline and corners; fills its box.
+class _Cover extends StatelessWidget {
+  const _Cover({required this.entry, this.kind = false});
+
+  final GlobalSearchEntry entry;
+
+  /// Says what it is, as Favorites' badge does.
+  final bool kind;
+
+  @override
+  Widget build(BuildContext context) {
+    final t = context.theme;
+    final update = itemUpdateLabel(entry.item.update);
+    final radius = t.style.borderRadius.md;
+    final placeholder = ColoredBox(
+      color: t.colors.muted,
+      child: Center(
+        child: Icon(
+          FLucideIcons.image,
+          size: 24,
+          color: t.colors.mutedForeground,
+        ),
+      ),
+    );
+    return AspectRatio(
+      aspectRatio: 2 / 3,
+      child: ClipRRect(
+        borderRadius: radius,
+        child: Stack(
+          fit: StackFit.expand,
+          children: [
+            if (entry.item.cover.isEmpty)
+              placeholder
+            else
+              ImageWidget(
+                imageUrl: entry.item.cover,
+                fit: BoxFit.cover,
+                borderRadius: 0,
+                loadingChild: placeholder,
+                errChild: placeholder,
+              ),
+            DecoratedBox(
+              decoration: BoxDecoration(
+                borderRadius: radius,
+                border: Border.all(color: t.colors.border),
+              ),
+            ),
+            if (kind)
+              Positioned(
+                top: 6,
+                left: 6,
+                child: CoverIsland(
+                  icon: extensionTypeIcon(entry.meta.type),
+                  label: _kind(entry.meta.type),
+                ),
+              ),
+            if (update.isNotEmpty)
+              Positioned(
+                left: 6,
+                right: 6,
+                bottom: 6,
+                child: Align(
+                  alignment: Alignment.centerLeft,
+                  child: CoverIsland(label: update, fontSize: 10),
+                ),
+              ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+/// Cover + title under it + one meta line: no text over art.
+/// [showSource] names the source where hits are mixed. The update text sits
+/// on the cover: many sources send none, and there it leaves no gap.
 class _Poster extends StatelessWidget {
   const _Poster({
     required this.entry,
     required this.siblings,
     this.showSource = true,
+    this.showKind = false,
   });
 
   final GlobalSearchEntry entry;
   final List<GlobalSearchEntry> siblings;
   final bool showSource;
+  final bool showKind;
 
   @override
   Widget build(BuildContext context) {
     final t = context.theme;
-    final colors = t.colors;
     final item = entry.item;
-    final meta = showSource ? entry.meta.name : item.update;
-    final placeholder = DecoratedBox(
-      decoration: BoxDecoration(
-        color: colors.muted,
-        borderRadius: t.style.borderRadius.md,
-      ),
-      child: Center(
-        child: Icon(
-          FLucideIcons.image,
-          size: 24,
-          color: colors.mutedForeground,
-        ),
-      ),
-    );
-
+    final update = itemUpdateLabel(item.update);
     return FTappable(
-      semanticsLabel: '${item.title}, ${entry.meta.name}',
-      onPress: () => context.push(
-        '/search/single/detail',
-        extra: DetailParam(
-          meta: entry.meta,
-          url: item.url,
-          items: [for (final sibling in siblings) sibling.item],
-          index: siblings.indexOf(entry),
-        ),
-      ),
+      semanticsLabel: [
+        item.title,
+        entry.meta.name,
+        if (update.isNotEmpty) update,
+      ].join(', '),
+      onPress: () => _openDetail(context, entry, siblings),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          AspectRatio(
-            aspectRatio: 2 / 3,
-            child: item.cover.isEmpty
-                ? placeholder
-                : ImageWidget(
-                    imageUrl: item.cover,
-                    fit: BoxFit.cover,
-                    loadingChild: placeholder,
-                    errChild: placeholder,
-                  ),
-          ),
+          _Cover(entry: entry, kind: showKind),
           const SizedBox(height: 8),
           Text(
             item.title,
-            maxLines: 2,
+            maxLines: _titleLines,
             overflow: TextOverflow.ellipsis,
             style: t.typography.body.xs.copyWith(
-              fontWeight: FontWeight.w500,
+              fontWeight: FontWeight.w600,
               height: 1.3,
             ),
           ),
-          const SizedBox(height: 4),
-          Text(
-            meta,
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-            style: t.typography.body.xs2.copyWith(
-              color: colors.mutedForeground,
-              height: 1.4,
+          if (showSource) ...[
+            const SizedBox(height: 4),
+            Text(
+              entry.meta.name,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: t.typography.body.xs2.copyWith(
+                color: t.colors.mutedForeground,
+                height: 1.4,
+              ),
             ),
-          ),
+          ],
         ],
       ),
     );

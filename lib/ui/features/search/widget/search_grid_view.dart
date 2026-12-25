@@ -18,6 +18,8 @@ import 'package:miru_alpha/ui/core/grid_view/index.dart';
 import 'package:miru_alpha/ui/features/search/widget/desktop_result_card.dart';
 import 'package:miru_alpha/ui/features/search/widget/directory_source_card.dart';
 import 'package:miru_alpha/ui/features/search/widget/pinned_extensions_strip.dart';
+import 'package:miru_alpha/ui/features/search/widget/search_tile.dart';
+import 'package:miru_alpha/utils/core/date_format.dart';
 import 'package:miru_alpha/ui/core/platform_widget.dart';
 
 /// Mobile `/search/single` grid: results and the loading skeleton share it,
@@ -218,7 +220,7 @@ class SearchGridView extends HookConsumerWidget {
                     key: ValueKey(item.url),
                     title: item.title,
                     cover: item.cover,
-                    subtitle: item.update,
+                    subtitle: itemUpdateLabel(item.update),
                     onTap: () => open(index),
                   );
                 },
@@ -237,11 +239,13 @@ class SearchGridView extends HookConsumerWidget {
             itemCount: result.length + skeletons,
             itemBuilder: (context, index) {
               if (index >= result.length) return const MobileTileLoadingBox();
-              return MiruMobileTile(
+              final item = result[index];
+              return SearchTile(
+                key: ValueKey(item.url),
                 onTap: () => open(index),
-                title: result[index].title,
-                imageUrl: result[index].cover,
-                subtitle: result[index].update,
+                title: item.title,
+                cover: item.cover,
+                update: itemUpdateLabel(item.update),
               );
             },
           ),

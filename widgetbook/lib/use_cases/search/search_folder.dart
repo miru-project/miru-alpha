@@ -76,8 +76,10 @@ import 'package:miru_alpha/utils/router/router_util.dart';
 import 'package:miru_alpha/utils/store/miru_settings.dart';
 import 'package:miru_alpha/ui/features/search/widget/search_grid_loading.dart';
 import 'package:miru_alpha/ui/features/search/widget/search_grid_view.dart';
-import 'package:miru_alpha/ui/core/grid_view/index.dart';
 import 'package:widgetbook/widgetbook.dart';
+
+import 'package:miru_alpha/ui/features/search/widget/search_tile.dart';
+import 'package:miru_alpha/utils/core/date_format.dart';
 
 import '../use_case_harness.dart';
 
@@ -834,10 +836,13 @@ WidgetbookComponent _singleGridComponent() {
             padding: EdgeInsets.zero,
             gridDelegate: kSearchMobileGridDelegate,
             itemCount: 8,
-            itemBuilder: (context, i) => MiruMobileTile(
-              title: 'Frieren ${i + 1}',
-              subtitle: 'Ep ${i + 1}',
-              imageUrl: 'https://picsum.photos/seed/sg$i/240/360',
+            itemBuilder: (context, i) => SearchTile(
+              title: i.isEven
+                  ? 'Frieren ${i + 1}'
+                  : "Frieren: Beyond Journey's End Season ${i + 1}",
+              update: itemUpdateLabel(_updates[i % _updates.length]),
+              cover: 'https://picsum.photos/seed/sg$i/240/360',
+              onTap: () {},
             ),
           ),
         ),
@@ -845,6 +850,16 @@ WidgetbookComponent _singleGridComponent() {
     ],
   );
 }
+
+/// What sources put in `update`: nothing, text, dates.
+final _updates = [
+  '',
+  'Episode 12',
+  DateTime.now().subtract(const Duration(days: 3)).toIso8601String(),
+  '2024-01-15',
+  '2 hours ago',
+  'Vol. 12 Chapter 128: The Hero of the Village',
+];
 
 Map<String, ExtensionFilter> _barFilters() => {
   'genre': _multi(_genreOptions, title: 'Genre'),
@@ -1005,6 +1020,12 @@ WidgetbookComponent _searchResultsComponent() {
                 _meta('b.pkg', 'ExampleC', type: ExtensionType.manga),
                 'Frieren manga',
               ),
+              for (final (i, update) in _updates.indexed)
+                _entry(
+                  _meta('a.pkg', 'ExampleA'),
+                  'Frieren Season ${i + 2}',
+                  update: update,
+                ),
             ],
             done: 2,
             total: 2,
