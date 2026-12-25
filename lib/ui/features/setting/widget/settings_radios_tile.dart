@@ -1,6 +1,8 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_hooks/flutter_hooks.dart';
 import 'package:forui/forui.dart';
+import 'package:miru_alpha/ui/core/widget/wheel_picker.dart';
+import 'package:miru_alpha/ui/core/widget/wheel_sheet.dart';
 import 'package:miru_alpha/utils/core/i18n.dart';
 import 'package:miru_alpha/ui/features/setting/widget/setting_base_tile.dart';
 
@@ -186,133 +188,40 @@ class RadioTileEntry {
   final Color? swatch;
 }
 
-/// The pinwheel bottom sheet behind [SettingsRadiosTile.pinwheel]: a finite
-/// wheel over the whole option list, in the shared [_WheelSheetPanel].
-/// FINITE, not the builder wheel — the builder variant is an infinite wheel
-/// that keeps asking for indices past the ends, and clamping those to the
-/// edge entry renders the edge option repeated above/below itself (three
-/// "Neutral" rows when neutral was selected). Changes apply live while the
-/// sheet is open; Confirm just closes it.
+/// The wheel behind [SettingsRadiosTile.pinwheel]; a pick applies at once.
 Future<void> _showPinwheelSheet(
   BuildContext context, {
   required String title,
   required List<RadioTileEntry> entries,
   required String selected,
   required void Function(String) onChanged,
-}) {
-  final index = entries.indexWhere((e) => e.value == selected);
-  return showFSheet<void>(
-    context: context,
-    side: .btt,
-    mainAxisMaxRatio: 0.5,
-    builder: (sheetContext) => _WheelSheetPanel(
-      title: title.i18n,
-      onConfirm: () => Navigator.of(sheetContext).pop(),
-      child: SizedBox(
-        height: 220,
-        child: FPicker(
-          // The default dims the off-centre rows to 25% opacity, which
-          // turns swatches into near-invisible dots. The wheel is a
-          // PALETTE here: every row has to stay readable, because the
-          // whole point is picking at a glance.
-          style: const FPickerStyleDelta.delta(overAndUnderCenterOpacity: 0.9),
-          control: FPickerControl.managed(
-            initial: [index < 0 ? 0 : index],
-            onChange: (indexes) {
-              if (indexes.isEmpty) return;
-              onChanged(entries[indexes.first].value);
-            },
+}) => showLiveWheelSheet(
+  context,
+  title: title.i18n,
+  initial: entries.indexWhere((e) => e.value == selected),
+  onChanged: (i) => onChanged(entries[i].value),
+  // A palette: every swatch has to stay readable.
+  sideOpacity: 0.9,
+  column: WheelColumn(
+    count: entries.length,
+    text: (i) => entries[i].title.i18n,
+    label: title.i18n,
+    row: (i) => Row(
+      mainAxisSize: MainAxisSize.min,
+      spacing: 8,
+      children: [
+        if (entries[i].swatch case final swatch?) ColorDot(color: swatch),
+        Flexible(
+          child: Text(
+            entries[i].title.i18n,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
           ),
-          children: [
-            FPickerWheel(
-              itemExtent: 44,
-              children: [
-                for (final entry in entries)
-                  Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      if (entry.swatch != null) ...[
-                        ColorDot(color: entry.swatch!),
-                        const SizedBox(width: 8),
-                      ],
-                      // Entries carry raw i18n keys, the same contract
-                      // the menu path renders through — an un-translated
-                      // key overflows the wheel's row slot.
-                      Text(entry.title.i18n),
-                    ],
-                  ),
-              ],
-            ),
-          ],
         ),
-      ),
+      ],
     ),
-  );
-}
-
-/// Opaque rounded-top panel for the wheel sheet.
-///
-/// FORUI's `showFSheet` draws only a barrier and no surface of its own, so
-/// without this the settings list reads straight through the picker wheel.
-/// The panel takes its colour from the context theme (`colors.card`), which
-/// follows whichever FTheme the sheet was pushed under.
-class _WheelSheetPanel extends StatelessWidget {
-  const _WheelSheetPanel({
-    required this.title,
-    required this.onConfirm,
-    required this.child,
-  });
-
-  final String title;
-  final VoidCallback onConfirm;
-  final Widget child;
-
-  @override
-  Widget build(BuildContext context) {
-    final colors = context.theme.colors;
-    return DecoratedBox(
-      decoration: BoxDecoration(
-        color: colors.card,
-        borderRadius: const BorderRadius.vertical(top: Radius.circular(12)),
-        border: Border(
-          top: BorderSide(color: colors.border),
-          left: BorderSide(color: colors.border),
-          right: BorderSide(color: colors.border),
-        ),
-      ),
-      child: Padding(
-        padding: const EdgeInsets.fromLTRB(16, 8, 16, 24),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            Row(
-              children: [
-                Expanded(
-                  child: Text(
-                    title,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: context.theme.typography.body.lg.copyWith(
-                      fontWeight: FontWeight.bold,
-                    ),
-                  ),
-                ),
-                FButton(
-                  size: .sm,
-                  onPress: onConfirm,
-                  child: Text('common.confirm'.i18n),
-                ),
-              ],
-            ),
-            const SizedBox(height: 8),
-            child,
-          ],
-        ),
-      ),
-    );
-  }
-}
+  ),
+);
 
 /// The round preview of a colour.
 class ColorDot extends StatelessWidget {

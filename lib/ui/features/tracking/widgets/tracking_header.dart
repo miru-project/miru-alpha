@@ -1,5 +1,3 @@
-import 'dart:ui';
-
 import 'package:extended_image/extended_image.dart';
 import 'package:flutter_hooks/flutter_hooks.dart';
 import 'package:forui/forui.dart';
@@ -11,6 +9,7 @@ import 'package:miru_alpha/ui/features/download/widget/app_chip_rail.dart';
 import 'package:miru_alpha/ui/features/search/widget/search_filter_controls.dart';
 import 'package:miru_alpha/ui/features/tracking/view_models/tracking_view_model.dart';
 import 'package:miru_alpha/ui/features/tracking/widgets/tracking_labels.dart';
+import 'package:miru_alpha/ui/core/widget/wheel_picker.dart';
 import 'package:miru_alpha/utils/core/i18n.dart';
 import 'package:miru_alpha/utils/http/request.dart';
 
@@ -245,52 +244,36 @@ class _TrackerSheet extends HookWidget {
                 children: [
                   _SheetTitle(tracker: selected, account: account),
                   const SizedBox(height: 12),
-                  SizedBox(
+                  WheelPicker(
+                    controller: controller,
                     // The picked row and one either side.
-                    height: 156,
-                    child: ScrollConfiguration(
-                      // Flutter leaves the mouse out: it couldn't drag.
-                      behavior: ScrollConfiguration.of(
-                        context,
-                      ).copyWith(dragDevices: PointerDeviceKind.values.toSet()),
-                      child: FPicker(
-                        // Stock hugs the text line; 44 rows as touch targets.
-                        style: const .delta(selectionHeightAdjustment: 16),
-                        control: .managed(
-                          controller: controller,
-                          onChange: (value) => onTurned(trackers[value.first]),
+                    rows: 3.5,
+                    onChange: (value) => onTurned(trackers[value.first]),
+                    onTapRow: pick,
+                    columns: [
+                      WheelColumn(
+                        count: trackers.length,
+                        text: (i) => trackers[i].name,
+                        label: 'tracking.pick'.i18n,
+                        row: (i) => Row(
+                          mainAxisAlignment: MainAxisAlignment.center,
+                          spacing: 8,
+                          children: [
+                            trackers[i].logo(
+                              size: 18,
+                              color: colors.foreground,
+                            ),
+                            Flexible(
+                              child: Text(
+                                trackers[i].name,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                              ),
+                            ),
+                          ],
                         ),
-                        children: [
-                          FPickerWheel(
-                            itemExtent: 44,
-                            children: [
-                              for (final (i, tracker) in trackers.indexed)
-                                GestureDetector(
-                                  behavior: HitTestBehavior.opaque,
-                                  onTap: () => pick(i),
-                                  child: Row(
-                                    mainAxisAlignment: MainAxisAlignment.center,
-                                    spacing: 8,
-                                    children: [
-                                      tracker.logo(
-                                        size: 18,
-                                        color: colors.foreground,
-                                      ),
-                                      Flexible(
-                                        child: Text(
-                                          tracker.name,
-                                          maxLines: 1,
-                                          overflow: TextOverflow.ellipsis,
-                                        ),
-                                      ),
-                                    ],
-                                  ),
-                                ),
-                            ],
-                          ),
-                        ],
                       ),
-                    ),
+                    ],
                   ),
                 ],
               ),
