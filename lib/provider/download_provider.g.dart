@@ -41,7 +41,7 @@ final class DownloadNotifierProvider
   }
 }
 
-String _$downloadNotifierHash() => r'0dcf4844682129c55e6f2f45bbc73e37eb7f9489';
+String _$downloadNotifierHash() => r'afc606ca0f0343f4b6b8206b0da4640f3951c50f';
 
 abstract class _$DownloadNotifier extends $Notifier<AsyncValue<DownloadState>> {
   AsyncValue<DownloadState> build();
