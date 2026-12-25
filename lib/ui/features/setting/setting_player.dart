@@ -123,6 +123,7 @@ List<FTileMixin> buildSubtitleTimingTiles(
   return [
     SettingsSliderTile(
       isMobileLayout: isMobileLayout,
+      inline: vidPr != null,
       title: 'settings.player.subtitle_delay.name',
       subtitle: 'settings.player.subtitle_delay.information',
       value:
@@ -164,6 +165,7 @@ List<FTileMixin> buildSubtitleTypographyTiles(
   return [
     SettingsSliderTile(
       isMobileLayout: isMobileLayout,
+      inline: vidPr != null,
       enabled: enabled,
       title: 'settings.player.subtitle_size.name',
       subtitle: 'settings.player.subtitle_size.information',
@@ -259,6 +261,7 @@ List<FTileMixin> buildSubtitleColorTiles(
     ),
     SettingsSliderTile(
       isMobileLayout: isMobileLayout,
+      inline: vidPr != null,
       enabled: enabled,
       title: 'settings.player.subtitle_opacity.name',
       subtitle: 'settings.player.subtitle_opacity.information',
@@ -275,6 +278,7 @@ List<FTileMixin> buildSubtitleColorTiles(
     ),
     SettingsSliderTile(
       isMobileLayout: isMobileLayout,
+      inline: vidPr != null,
       enabled: enabled,
       title: 'settings.player.subtitle_outline_size.name',
       subtitle: 'settings.player.subtitle_outline_size.information',
@@ -390,6 +394,18 @@ class SettingPlayer extends HookConsumerWidget {
               onChanged: (value) =>
                   MiruSettings.setSettingSync(SettingKey.playerSeekStep, value),
             ),
+            // the phone's watch page only
+            if (isMobileLayout)
+              SettingsToggleTile(
+                isMobileLayout: true,
+                title: 'settings.player.pip.name',
+                subtitle: 'settings.player.pip.information',
+                value: MiruSettings.getSettingSync<bool>(SettingKey.playerPip),
+                onChanged: (value) => MiruSettings.setSettingSync(
+                  SettingKey.playerPip,
+                  value.toString(),
+                ),
+              ),
             // keyboard seeks only
             if (!isMobileLayout)
               SettingsToggleTile(
@@ -465,6 +481,7 @@ class SubtitleColorTile extends HookWidget with FTileMixin {
             color: Color(entry.value),
             selected: selected.value == entry.key,
             enabled: enabled,
+            size: isMobileLayout ? 36 : 28,
             isNone: entry.key == kSubtitleColorNone,
             onPress: () {
               selected.value = entry.key;
@@ -478,10 +495,11 @@ class SubtitleColorTile extends HookWidget with FTileMixin {
 
     if (isMobileLayout) {
       return FTile(
+        enabled: enabled,
         title: Text(title.i18n),
-        subtitle: Text(subtitle.i18n),
-        details: Padding(
-          padding: const EdgeInsets.only(top: 10),
+        // swatches under the title: `details` gets half the tile at most
+        subtitle: Padding(
+          padding: const EdgeInsets.only(top: 8),
           child: SingleChildScrollView(
             scrollDirection: Axis.horizontal,
             child: swatches,
@@ -507,6 +525,7 @@ class _Swatch extends StatelessWidget {
     required this.onPress,
     this.enabled = true,
     this.isNone = false,
+    this.size = 28,
   });
 
   final Color color;
@@ -517,6 +536,7 @@ class _Swatch extends StatelessWidget {
   /// The transparent "no colour" entry: drawn as an empty circle with a cross
   /// so it reads as absence rather than as a black swatch.
   final bool isNone;
+  final double size;
 
   @override
   Widget build(BuildContext context) {
@@ -532,8 +552,8 @@ class _Swatch extends StatelessWidget {
           ? 'settings.player.subtitle_color.none'
           : 'settings.player.subtitle_color.${color.toARGB32()}',
       child: Container(
-        width: 28,
-        height: 28,
+        width: size,
+        height: size,
         decoration: BoxDecoration(
           color: color,
           shape: BoxShape.circle,
@@ -544,7 +564,7 @@ class _Swatch extends StatelessWidget {
         ),
         child: Icon(
           isNone && !selected ? FLucideIcons.x : FLucideIcons.check,
-          size: 14,
+          size: size / 2,
           // The check only marks the current choice; the cross is the swatch's
           // own identity and stays visible when unselected.
           color: selected || isNone ? markColor : const Color(0x00000000),

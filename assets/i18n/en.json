@@ -483,6 +483,10 @@
         "information": "Seconds the arrow keys jump per press",
         "touch": "Seconds a double tap jumps"
       },
+      "pip": {
+        "name": "Mini player",
+        "information": "Pull the video down or go back to keep watching in a small window"
+      },
       "seek_feedback": {
         "name": "Seek feedback",
         "information": "Show the jump indicator on a keyboard seek"

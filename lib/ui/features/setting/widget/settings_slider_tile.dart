@@ -36,6 +36,7 @@ class SettingsSliderTile extends HookWidget with FTileMixin {
     this.marks = const [],
     this.applyOnConfirm = false,
     this.isMobileLayout = false,
+    this.inline = false,
     this.valueLabel,
     this.enabled = true,
   });
@@ -56,6 +57,10 @@ class SettingsSliderTile extends HookWidget with FTileMixin {
   /// range passes its stops in.
   final List<FSliderMark> marks;
   final bool isMobileLayout;
+
+  /// Phone: the track under the title instead of a dialog, for the player's
+  /// panel, where the picture shows the change.
+  final bool inline;
 
   /// UI-only: gates the control; the persisted value is left untouched.
   final bool enabled;
@@ -78,6 +83,7 @@ class SettingsSliderTile extends HookWidget with FTileMixin {
     final val = useState(value);
 
     if (!isMobileLayout) return _desktop(context, val);
+    if (inline) return _inline(context, val);
 
     final badge = FBadge(
       variant: .secondary,
@@ -94,6 +100,36 @@ class SettingsSliderTile extends HookWidget with FTileMixin {
       child: badge,
     );
   }
+
+  Widget _inline(BuildContext context, ValueNotifier<double> val) => FTile(
+    enabled: enabled,
+    // in the title's row: the track takes the width `details` would need
+    title: Row(
+      children: [
+        Expanded(child: Text(title.i18n)),
+        Text(
+          _readout(val.value),
+          style: context.theme.typography.body.sm.copyWith(
+            color: context.theme.colors.mutedForeground,
+            fontFeatures: const [FontFeature.tabularFigures()],
+          ),
+        ),
+      ],
+    ),
+    subtitle: FSlider(
+      enabled: enabled,
+      control: FSliderControl.managedContinuous(
+        initial: FSliderValue(max: val.value.clamp(0, 1)),
+        stepPercentage: stepPercentage > 0 ? stepPercentage : null,
+        onChange: (v) {
+          val.value = v.max;
+          if (!applyOnConfirm) onChanged(v.max);
+        },
+      ),
+      onEnd: applyOnConfirm ? (v) => onChanged(v.max) : null,
+      semanticValueFormatterCallback: _readout,
+    ),
+  );
 
   /// Readout column width: fits "-10.0 s" / "100%" without the track
   /// shifting as the digits change.

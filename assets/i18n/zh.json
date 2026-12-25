@@ -400,6 +400,10 @@
         "information": "方向键每次跳转的秒数",
         "touch": "双击时跳转的秒数"
       },
+      "pip": {
+        "name": "小窗播放",
+        "information": "下拉视频或返回时，在小窗中继续播放"
+      },
       "seek_feedback": {
         "name": "跳转提示",
         "information": "键盘跳转时显示提示"

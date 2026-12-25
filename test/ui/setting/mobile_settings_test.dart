@@ -77,6 +77,21 @@ void main() {
     'settings.landing.core': SettingNetwork,
   };
 
+  testWidgets('the mini player is off until switched on', (tester) async {
+    bool on() => MiruSettings.getSettingSync<bool>(SettingKey.playerPip);
+    expect(on(), isFalse);
+    await pump(tester);
+    await tester.tap(find.text('settings.landing.player'.i18n));
+    await tester.pumpAndSettle();
+    final row = find.ancestor(
+      of: find.text('settings.player.pip.name'.i18n),
+      matching: find.byType(SettingsToggleTile),
+    );
+    await tester.tap(find.descendant(of: row, matching: find.byType(FSwitch)));
+    await tester.pumpAndSettle();
+    expect(on(), isTrue);
+  });
+
   testWidgets('each section opens and back returns to the list', (
     tester,
   ) async {

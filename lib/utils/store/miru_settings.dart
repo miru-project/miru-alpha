@@ -128,6 +128,7 @@ class MiruSettings {
     SettingKey.arrowRight: "2.0",
     SettingKey.playerSeekStep: "10",
     SettingKey.playerSeekFeedback: "true",
+    SettingKey.playerPip: "false",
     SettingKey.mangaReadingMode: "standard",
     SettingKey.aniListToken: '',
     SettingKey.aniListUserId: '',
@@ -467,6 +468,8 @@ class SettingKey {
   /// Show the seek feedback overlay on a keyboard seek.
   static const playerSeekFeedback = 'PlayerSeekFeedback';
 
+  /// Leaving the watch page floats its video instead of ending it.
+  static const playerPip = 'PlayerPip';
   static const mangaReadingMode = 'ReadingMode';
   // Reader display settings, all persisted as strings by MiruSettings.
   // Fit mode is a [MangaFitMode] name, canvas a [MangaCanvasBackground] name,

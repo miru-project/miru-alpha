@@ -27,8 +27,8 @@ class SubtitleStyleFlagsTile extends StatefulWidget with FTileMixin {
   final void Function(String key, String value) onChanged;
   final bool enabled;
 
-  /// Mobile renders the row as a Forui tile with the buttons in its details
-  /// slot; desktop keeps the label+control card row.
+  /// Mobile renders the row as a Forui tile with the buttons under its
+  /// title; desktop keeps the label+control card row.
   final bool isMobileLayout;
 
   @override
@@ -94,7 +94,7 @@ class _SubtitleStyleFlagsTileState extends State<SubtitleStyleFlagsTile> {
           onToggle: (_) =>
               _toggle(_bold, SettingKey.subtitleFontWeight, 'bold', 'normal'),
         ),
-        const SizedBox(width: 6),
+        const SizedBox(width: 8),
         _FlagButton(
           icon: FLucideIcons.italic,
           on: _italic,
@@ -103,7 +103,7 @@ class _SubtitleStyleFlagsTileState extends State<SubtitleStyleFlagsTile> {
           onToggle: (_) =>
               _toggle(_italic, SettingKey.subtitleItalic, 'true', 'false'),
         ),
-        const SizedBox(width: 6),
+        const SizedBox(width: 8),
         _FlagButton(
           icon: FLucideIcons.underline,
           on: _underline,
@@ -116,7 +116,7 @@ class _SubtitleStyleFlagsTileState extends State<SubtitleStyleFlagsTile> {
             'false',
           ),
         ),
-        const SizedBox(width: 6),
+        const SizedBox(width: 8),
         _FlagButton(
           icon: FLucideIcons.strikethrough,
           on: _strikeout,
@@ -132,12 +132,18 @@ class _SubtitleStyleFlagsTileState extends State<SubtitleStyleFlagsTile> {
       ],
     );
 
-    // Mobile: a Forui tile with the buttons in its details slot. Desktop:
+    // Mobile: a Forui tile with the buttons under its title. Desktop:
     // the label+control card row via SettingBaseTile.
     if (widget.isMobileLayout) {
       return FTile(
+        enabled: widget.enabled,
         title: Text('settings.player.subtitle_style_flags.name'.i18n),
-        details: buttons,
+        // a row of its own: `details` gets half the tile, too little beside
+        // the title in the player's panel
+        subtitle: Padding(
+          padding: const EdgeInsets.only(top: 8),
+          child: buttons,
+        ),
       );
     }
     return SettingBaseTile(
@@ -163,31 +169,14 @@ class _FlagButton extends StatelessWidget {
   final bool enabled;
 
   @override
-  Widget build(BuildContext context) {
-    final colors = context.theme.colors;
-    return Semantics(
-      button: true,
-      toggled: on,
-      label: semanticsLabel,
-      child: FTappable(
-        onPress: enabled ? () => onToggle(!on) : null,
-        child: Container(
-          width: 32,
-          height: 28,
-          decoration: BoxDecoration(
-            color: on ? colors.primary : colors.secondary,
-            borderRadius: context.theme.style.borderRadius.xs2,
-            border: Border.all(color: on ? colors.primary : colors.border),
-          ),
-          child: Center(
-            child: Icon(
-              icon,
-              size: 14,
-              color: on ? colors.primaryForeground : colors.mutedForeground,
-            ),
-          ),
-        ),
-      ),
-    );
-  }
+  Widget build(BuildContext context) => Semantics(
+    toggled: on,
+    child: FButton.icon(
+      variant: on ? .primary : .outline,
+      size: .sm,
+      semanticsLabel: semanticsLabel,
+      onPress: enabled ? () => onToggle(!on) : null,
+      child: Icon(icon),
+    ),
+  );
 }
