@@ -42,10 +42,14 @@ class MobileWatchPage extends StatefulHookConsumerWidget {
 class _MobileWatchPageState extends ConsumerState<MobileWatchPage> {
   late final EpisodeNotifierProvider epProvider;
 
+  /// Kept for [dispose], where `ref` can no longer be used.
+  late final DlnaCast _cast;
+
   @override
   void initState() {
     super.initState();
     epProvider = episodeProvider(widget.param);
+    _cast = ref.read(dlnaCastProvider.notifier);
     // The page is portrait-first like its loaded state: lock upright for
     // the whole session (loading included), fullscreen re-locks to the
     // landscape pair, dispose restores.
@@ -64,7 +68,8 @@ class _MobileWatchPageState extends ConsumerState<MobileWatchPage> {
     // The DLNA cast experience is scoped to this watch session: source
     // switches (episode, quality, mirror) never touch it, but leaving the
     // page drops the renderer session and the discovered list.
-    ref.read(dlnaCastProvider.notifier).reset();
+    // Deferred: providers cannot change while the tree is being torn down.
+    Future.microtask(_cast.reset);
     super.dispose();
   }
 
