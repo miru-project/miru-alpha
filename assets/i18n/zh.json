@@ -1,5 +1,6 @@
 {
   "common": {
+    "resume": "继续",
     "edit": "编辑",
     "home": "首页",
     "connecting": "连接中",
@@ -1067,6 +1068,7 @@
     "no_match_hint": "换个关键词，或清除筛选条件。"
   },
   "home": {
+    "up_next": "接下来",
     "type_empty": "{type}还没有内容",
     "type_empty_hint": "添加来源后，你打开或收藏的内容会显示在这里。",
     "show_all_types": "显示全部类型",
@@ -1238,6 +1240,7 @@
     "batch_result": "已添加 {count} 个，{failed} 个失败"
   },
   "favorite": {
+    "remove_favorite_failed": "无法从收藏中移除",
     "add_new_group": "添加新的收藏组",
     "current_groups": "当前分组",
     "enter_group_name": "输入组名...",

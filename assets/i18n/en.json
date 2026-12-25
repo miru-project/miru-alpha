@@ -1,5 +1,6 @@
 {
   "common": {
+    "resume": "Resume",
     "edit": "Edit",
     "home": "Home",
     "connecting": "Connecting",
@@ -106,6 +107,8 @@
     "episode_unavailable": "That episode is no longer available from this extension"
   },
   "favorite": {
+    "remove_favorite_failed": "Couldn't remove it from favorites",
+    "remove_count": "Remove {count}",
     "name": "Favorite",
     "title": "Favorite",
     "add_new_group": "Add a new favorite group",
@@ -1115,6 +1118,7 @@
     "results_for": "Results for “{query}”"
   },
   "home": {
+    "up_next": "Up next",
     "type_empty": "Nothing in {type} yet",
     "type_empty_hint": "Add a source, then what you open or favorite shows up here.",
     "show_all_types": "Show all types",
