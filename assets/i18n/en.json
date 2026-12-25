@@ -1,5 +1,6 @@
 {
   "common": {
+    "pause": "Pause",
     "resume": "Resume",
     "edit": "Edit",
     "home": "Home",
@@ -902,6 +903,8 @@
     "retry_batch": "Retry {title}",
     "tab_queue": "Queue ({count})",
     "remove_from_queue": "Remove {title} from queue",
+    "move_to_top_short": "Move to top",
+    "remove_short": "Remove from queue",
     "move_to_top": "Move {title} to top",
     "pause_batch": "Pause {title}",
     "resume_batch": "Resume {title}",

@@ -22,7 +22,6 @@ import 'package:miru_alpha/model/user_data.dart';
 import 'package:miru_alpha/provider/application_controller_provider.dart';
 import 'package:miru_alpha/provider/extension_page_notifier_provider.dart';
 import 'package:miru_alpha/provider/home/favorite_page_provider.dart';
-import 'package:miru_alpha/ui/core/widget/miru_card.dart';
 import 'package:miru_alpha/ui/features/favorite/views/favorite_view.dart';
 import 'package:miru_alpha/ui/features/favorite/widget/favorite_group_sheet.dart';
 import 'package:miru_alpha/utils/store/miru_settings.dart';
@@ -52,10 +51,6 @@ WidgetbookComponent buildFavoriteViewComponent() {
       WidgetbookUseCase(
         name: 'Grid — type filtered · manga only',
         builder: _typeFiltered,
-      ),
-      WidgetbookUseCase(
-        name: 'Long-press · remove sheet',
-        builder: _removeSheet,
       ),
       // Hold a chip: it lifts, the others slide aside, a red delete zone
       // appears above the sheet. Edit shows the tap-only ×.
@@ -427,65 +422,4 @@ Widget _typeFiltered(BuildContext context) {
     ),
     metaData: _metaData,
   );
-}
-
-/// Static mirror of the sheet `showRemoveSheet` raises (see
-/// `list_helpers.dart` → `showActionsSheet`): a card with the source title and
-/// a single destructive remove row, anchored to the bottom of the phone.
-Widget _removeSheet(BuildContext context) => PhoneFrame(
-  child: MaterialApp(
-    home: Scaffold(
-      body: Stack(
-        children: [
-          // Dimmed page behind the sheet, standing in for the favorites grid.
-          ColoredBox(
-            color: context.theme.colors.background,
-            child: const SizedBox.expand(),
-          ),
-          ColoredBox(
-            color: Colors.black.withValues(alpha: 0.26),
-            child: const SizedBox.expand(),
-          ),
-          const Align(
-            alignment: Alignment.bottomCenter,
-            child: _RemoveSheetPreview(),
-          ),
-        ],
-      ),
-    ),
-  ),
-);
-
-class _RemoveSheetPreview extends StatelessWidget {
-  const _RemoveSheetPreview();
-
-  @override
-  Widget build(BuildContext context) {
-    return MiruCard(
-      child: Padding(
-        padding: const EdgeInsets.only(
-          top: 10,
-          left: 10,
-          right: 10,
-          bottom: 20,
-        ),
-        child: FTileGroup(
-          label: const Padding(
-            padding: EdgeInsets.only(left: 6),
-            child: Text('Test Favorite'),
-          ),
-          children: [
-            FTile(
-              prefix: Icon(
-                FLucideIcons.heartMinus,
-                color: context.theme.colors.destructive,
-              ),
-              title: const Text('Remove from favorites'),
-              onPress: () {},
-            ),
-          ],
-        ),
-      ),
-    );
-  }
 }

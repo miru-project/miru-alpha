@@ -7,13 +7,13 @@
 // FDivider underneath; the plain Containers are surfaces (the design's flat,
 // bordered, r10 card) in the same way MiruCard is. No hand-rolled buttons.
 import 'package:forui/forui.dart';
-import 'package:miru_alpha/ui/features/history_favorite/shared/list_helpers.dart';
 import 'package:flutter/widgets.dart';
 import 'package:material_ui/material_ui.dart' show Material, Colors;
 import 'package:miru_alpha/ui/core/widget/miru_tile.dart';
 import 'package:miru_alpha/ui/core/widget/miru_tile_group.dart';
 import 'package:miru_alpha/ui/features/download/widget/downloads_chrome.dart'
     show DownloadCover, downloadButtonLabel, downloadWarningColor;
+import 'package:miru_alpha/ui/core/widget/context_menu.dart';
 import 'package:miru_alpha/utils/core/i18n.dart';
 
 /// Border color role the design uses ("outline-variant"): forui's border
@@ -997,192 +997,203 @@ class HubSlotCard extends StatelessWidget {
     );
     final statusColor = warn ? hubWarning(context) : colors.mutedForeground;
 
-    return Opacity(
-      opacity: canceling ? 0.8 : 1,
-      child: FCard(
-        clipBehavior: Clip.antiAlias,
-        // style: .delta(
-        //   decoration: .shapeDelta(
-        //     shape: RoundedSuperellipseBorder(
-        //       side: BorderSide(color: border),
-        //       borderRadius: BorderRadius.circular(10),
-        //     ),
-        //     color: colors.card,
-        //   ),
-        // ),
-        // The WHOLE card is the target (tile convention): the host wires
-        // the tap to expand/collapse the details (the chevron is its visible
-        // twin); long-press lists every action. The pause and chevron
-        // buttons inside win their own taps.
-        child: FTappable(
-          semanticsLabel: title,
-          onPress: onOpenDetail,
-          onLongPress: () => _showSlotActions(context),
-          child: Padding(
-            padding: EdgeInsets.fromLTRB(
-              12,
-              12,
-              12,
-              expanded && onOpenBacklog != null
-                  ? 12
-                  : (onOpenBacklog != null ? 2 : 12),
-            ),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                Row(
-                  crossAxisAlignment: CrossAxisAlignment.center,
-                  children: [
-                    Expanded(
-                      child: ExcludeSemantics(
-                        child: Row(
-                          crossAxisAlignment: .start,
-                          children: [
-                            HubCover(url: coverUrl, title: title),
-                            const SizedBox(width: 8),
-                            Expanded(
-                              child: Column(
-                                crossAxisAlignment: CrossAxisAlignment.start,
-                                mainAxisSize: MainAxisSize.min,
-                                children: [
-                                  Text(
-                                    title,
-                                    maxLines: 1,
-                                    overflow: TextOverflow.ellipsis,
-                                    style: titleStyle,
-                                  ),
-                                  const SizedBox(height: 2),
-                                  Text(
-                                    '$unitLabel · $extLabel',
-                                    maxLines: 1,
-                                    overflow: TextOverflow.ellipsis,
-                                    style: bodyStyle,
-                                  ),
-                                ],
-                              ),
-                            ),
-                          ],
-                        ),
-                      ),
-                    ),
-                    const SizedBox(width: 8),
-                    // One play/pause species across the hub: the ghost 44px
-                    // icon the Up Next rows use.
-                    HubGhostIconButton(
-                      icon: paused ? FLucideIcons.play : FLucideIcons.pause,
-                      onPress: canceling ? null : onTogglePause,
-                      semanticLabel: paused
-                          ? 'download.resume_slot'.i18n.fill({'title': title})
-                          : 'download.pause_slot'.i18n.fill({'title': title}),
-                    ),
-                    const SizedBox(width: 8),
-                    HubGhostIconButton(
-                      icon: expanded
-                          ? FLucideIcons.chevronUp
-                          : FLucideIcons.chevronDown,
-                      onPress: onToggleExpanded,
-                      semanticLabel: 'download.details_for'.i18n.fill({
-                        'title': title,
-                      }),
-                      iconColor: colors.mutedForeground,
-                    ),
-                  ],
+    return ContextMenuRegion(
+      label: title,
+      actions: _slotActions,
+      builder: (context, open) => Opacity(
+        opacity: canceling ? 0.8 : 1,
+        child: FCard(
+          clipBehavior: Clip.antiAlias,
+          // style: .delta(
+          //   decoration: .shapeDelta(
+          //     shape: RoundedSuperellipseBorder(
+          //       side: BorderSide(color: border),
+          //       borderRadius: BorderRadius.circular(10),
+          //     ),
+          //     color: colors.card,
+          //   ),
+          // ),
+          // The WHOLE card is the target (tile convention): the host wires
+          // the tap to expand/collapse the details (the chevron is its visible
+          // twin); long-press lists every action. The pause and chevron
+          // buttons inside win their own taps.
+          child: FTappable(
+            semanticsLabel: title,
+            onPress: onOpenDetail,
+            onLongPress: open,
+            child: ContextMenuTarget(
+              child: Padding(
+                padding: EdgeInsets.fromLTRB(
+                  12,
+                  12,
+                  12,
+                  expanded && onOpenBacklog != null
+                      ? 12
+                      : (onOpenBacklog != null ? 2 : 12),
                 ),
-                const SizedBox(height: 12),
-                Row(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
-                    Expanded(
-                      child: HubProgressBar(value: progress, warning: warn),
-                    ),
-                    const SizedBox(width: 8),
-                    Text(
-                      '$percent%',
-                      style: context.theme.typography.body.xs.copyWith(
-                        color: colors.foreground,
-                      ),
-                    ),
-                  ],
-                ),
-                SizedBox(height: onOpenBacklog != null ? 0 : 6),
-                Row(
-                  children: [
-                    Expanded(
-                      child: Text(
-                        canceling
-                            ? 'download.canceling_slot'.i18n
-                            : paused
-                            ? 'download.paused_slot_held'.i18n
-                            : metaText,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: mono.copyWith(color: statusColor),
-                      ),
-                    ),
-                    const SizedBox(width: 8),
-                    // "N queued >" -- a real link into the full queue at this
-                    // series; the 44px band keeps it a full touch target
-                    // without growing the row.
-                    if (onOpenBacklog == null)
-                      Text(
-                        backlogText,
-                        style: mono.copyWith(color: colors.mutedForeground),
-                      )
-                    else
-                      FTappable(
-                        semanticsLabel: backlogText,
-                        onPress: onOpenBacklog,
-                        child: SizedBox(
-                          height: 44,
-                          child: Padding(
-                            padding: const EdgeInsets.only(left: 12),
+                    Row(
+                      crossAxisAlignment: CrossAxisAlignment.center,
+                      children: [
+                        Expanded(
+                          child: ExcludeSemantics(
                             child: Row(
-                              mainAxisSize: MainAxisSize.min,
+                              crossAxisAlignment: .start,
                               children: [
-                                Text(
-                                  backlogText,
-                                  style: mono.copyWith(
-                                    color: colors.foreground,
-                                    fontWeight: FontWeight.w600,
+                                HubCover(url: coverUrl, title: title),
+                                const SizedBox(width: 8),
+                                Expanded(
+                                  child: Column(
+                                    crossAxisAlignment:
+                                        CrossAxisAlignment.start,
+                                    mainAxisSize: MainAxisSize.min,
+                                    children: [
+                                      Text(
+                                        title,
+                                        maxLines: 1,
+                                        overflow: TextOverflow.ellipsis,
+                                        style: titleStyle,
+                                      ),
+                                      const SizedBox(height: 2),
+                                      Text(
+                                        '$unitLabel · $extLabel',
+                                        maxLines: 1,
+                                        overflow: TextOverflow.ellipsis,
+                                        style: bodyStyle,
+                                      ),
+                                    ],
                                   ),
-                                ),
-                                const SizedBox(width: 2),
-                                Icon(
-                                  FLucideIcons.chevronRight,
-                                  size: 14,
-                                  color: colors.mutedForeground,
                                 ),
                               ],
                             ),
                           ),
                         ),
-                      ),
+                        const SizedBox(width: 8),
+                        // One play/pause species across the hub: the ghost 44px
+                        // icon the Up Next rows use.
+                        HubGhostIconButton(
+                          icon: paused ? FLucideIcons.play : FLucideIcons.pause,
+                          onPress: canceling ? null : onTogglePause,
+                          semanticLabel: paused
+                              ? 'download.resume_slot'.i18n.fill({
+                                  'title': title,
+                                })
+                              : 'download.pause_slot'.i18n.fill({
+                                  'title': title,
+                                }),
+                        ),
+                        const SizedBox(width: 8),
+                        HubGhostIconButton(
+                          icon: expanded
+                              ? FLucideIcons.chevronUp
+                              : FLucideIcons.chevronDown,
+                          onPress: onToggleExpanded,
+                          semanticLabel: 'download.details_for'.i18n.fill({
+                            'title': title,
+                          }),
+                          iconColor: colors.mutedForeground,
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 12),
+                    Row(
+                      children: [
+                        Expanded(
+                          child: HubProgressBar(value: progress, warning: warn),
+                        ),
+                        const SizedBox(width: 8),
+                        Text(
+                          '$percent%',
+                          style: context.theme.typography.body.xs.copyWith(
+                            color: colors.foreground,
+                          ),
+                        ),
+                      ],
+                    ),
+                    SizedBox(height: onOpenBacklog != null ? 0 : 6),
+                    Row(
+                      children: [
+                        Expanded(
+                          child: Text(
+                            canceling
+                                ? 'download.canceling_slot'.i18n
+                                : paused
+                                ? 'download.paused_slot_held'.i18n
+                                : metaText,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: mono.copyWith(color: statusColor),
+                          ),
+                        ),
+                        const SizedBox(width: 8),
+                        // "N queued >" -- a real link into the full queue at this
+                        // series; the 44px band keeps it a full touch target
+                        // without growing the row.
+                        if (onOpenBacklog == null)
+                          Text(
+                            backlogText,
+                            style: mono.copyWith(color: colors.mutedForeground),
+                          )
+                        else
+                          FTappable(
+                            semanticsLabel: backlogText,
+                            onPress: onOpenBacklog,
+                            child: SizedBox(
+                              height: 44,
+                              child: Padding(
+                                padding: const EdgeInsets.only(left: 12),
+                                child: Row(
+                                  mainAxisSize: MainAxisSize.min,
+                                  children: [
+                                    Text(
+                                      backlogText,
+                                      style: mono.copyWith(
+                                        color: colors.foreground,
+                                        fontWeight: FontWeight.w600,
+                                      ),
+                                    ),
+                                    const SizedBox(width: 2),
+                                    Icon(
+                                      FLucideIcons.chevronRight,
+                                      size: 14,
+                                      color: colors.mutedForeground,
+                                    ),
+                                  ],
+                                ),
+                              ),
+                            ),
+                          ),
+                      ],
+                    ),
+                    // Expand/collapse animates instead of jumping (~200ms; zero
+                    // when the OS asks for reduced motion).
+                    AnimatedSize(
+                      duration: MediaQuery.disableAnimationsOf(context)
+                          ? Duration.zero
+                          : const Duration(milliseconds: 200),
+                      curve: Curves.easeOutCubic,
+                      alignment: Alignment.topCenter,
+                      child: expanded
+                          ? Padding(
+                              padding: const EdgeInsets.only(top: 12),
+                              child: _HubSlotDetail(
+                                unitLabel: unitLabel,
+                                unitTitle: unitTitle,
+                                rateText: paused ? '' : rateText,
+                                extLabel: extLabel,
+                                nextUnitLabel: nextUnitLabel,
+                                onSwitchSource: onSwitchSource,
+                                onCancel: onCancel,
+                                canceling: canceling,
+                              ),
+                            )
+                          : const SizedBox(width: double.infinity),
+                    ),
                   ],
                 ),
-                // Expand/collapse animates instead of jumping (~200ms; zero
-                // when the OS asks for reduced motion).
-                AnimatedSize(
-                  duration: MediaQuery.disableAnimationsOf(context)
-                      ? Duration.zero
-                      : const Duration(milliseconds: 200),
-                  curve: Curves.easeOutCubic,
-                  alignment: Alignment.topCenter,
-                  child: expanded
-                      ? Padding(
-                          padding: const EdgeInsets.only(top: 12),
-                          child: _HubSlotDetail(
-                            unitLabel: unitLabel,
-                            unitTitle: unitTitle,
-                            rateText: paused ? '' : rateText,
-                            extLabel: extLabel,
-                            nextUnitLabel: nextUnitLabel,
-                            onSwitchSource: onSwitchSource,
-                            onCancel: onCancel,
-                            canceling: canceling,
-                          ),
-                        )
-                      : const SizedBox(width: double.infinity),
-                ),
-              ],
+              ),
             ),
           ),
         ),
@@ -1190,33 +1201,29 @@ class HubSlotCard extends StatelessWidget {
     );
   }
 
-  void _showSlotActions(BuildContext context) {
-    showActionsSheet(
-      context: context,
-      title: title,
-      actions: [
-        if (!canceling)
-          SheetAction(
-            label: paused
-                ? 'download.resume_slot'.i18n.fill({'title': unitLabel})
-                : 'download.pause_slot'.i18n.fill({'title': unitLabel}),
-            icon: paused ? FLucideIcons.play : FLucideIcons.pause,
-            onPress: onTogglePause,
-          ),
-        SheetAction(
-          label: 'download.switch_source'.i18n,
-          icon: FLucideIcons.refreshCw,
-          onPress: onSwitchSource,
+  List<ContextMenuAction> _slotActions() {
+    return [
+      if (!canceling)
+        ContextMenuAction(
+          label: paused
+              ? 'download.resume_slot'.i18n.fill({'title': unitLabel})
+              : 'download.pause_slot'.i18n.fill({'title': unitLabel}),
+          icon: paused ? FLucideIcons.play : FLucideIcons.pause,
+          onPress: onTogglePause,
         ),
-        if (!canceling)
-          SheetAction(
-            label: 'download.cancel_slot'.i18n.fill({'title': unitLabel}),
-            icon: FLucideIcons.circleX,
-            onPress: onCancel,
-            destructive: true,
-          ),
-      ],
-    );
+      ContextMenuAction(
+        label: 'download.switch_source'.i18n,
+        icon: FLucideIcons.refreshCw,
+        onPress: onSwitchSource,
+      ),
+      if (!canceling)
+        ContextMenuAction(
+          label: 'download.cancel_slot'.i18n.fill({'title': unitLabel}),
+          icon: FLucideIcons.circleX,
+          onPress: onCancel,
+          destructive: true,
+        ),
+    ];
   }
 }
 
@@ -1420,99 +1427,104 @@ class HubQueueRow extends StatelessWidget {
       child: Column(
         mainAxisSize: MainAxisSize.min,
         children: [
-          Padding(
-            padding: const EdgeInsets.fromLTRB(4, 8, 4, 8),
-            child: Row(
-              crossAxisAlignment: CrossAxisAlignment.center,
-              children: [
-                // The row's FRONT THUMB: the grip, one drag listener (see
-                // [dragIndex]). The `#n` rank chip that used to lead beside
-                // it is GONE — the queue is the user's own order (which a
-                // drag sets), so a printed rank lied the moment anything
-                // moved; "Next · Paused" carries the state instead.
-                if (dragIndex != null)
-                  Semantics(
-                    button: true,
-                    label: 'accessibility.reorder'.i18n,
-                    child: ReorderableDragStartListener(
-                      index: dragIndex!,
-                      // OPAQUE: the listener's hit area defers to its
-                      // children, so the band's gaps delivered no
-                      // pointer-down at all — a drag started beside the dots
-                      // looked like a dead control. A GestureDetector with no
-                      // callbacks adds no recognizer; it only makes the
-                      // band's whole box a hit target.
-                      child: GestureDetector(
-                        behavior: HitTestBehavior.opaque,
-                        // A THUMB-SIZED band: 56x56 around a 20px grip. The
-                        // 16px dots alone is a mouse target; on a touch
-                        // screen the finger needs the whole leading edge.
-                        child: const SizedBox(
-                          width: 56,
-                          height: 56,
-                          child: Center(child: HubGripIcon(size: 20)),
+          ContextMenuRegion(
+            label: title,
+            actions: _actions,
+            builder: (context, open) => ContextMenuTarget(
+              child: Padding(
+                padding: const EdgeInsets.fromLTRB(4, 8, 4, 8),
+                child: Row(
+                  crossAxisAlignment: CrossAxisAlignment.center,
+                  children: [
+                    // The row's FRONT THUMB: the grip, one drag listener (see
+                    // [dragIndex]). The `#n` rank chip that used to lead beside
+                    // it is GONE — the queue is the user's own order (which a
+                    // drag sets), so a printed rank lied the moment anything
+                    // moved; "Next · Paused" carries the state instead.
+                    if (dragIndex != null)
+                      Semantics(
+                        button: true,
+                        label: 'accessibility.reorder'.i18n,
+                        child: ReorderableDragStartListener(
+                          index: dragIndex!,
+                          // OPAQUE: the listener's hit area defers to its
+                          // children, so the band's gaps delivered no
+                          // pointer-down at all — a drag started beside the dots
+                          // looked like a dead control. A GestureDetector with no
+                          // callbacks adds no recognizer; it only makes the
+                          // band's whole box a hit target.
+                          child: GestureDetector(
+                            behavior: HitTestBehavior.opaque,
+                            // A THUMB-SIZED band: 56x56 around a 20px grip. The
+                            // 16px dots alone is a mouse target; on a touch
+                            // screen the finger needs the whole leading edge.
+                            child: const SizedBox(
+                              width: 56,
+                              height: 56,
+                              child: Center(child: HubGripIcon(size: 20)),
+                            ),
+                          ),
+                        ),
+                      ),
+                    const SizedBox(width: 10),
+                    Expanded(
+                      child: FTappable(
+                        style: .delta(
+                          motion: .delta(
+                            bounceTween: FTappableMotion.noBounceTween,
+                          ),
+                        ),
+                        semanticsLabel: title,
+                        onPress: onOpen,
+                        onLongPress: open,
+                        child: Padding(
+                          padding: const EdgeInsets.symmetric(vertical: 4),
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              Text(
+                                title,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: bodyStyle,
+                              ),
+                              const SizedBox(height: 2),
+                              Text(
+                                meta,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: context.theme.typography.body.xs2
+                                    .copyWith(color: colors.mutedForeground),
+                              ),
+                            ],
+                          ),
                         ),
                       ),
                     ),
-                  ),
-                const SizedBox(width: 10),
-                Expanded(
-                  child: FTappable(
-                    style: .delta(
-                      motion: .delta(
-                        bounceTween: FTappableMotion.noBounceTween,
-                      ),
+                    const SizedBox(width: 8),
+                    // ONE visible action (start now) + the overflow that holds
+                    // the rest; Remove no longer sits flush against Play.
+                    HubGhostIconButton(
+                      icon: FLucideIcons.play,
+                      onPress: onToggleStart,
+                      semanticLabel: paused
+                          ? 'download.resume_slot'.i18n.fill({'title': title})
+                          : 'download.start_batch'.i18n.fill({'title': title}),
+                      iconColor: colors.foreground,
                     ),
-                    semanticsLabel: title,
-                    onPress: onOpen,
-                    onLongPress: () => _showActions(context),
-                    child: Padding(
-                      padding: const EdgeInsets.symmetric(vertical: 4),
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          Text(
-                            title,
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: bodyStyle,
-                          ),
-                          const SizedBox(height: 2),
-                          Text(
-                            meta,
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: context.theme.typography.body.xs2.copyWith(
-                              color: colors.mutedForeground,
-                            ),
-                          ),
-                        ],
-                      ),
+                    const SizedBox(width: 8),
+                    HubGhostIconButton(
+                      icon: FLucideIcons.ellipsis,
+                      onPress: open,
+                      semanticLabel: 'download.more_actions_for'.i18n.fill({
+                        'title': title,
+                      }),
+                      iconColor: colors.mutedForeground,
                     ),
-                  ),
+                  ],
                 ),
-                const SizedBox(width: 8),
-                // ONE visible action (start now) + the overflow that holds
-                // the rest; Remove no longer sits flush against Play.
-                HubGhostIconButton(
-                  icon: FLucideIcons.play,
-                  onPress: onToggleStart,
-                  semanticLabel: paused
-                      ? 'download.resume_slot'.i18n.fill({'title': title})
-                      : 'download.start_batch'.i18n.fill({'title': title}),
-                  iconColor: colors.foreground,
-                ),
-                const SizedBox(width: 8),
-                HubGhostIconButton(
-                  icon: FLucideIcons.ellipsis,
-                  onPress: () => _showActions(context),
-                  semanticLabel: 'download.more_actions_for'.i18n.fill({
-                    'title': title,
-                  }),
-                  iconColor: colors.mutedForeground,
-                ),
-              ],
+              ),
             ),
           ),
           // The row's own hairline: the card is one surface, so its tiles
@@ -1523,32 +1535,26 @@ class HubQueueRow extends StatelessWidget {
     );
   }
 
-  void _showActions(BuildContext context) {
-    showActionsSheet(
-      context: context,
-      title: title,
-      actions: [
-        SheetAction(
-          label: paused
-              ? 'download.resume_slot'.i18n.fill({'title': title})
-              : 'download.start_batch'.i18n.fill({'title': title}),
-          icon: FLucideIcons.play,
-          onPress: onToggleStart,
+  List<ContextMenuAction> _actions() {
+    return [
+      ContextMenuAction(
+        label: paused ? 'common.resume'.i18n : 'download.start'.i18n,
+        icon: FLucideIcons.play,
+        onPress: onToggleStart,
+      ),
+      if (onMoveToTop != null)
+        ContextMenuAction(
+          label: 'download.move_to_top_short'.i18n,
+          icon: FLucideIcons.chevronsUp,
+          onPress: onMoveToTop!,
         ),
-        if (onMoveToTop != null)
-          SheetAction(
-            label: 'download.move_to_top'.i18n.fill({'title': title}),
-            icon: FLucideIcons.chevronsUp,
-            onPress: onMoveToTop!,
-          ),
-        SheetAction(
-          label: 'download.remove_from_queue'.i18n.fill({'title': title}),
-          icon: FLucideIcons.x,
-          onPress: onRemove,
-          destructive: true,
-        ),
-      ],
-    );
+      ContextMenuAction(
+        label: 'download.remove_short'.i18n,
+        icon: FLucideIcons.x,
+        onPress: onRemove,
+        destructive: true,
+      ),
+    ];
   }
 }
 

@@ -8,6 +8,7 @@ import 'package:miru_alpha/ui/features/download/widget/downloads_chrome.dart';
 import 'package:miru_alpha/ui/features/history/view_models/history_browse_view_model.dart';
 import 'package:miru_alpha/utils/core/i18n.dart';
 import 'package:miru_alpha/utils/watch/history_label.dart';
+import 'package:miru_alpha/ui/core/widget/context_menu.dart';
 import 'package:miru_alpha/ui/core/scaffold/page_gutter.dart';
 
 /// One series: cover, where it stopped, source + when. The offline library's
@@ -18,7 +19,7 @@ class HistoryRow extends StatelessWidget {
     required this.item,
     required this.source,
     required this.onResume,
-    required this.onMore,
+    required this.actions,
     required this.onRemove,
     required this.openRow,
   });
@@ -28,7 +29,9 @@ class HistoryRow extends StatelessWidget {
   /// Source name; null when its extension is gone.
   final String? source;
   final VoidCallback onResume;
-  final VoidCallback onMore;
+
+  /// Long-press / ⋯ menu.
+  final List<ContextMenuAction> Function() actions;
   final VoidCallback onRemove;
 
   /// Which row shows its swipe action, shared by the list.
@@ -46,73 +49,80 @@ class HistoryRow extends StatelessWidget {
       icon: FLucideIcons.trash2,
       label: 'common.remove'.i18n,
       onAction: onRemove,
-      child: Row(
-        children: [
-          Expanded(
-            child: FTappable(
-              onPress: onResume,
-              onLongPress: onMore,
-              child: MiruTile(
-                padding: const EdgeInsets.fromLTRB(kPageGutter, 8, 0, 8),
-                gap: 12,
-                leading: DownloadCover(
-                  url: item.cover ?? '',
-                  title: item.title,
-                  width: 48,
-                  height: 68,
-                ),
-                title: Text(
-                  item.title,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: typography.body.sm.copyWith(
-                    fontWeight: FontWeight.w600,
+      child: ContextMenuRegion(
+        label: item.title,
+        actions: actions,
+        builder: (context, open) => Row(
+          children: [
+            Expanded(
+              child: FTappable(
+                onPress: onResume,
+                onLongPress: open,
+                child: ContextMenuTarget(
+                  overhang: const EdgeInsets.only(right: 12),
+                  child: MiruTile(
+                    padding: const EdgeInsets.fromLTRB(kPageGutter, 8, 0, 8),
+                    gap: 12,
+                    leading: DownloadCover(
+                      url: item.cover ?? '',
+                      title: item.title,
+                      width: 48,
+                      height: 68,
+                    ),
+                    title: Text(
+                      item.title,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: typography.body.sm.copyWith(
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                    subtitle: Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        _Phrase(
+                          lead: historyEpisodeName(item),
+                          tail: historyProgressLabel(item),
+                          style: muted,
+                        ),
+                        const SizedBox(height: 4),
+                        _Phrase(
+                          lead: source ?? 'common.package_not_found'.i18n,
+                          tail: _when(context, item.date),
+                          style: muted,
+                        ),
+                        if (progress > 0 && !isHistoryFinished(item)) ...[
+                          const SizedBox(height: 6),
+                          FDeterminateProgress(
+                            value: progress,
+                            // Hairline of the row, not a control: 3 vs stock 6.
+                            style: const .delta(
+                              constraints: BoxConstraints.tightFor(height: 3),
+                            ),
+                          ),
+                        ],
+                      ],
+                    ),
                   ),
                 ),
-                subtitle: Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    _Phrase(
-                      lead: historyEpisodeName(item),
-                      tail: historyProgressLabel(item),
-                      style: muted,
-                    ),
-                    const SizedBox(height: 4),
-                    _Phrase(
-                      lead: source ?? 'common.package_not_found'.i18n,
-                      tail: _when(context, item.date),
-                      style: muted,
-                    ),
-                    if (progress > 0 && !isHistoryFinished(item)) ...[
-                      const SizedBox(height: 6),
-                      FDeterminateProgress(
-                        value: progress,
-                        // Hairline of the row, not a control: 3 vs stock 6.
-                        style: const .delta(
-                          constraints: BoxConstraints.tightFor(height: 3),
-                        ),
-                      ),
-                    ],
-                  ],
+              ),
+            ),
+            Padding(
+              // Right 0: the button's own 12 is the gutter.
+              padding: const EdgeInsets.only(left: 4),
+              child: FButton.icon(
+                variant: .ghost,
+                semanticsLabel: 'home.more_actions'.i18n,
+                onPress: open,
+                child: Icon(
+                  FLucideIcons.ellipsisVertical,
+                  color: colors.mutedForeground,
                 ),
               ),
             ),
-          ),
-          Padding(
-            // Right 0: the button's own 12 is the gutter.
-            padding: const EdgeInsets.only(left: 4),
-            child: FButton.icon(
-              variant: .ghost,
-              semanticsLabel: 'home.more_actions'.i18n,
-              onPress: onMore,
-              child: Icon(
-                FLucideIcons.ellipsisVertical,
-                color: colors.mutedForeground,
-              ),
-            ),
-          ),
-        ],
+          ],
+        ),
       ),
     );
   }

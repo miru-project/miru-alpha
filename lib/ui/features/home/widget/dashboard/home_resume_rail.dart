@@ -15,6 +15,7 @@ import 'package:miru_alpha/ui/features/history_favorite/shared/list_helpers.dart
 import 'package:miru_alpha/ui/features/search/widget/search_filter_controls.dart';
 import 'package:miru_alpha/utils/core/i18n.dart';
 import 'package:miru_alpha/utils/watch/history_session.dart';
+import 'package:miru_alpha/ui/core/widget/context_menu.dart';
 import 'package:miru_alpha/ui/core/scaffold/page_gutter.dart';
 
 const _cardWidth = 280.0;
@@ -137,142 +138,150 @@ class _ResumeCard extends ConsumerWidget {
     void resume() =>
         openHistoryWatchSession(context: context, ref: ref, history: item);
 
-    return AnimatedBox.nopadding(
-      onTap: resume,
-      // Long-press offers removal, mirroring the history list's sheet;
-      // deleting the entry drops the card from this rail reactively.
-      onLongPress: () => showRemoveSheet(
-        context: context,
-        title: item.title,
-        actionLabel: 'home.remove_from_continue'.i18n,
-        actionIcon: FLucideIcons.trash2,
-        destructive: true,
-        onRemove: () => removeHistorySeries(
-          ref,
-          item,
-          message: 'home.removed_from_continue'.i18n,
+    return ContextMenuRegion(
+      label: item.title,
+      // Deleting the entry drops the card from this rail reactively.
+      actions: () => [
+        ContextMenuAction(
+          label: 'home.remove_from_continue'.i18n,
+          icon: FLucideIcons.trash2,
+          destructive: true,
+          onPress: () => removeHistorySeries(
+            ref,
+            item,
+            message: 'home.removed_from_continue'.i18n,
+          ),
         ),
-      ),
-      child: SizedBox(
-        width: _cardWidth,
-        child: MiruCard(
-          clipBehavior: Clip.antiAlias,
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Stack(
+      ],
+      builder: (context, open) => AnimatedBox.nopadding(
+        onTap: resume,
+        onLongPress: open,
+        child: ContextMenuTarget(
+          child: SizedBox(
+            width: _cardWidth,
+            child: MiruCard(
+              clipBehavior: Clip.antiAlias,
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                mainAxisSize: MainAxisSize.min,
                 children: [
-                  // Fixed extent: ImageWidget's fallback/loading branches are
-                  // not sized, so without this box a missing cover collapses
-                  // the Stack and the overlays pile onto the text below.
-                  SizedBox(
-                    key: const Key('homeResumeCover'),
-                    height: _coverHeight,
-                    width: double.infinity,
-                    child: ImageWidget(
-                      imageUrl: item.cover,
-                      fit: BoxFit.cover,
-                      borderRadius: 0,
-                      // Shimmer while the cover fetches (the slot keeps its
-                      // 158px extent, so nothing shifts when pixels arrive).
-                      loadingChild: const HomeMediaSkeletonBox(borderRadius: 0),
-                      errChild: DecoratedBox(
-                        decoration: BoxDecoration(color: colors.muted),
-                        child: Center(
-                          child: Icon(
-                            FLucideIcons.image,
-                            size: 32,
-                            color: colors.mutedForeground,
+                  Stack(
+                    children: [
+                      // Fixed extent: ImageWidget's fallback/loading branches are
+                      // not sized, so without this box a missing cover collapses
+                      // the Stack and the overlays pile onto the text below.
+                      SizedBox(
+                        key: const Key('homeResumeCover'),
+                        height: _coverHeight,
+                        width: double.infinity,
+                        child: ImageWidget(
+                          imageUrl: item.cover,
+                          fit: BoxFit.cover,
+                          borderRadius: 0,
+                          // Shimmer while the cover fetches (the slot keeps its
+                          // 158px extent, so nothing shifts when pixels arrive).
+                          loadingChild: const HomeMediaSkeletonBox(
+                            borderRadius: 0,
+                          ),
+                          errChild: DecoratedBox(
+                            decoration: BoxDecoration(color: colors.muted),
+                            child: Center(
+                              child: Icon(
+                                FLucideIcons.image,
+                                size: 32,
+                                color: colors.mutedForeground,
+                              ),
+                            ),
                           ),
                         ),
                       ),
-                    ),
-                  ),
-                  Positioned.fill(
-                    child: DecoratedBox(
-                      decoration: BoxDecoration(
-                        gradient: LinearGradient(
-                          begin: Alignment.bottomCenter,
-                          end: Alignment.topCenter,
-                          colors: [
-                            colors.background.withAlpha(190),
-                            Colors.transparent,
-                          ],
+                      Positioned.fill(
+                        child: DecoratedBox(
+                          decoration: BoxDecoration(
+                            gradient: LinearGradient(
+                              begin: Alignment.bottomCenter,
+                              end: Alignment.topCenter,
+                              colors: [
+                                colors.background.withAlpha(190),
+                                Colors.transparent,
+                              ],
+                            ),
+                          ),
                         ),
                       ),
-                    ),
-                  ),
-                  Positioned(
-                    top: 8,
-                    left: 8,
-                    child: HomeChip(
-                      icon: switch (type) {
-                        ExtensionType.bangumi => FLucideIcons.play,
-                        ExtensionType.manga => FLucideIcons.bookOpen,
-                        _ => FLucideIcons.bookMarked,
-                      },
-                      label: searchExtensionTypeLabel(type),
-                    ),
-                  ),
-                  Positioned(
-                    right: 8,
-                    bottom: 8,
-                    // Mockup: remaining time for video ("7m left"), percent
-                    // for print media ("82%") — both derivable from history.
-                    child: HomeChip(
-                      label: isVideo && total > 0
-                          ? 'home.time_left'.i18n.fill({
-                              'n': '${((total - item.progress) / 60).ceil()}',
-                            })
-                          : '$percent%',
-                    ),
-                  ),
-                  Positioned(
-                    left: 0,
-                    right: 0,
-                    bottom: 0,
-                    child: ColoredBox(
-                      color: colors.border,
-                      child: FractionallySizedBox(
-                        alignment: Alignment.centerLeft,
-                        widthFactor: progress,
-                        child: Container(height: 3, color: colors.primary),
+                      Positioned(
+                        top: 8,
+                        left: 8,
+                        child: HomeChip(
+                          icon: switch (type) {
+                            ExtensionType.bangumi => FLucideIcons.play,
+                            ExtensionType.manga => FLucideIcons.bookOpen,
+                            _ => FLucideIcons.bookMarked,
+                          },
+                          label: searchExtensionTypeLabel(type),
+                        ),
                       ),
+                      Positioned(
+                        right: 8,
+                        bottom: 8,
+                        // Mockup: remaining time for video ("7m left"), percent
+                        // for print media ("82%") — both derivable from history.
+                        child: HomeChip(
+                          label: isVideo && total > 0
+                              ? 'home.time_left'.i18n.fill({
+                                  'n':
+                                      '${((total - item.progress) / 60).ceil()}',
+                                })
+                              : '$percent%',
+                        ),
+                      ),
+                      Positioned(
+                        left: 0,
+                        right: 0,
+                        bottom: 0,
+                        child: ColoredBox(
+                          color: colors.border,
+                          child: FractionallySizedBox(
+                            alignment: Alignment.centerLeft,
+                            widthFactor: progress,
+                            child: Container(height: 3, color: colors.primary),
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                  Padding(
+                    padding: const EdgeInsets.all(12),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Text(
+                          item.title,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: typography.body.xs.copyWith(
+                            fontWeight: FontWeight.w600,
+                          ),
+                        ),
+                        const SizedBox(height: 2),
+                        Text(
+                          _episodeLabel(item),
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: typography.body.xs2.copyWith(
+                            color: colors.mutedForeground,
+                          ),
+                        ),
+                        // No per-card action button: the mockup's card body is
+                        // title + progress line only, and the whole card is the
+                        // tap target — a Play/Read button duplicated it.
+                      ],
                     ),
                   ),
                 ],
               ),
-              Padding(
-                padding: const EdgeInsets.all(12),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Text(
-                      item.title,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: typography.body.xs.copyWith(
-                        fontWeight: FontWeight.w600,
-                      ),
-                    ),
-                    const SizedBox(height: 2),
-                    Text(
-                      _episodeLabel(item),
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: typography.body.xs2.copyWith(
-                        color: colors.mutedForeground,
-                      ),
-                    ),
-                    // No per-card action button: the mockup's card body is
-                    // title + progress line only, and the whole card is the
-                    // tap target — a Play/Read button duplicated it.
-                  ],
-                ),
-              ),
-            ],
+            ),
           ),
         ),
       ),

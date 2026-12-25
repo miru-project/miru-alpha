@@ -11,7 +11,6 @@ import 'package:miru_alpha/provider/home/history_page_provider.dart';
 import 'package:miru_alpha/provider/search/search_page_provider.dart';
 import 'package:miru_alpha/ui/core/core/toast.dart';
 import 'package:miru_alpha/ui/core/dialog/dialog.dart';
-import 'package:miru_alpha/ui/core/widget/miru_card.dart';
 import 'package:miru_alpha/utils/core/i18n.dart';
 import 'package:miru_alpha/utils/router/page_entry.dart';
 
@@ -135,92 +134,5 @@ void removeFavoriteWithUndo(WidgetRef ref, Favorite favorite) {
     icon: FLucideIcons.heartMinus,
     duration: kFavoriteUndoWindow,
     onUndo: () => notifier.undoFavoriteDelete(favorite),
-  );
-}
-
-/// One entry in a [showActionsSheet] bottom sheet.
-class SheetAction {
-  const SheetAction({
-    required this.label,
-    required this.icon,
-    required this.onPress,
-    this.destructive = false,
-  });
-
-  final String label;
-  final IconData icon;
-  final VoidCallback onPress;
-
-  /// Tints the icon with the destructive colour for actions that remove data.
-  final bool destructive;
-}
-
-/// Opens a bottom sheet listing [actions] that apply to [title].
-///
-/// Each row closes the sheet before running its handler, so the handler can
-/// navigate or raise a dialog without the sheet still sitting underneath it.
-void showActionsSheet({
-  required BuildContext context,
-  required String title,
-  required List<SheetAction> actions,
-}) {
-  showFSheet(
-    context: context,
-    side: .btt,
-    builder: (context) => MiruCard(
-      child: Padding(
-        padding: const EdgeInsets.only(
-          top: 10,
-          left: 10,
-          right: 10,
-          bottom: 20,
-        ),
-        child: FTileGroup(
-          label: Padding(
-            padding: const EdgeInsets.only(left: 6),
-            child: Text(title),
-          ),
-          children: [
-            for (final action in actions)
-              FTile(
-                prefix: Icon(
-                  action.icon,
-                  color: action.destructive
-                      ? context.theme.colors.destructive
-                      : null,
-                ),
-                title: Text(action.label),
-                onPress: () {
-                  Navigator.pop(context);
-                  action.onPress();
-                },
-              ),
-          ],
-        ),
-      ),
-    ),
-  );
-}
-
-/// Opens a bottom sheet with a single "remove" action.
-void showRemoveSheet({
-  required BuildContext context,
-  required String title,
-  required String actionLabel,
-  required IconData actionIcon,
-  required VoidCallback onRemove,
-  bool destructive = false,
-}) {
-  showActionsSheet(
-    context: context,
-    title: title,
-    actions: [
-      SheetAction(
-        label: actionLabel,
-        icon: actionIcon,
-        onPress: onRemove,
-        destructive: destructive,
-      ),
-    ],
   );
 }

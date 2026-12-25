@@ -21,6 +21,7 @@ import 'package:miru_alpha/ui/features/search/widget/search_filter_controls.dart
 import 'package:miru_alpha/ui/features/search/widget/search_page_header.dart';
 import 'package:miru_alpha/utils/core/i18n.dart';
 import 'package:miru_alpha/utils/store/miru_settings.dart';
+import 'package:miru_alpha/ui/core/widget/context_menu.dart';
 import 'package:miru_alpha/utils/watch/history_session.dart';
 
 const _titleExtent = 56.0;
@@ -181,7 +182,7 @@ class HistoryMobileView extends HookConsumerWidget {
             _SectionGrid(
               items: value,
               onResume: resume,
-              onMore: (item) => _showActions(context, ref, item),
+              actionsOf: (item) => _actions(context, ref, item),
             ),
           ],
           // Last row clears the nav bar.
@@ -199,7 +200,7 @@ class HistoryMobileView extends HookConsumerWidget {
                   item: item,
                   source: byPackage[item.package]?.name,
                   onResume: () => resume(item),
-                  onMore: () => _showActions(context, ref, item),
+                  actions: () => _actions(context, ref, item),
                   onRemove: () => _remove(ref, item),
                   openRow: openRow,
                 ),
@@ -215,33 +216,29 @@ class HistoryMobileView extends HookConsumerWidget {
 void _remove(WidgetRef ref, History item) =>
     removeHistorySeries(ref, item, message: 'history_tools.removed'.i18n);
 
-void _showActions(BuildContext context, WidgetRef ref, History item) =>
-    showActionsSheet(
-      context: context,
-      title: item.title,
-      actions: [
-        SheetAction(
-          label: 'home.resume'.i18n,
-          icon: FLucideIcons.play,
-          onPress: () => openHistoryWatchSession(
-            context: context,
-            ref: ref,
-            history: item,
-          ),
-        ),
-        SheetAction(
-          label: 'history_tools.go_to_detail'.i18n,
-          icon: FLucideIcons.info,
-          onPress: () => openHistoryDetail(context, ref, item),
-        ),
-        SheetAction(
-          label: 'history_tools.remove'.i18n,
-          icon: FLucideIcons.trash2,
-          destructive: true,
-          onPress: () => _remove(ref, item),
-        ),
-      ],
-    );
+List<ContextMenuAction> _actions(
+  BuildContext context,
+  WidgetRef ref,
+  History item,
+) => [
+  ContextMenuAction(
+    label: 'home.resume'.i18n,
+    icon: FLucideIcons.play,
+    onPress: () =>
+        openHistoryWatchSession(context: context, ref: ref, history: item),
+  ),
+  ContextMenuAction(
+    label: 'history_tools.go_to_detail'.i18n,
+    icon: FLucideIcons.info,
+    onPress: () => openHistoryDetail(context, ref, item),
+  ),
+  ContextMenuAction(
+    label: 'history_tools.remove'.i18n,
+    icon: FLucideIcons.trash2,
+    destructive: true,
+    onPress: () => _remove(ref, item),
+  ),
+];
 
 /// The tabs' big heading, plus back: History is pushed, not a tab.
 class _TitleBar extends StatelessWidget {
@@ -480,7 +477,7 @@ class _SectionGrid extends StatelessWidget {
   const _SectionGrid({
     required this.items,
     required this.onResume,
-    required this.onMore,
+    required this.actionsOf,
   });
 
   static const _spacing = 12.0;
@@ -488,7 +485,7 @@ class _SectionGrid extends StatelessWidget {
 
   final List<History> items;
   final ValueChanged<History> onResume;
-  final ValueChanged<History> onMore;
+  final List<ContextMenuAction> Function(History) actionsOf;
 
   @override
   Widget build(BuildContext context) => SliverLayoutBuilder(
@@ -511,7 +508,7 @@ class _SectionGrid extends StatelessWidget {
             item: items[i],
             width: width,
             onResume: () => onResume(items[i]),
-            onMore: () => onMore(items[i]),
+            actions: () => actionsOf(items[i]),
           ),
         ),
       );

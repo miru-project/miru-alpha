@@ -7,9 +7,9 @@ import 'package:miru_alpha/ui/features/download/widget/app_chip_rail.dart';
 import 'package:miru_alpha/ui/features/download/widget/downloads_chrome.dart';
 import 'package:miru_alpha/ui/features/download/widget/downloads_hub_widgets.dart'
     show HubGripIcon;
-import 'package:miru_alpha/ui/features/history_favorite/shared/list_helpers.dart';
 import 'package:miru_alpha/utils/core/i18n.dart';
 import 'package:miru_alpha/utils/download/size_format.dart';
+import 'package:miru_alpha/ui/core/widget/context_menu.dart';
 import 'package:miru_alpha/utils/theme/download_colors.dart';
 
 /// One series' worth of queued work on the Full Queue screen: the batch is
@@ -127,63 +127,55 @@ class DownloadBatchCard extends StatelessWidget {
     );
   }
 
-  void _showActions(BuildContext context) {
-    showActionsSheet(
-      context: context,
-      title: batch.title,
-      actions: [
-        if (batch.issues > 0)
-          SheetAction(
-            label: 'common.retry'.i18n,
-            icon: FLucideIcons.refreshCw,
-            onPress: onRetryBatch,
-          ),
-        if (_slotted)
-          SheetAction(
-            label:
-                (batch.paused
-                        ? 'download.resume_batch'.i18n
-                        : 'download.pause_batch'.i18n)
-                    .fill({'title': batch.title}),
-            icon: batch.paused ? FLucideIcons.play : FLucideIcons.pause,
-            onPress: onTogglePaused,
-          )
-        else
-          SheetAction(
-            label: 'download.start'.i18n,
-            icon: FLucideIcons.play,
-            onPress: onStart,
-          ),
-        if (!_slotted && canMoveTop)
-          SheetAction(
-            label: 'download.move_to_top'.i18n.fill({'title': batch.title}),
-            icon: FLucideIcons.chevronsUp,
-            onPress: onMoveTop,
-          ),
-        if (batch.samples.isNotEmpty)
-          SheetAction(
-            label: batch.expanded
-                ? 'download.hide_items'.i18n
-                : 'download.show_items'.i18n,
-            icon: batch.expanded
-                ? FLucideIcons.chevronUp
-                : FLucideIcons.chevronDown,
-            onPress: onToggleExpanded,
-          ),
-        if (onEnterSelect != null)
-          SheetAction(
-            label: 'common.select'.i18n,
-            icon: FLucideIcons.squareCheck,
-            onPress: onEnterSelect!,
-          ),
-        SheetAction(
-          label: 'download.remove_from_queue'.i18n.fill({'title': batch.title}),
-          icon: FLucideIcons.trash2,
-          onPress: onRemoveBatch,
-          destructive: true,
+  List<ContextMenuAction> _actions() {
+    return [
+      if (batch.issues > 0)
+        ContextMenuAction(
+          label: 'common.retry'.i18n,
+          icon: FLucideIcons.refreshCw,
+          onPress: onRetryBatch,
         ),
-      ],
-    );
+      if (_slotted)
+        ContextMenuAction(
+          label: batch.paused ? 'common.resume'.i18n : 'common.pause'.i18n,
+          icon: batch.paused ? FLucideIcons.play : FLucideIcons.pause,
+          onPress: onTogglePaused,
+        )
+      else
+        ContextMenuAction(
+          label: 'download.start'.i18n,
+          icon: FLucideIcons.play,
+          onPress: onStart,
+        ),
+      if (!_slotted && canMoveTop)
+        ContextMenuAction(
+          label: 'download.move_to_top_short'.i18n,
+          icon: FLucideIcons.chevronsUp,
+          onPress: onMoveTop,
+        ),
+      if (batch.samples.isNotEmpty)
+        ContextMenuAction(
+          label: batch.expanded
+              ? 'download.hide_items'.i18n
+              : 'download.show_items'.i18n,
+          icon: batch.expanded
+              ? FLucideIcons.chevronUp
+              : FLucideIcons.chevronDown,
+          onPress: onToggleExpanded,
+        ),
+      if (onEnterSelect != null)
+        ContextMenuAction(
+          label: 'common.select'.i18n,
+          icon: FLucideIcons.squareCheck,
+          onPress: onEnterSelect!,
+        ),
+      ContextMenuAction(
+        label: 'download.remove_short'.i18n,
+        icon: FLucideIcons.trash2,
+        onPress: onRemoveBatch,
+        destructive: true,
+      ),
+    ];
   }
 
   /// The meta line: an optional state phrase (coloured), then the size
@@ -283,7 +275,7 @@ class DownloadBatchCard extends StatelessWidget {
       leading = const SizedBox(width: 12);
     }
 
-    final header = Padding(
+    Widget header(VoidCallback open) => Padding(
       // The grip's 44px box supplies the left inset; the overflow button's
       // box supplies the right one.
       padding: const EdgeInsets.fromLTRB(0, 12, 4, 12),
@@ -347,7 +339,7 @@ class DownloadBatchCard extends StatelessWidget {
             FButton.icon(
               variant: .ghost,
               style: downloadIconButtonStyle(context.theme.style),
-              onPress: () => _showActions(context),
+              onPress: open,
               semanticsLabel: 'download.more_actions_for'.i18n.fill({
                 'title': batch.title,
               }),
@@ -365,13 +357,19 @@ class DownloadBatchCard extends StatelessWidget {
     // The WHOLE header is the target: tap shows/hides the items (or picks
     // the row in select mode), long-press opens every action. FTappable for
     // forui's press feedback; no bounce, so a long list doesn't wobble.
-    final tappableHeader = FTappable(
-      style: .delta(motion: .delta(bounceTween: FTappableMotion.noBounceTween)),
-      semanticsLabel: batch.title,
-      selected: selectMode && selected,
-      onPress: selectMode ? onToggleSelected : onToggleExpanded,
-      onLongPress: selectMode ? null : () => _showActions(context),
-      child: header,
+    final tappableHeader = ContextMenuRegion(
+      label: batch.title,
+      actions: _actions,
+      builder: (context, open) => FTappable(
+        style: .delta(
+          motion: .delta(bounceTween: FTappableMotion.noBounceTween),
+        ),
+        semanticsLabel: batch.title,
+        selected: selectMode && selected,
+        onPress: selectMode ? onToggleSelected : onToggleExpanded,
+        onLongPress: selectMode ? null : open,
+        child: ContextMenuTarget(child: header(open)),
+      ),
     );
 
     final body = Column(

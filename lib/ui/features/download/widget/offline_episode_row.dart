@@ -4,8 +4,8 @@ import 'package:miru_alpha/ui/core/index.dart';
 import 'package:miru_alpha/ui/core/widget/swipe_reveal.dart';
 import 'package:miru_alpha/ui/features/download/downloads_adapters.dart';
 import 'package:miru_alpha/ui/features/download/downloads_models.dart';
-import 'package:miru_alpha/ui/features/history_favorite/shared/list_helpers.dart';
 import 'package:miru_alpha/utils/core/i18n.dart';
+import 'package:miru_alpha/ui/core/widget/context_menu.dart';
 import 'package:miru_alpha/utils/download/size_format.dart';
 
 /// One episode of an offline series, in whichever state it is: saved on disk,
@@ -178,17 +178,23 @@ class OfflineEpisodeRow extends StatelessWidget {
     // to delete by mistake, and they crowded the title.
     // FTappable (not a bare GestureDetector) for forui's pressed/focus
     // feedback; the bounce is off so a long list doesn't wobble.
-    final tappable = FTappable(
-      style: .delta(motion: .delta(bounceTween: FTappableMotion.noBounceTween)),
-      semanticsLabel: '${episode.badgeLabel} ${episode.title}',
-      selected: selectMode && selected,
-      onPress: selectMode
-          ? onSelect
-          : episode.state == OfflineEpisodeState.queued
-          ? () => _showActions(context)
-          : _primaryAction,
-      onLongPress: selectMode ? null : () => _showActions(context),
-      child: watched,
+    final tappable = ContextMenuRegion(
+      label: episode.title,
+      actions: _actions,
+      builder: (context, open) => FTappable(
+        style: .delta(
+          motion: .delta(bounceTween: FTappableMotion.noBounceTween),
+        ),
+        semanticsLabel: '${episode.badgeLabel} ${episode.title}',
+        selected: selectMode && selected,
+        onPress: selectMode
+            ? onSelect
+            : episode.state == OfflineEpisodeState.queued
+            ? open
+            : _primaryAction,
+        onLongPress: selectMode ? null : open,
+        child: ContextMenuTarget(child: watched),
+      ),
     );
     if (selectMode || dragEnabled) return tappable;
     return SwipeReveal(
@@ -210,49 +216,45 @@ class OfflineEpisodeRow extends StatelessWidget {
     OfflineEpisodeState.queued => null,
   };
 
-  void _showActions(BuildContext context) {
+  List<ContextMenuAction> _actions() {
     // "Episode 7", not the raw "#7" ordinal.
     final ep = 'media.episode_number'.i18n.fill({
       'n': int.tryParse(episode.badgeLabel)?.toString() ?? episode.badgeLabel,
     });
-    showActionsSheet(
-      context: context,
-      title: '${episode.badgeLabel} · ${episode.title}',
-      actions: [
-        if (episode.state == OfflineEpisodeState.downloaded)
-          SheetAction(
-            label: 'download.play_episode'.i18n.fill({'ep': ep}),
-            icon: FLucideIcons.play,
-            onPress: onPlay,
-          ),
-        if (episode.state == OfflineEpisodeState.downloading)
-          SheetAction(
-            label: episode.paused
-                ? 'download.resume_ep'.i18n.fill({'ep': ep})
-                : 'download.pause_episode'.i18n.fill({'ep': ep}),
-            icon: episode.paused ? FLucideIcons.play : FLucideIcons.pause,
-            onPress: onPause,
-          ),
-        if (episode.state == OfflineEpisodeState.expired)
-          SheetAction(
-            label: 'download.switch_source'.i18n,
-            icon: FLucideIcons.refreshCw,
-            onPress: onSwitchSource,
-          ),
-        if (onEnterSelect != null)
-          SheetAction(
-            label: 'common.select'.i18n,
-            icon: FLucideIcons.squareCheck,
-            onPress: onEnterSelect!,
-          ),
-        SheetAction(
-          label: 'download.delete_episode'.i18n.fill({'ep': ep}),
-          icon: FLucideIcons.trash2,
-          onPress: onDelete,
-          destructive: true,
+    return [
+      if (episode.state == OfflineEpisodeState.downloaded)
+        ContextMenuAction(
+          label: 'download.play_episode'.i18n.fill({'ep': ep}),
+          icon: FLucideIcons.play,
+          onPress: onPlay,
         ),
-      ],
-    );
+      if (episode.state == OfflineEpisodeState.downloading)
+        ContextMenuAction(
+          label: episode.paused
+              ? 'download.resume_ep'.i18n.fill({'ep': ep})
+              : 'download.pause_episode'.i18n.fill({'ep': ep}),
+          icon: episode.paused ? FLucideIcons.play : FLucideIcons.pause,
+          onPress: onPause,
+        ),
+      if (episode.state == OfflineEpisodeState.expired)
+        ContextMenuAction(
+          label: 'download.switch_source'.i18n,
+          icon: FLucideIcons.refreshCw,
+          onPress: onSwitchSource,
+        ),
+      if (onEnterSelect != null)
+        ContextMenuAction(
+          label: 'common.select'.i18n,
+          icon: FLucideIcons.squareCheck,
+          onPress: onEnterSelect!,
+        ),
+      ContextMenuAction(
+        label: 'download.delete_episode'.i18n.fill({'ep': ep}),
+        icon: FLucideIcons.trash2,
+        onPress: onDelete,
+        destructive: true,
+      ),
+    ];
   }
 
   /// A passive status glyph (not a button): it tells what a tap will do —

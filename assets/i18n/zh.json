@@ -1,5 +1,6 @@
 {
   "common": {
+    "pause": "暂停",
     "resume": "继续",
     "edit": "编辑",
     "home": "首页",
@@ -837,6 +838,8 @@
     "retry_batch": "重试 {title}",
     "tab_queue": "队列 ({count})",
     "remove_from_queue": "将 {title} 移出队列",
+    "move_to_top_short": "移到最前",
+    "remove_short": "移出队列",
     "move_to_top": "将 {title} 移到最前",
     "pause_batch": "暂停 {title}",
     "resume_batch": "继续 {title}",

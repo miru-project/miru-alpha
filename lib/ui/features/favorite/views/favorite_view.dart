@@ -17,6 +17,7 @@ import 'package:miru_alpha/ui/features/search/widget/search_field.dart';
 import 'package:miru_alpha/ui/features/search/widget/search_page_header.dart';
 import 'package:miru_alpha/utils/core/device_util.dart';
 import 'package:miru_alpha/ui/core/widget/swipe_reveal.dart';
+import 'package:miru_alpha/ui/core/widget/context_menu.dart';
 import 'package:miru_alpha/utils/core/i18n.dart';
 
 class FavoriteView extends ConsumerStatefulWidget {
@@ -97,27 +98,30 @@ class _FavoriteViewState extends ConsumerState<FavoriteView> {
       actionWidth: 72,
       borderRadius: context.theme.style.borderRadius.md,
       onAction: () => removeFavoriteWithUndo(ref, favorite),
-      child: _FavoriteCard(
-        title: favorite.title,
-        // Subtitle is the AniList progress line only (e.g. "WATCHING · Ep
-        // 8/12"). The extension name is deliberately NOT shown — it's not
-        // useful at a glance on the card (the source is implied by the
-        // cover/type). When there's no AniList link, the subtitle is empty.
-        subtitle: anilist?.progressLabel ?? '',
-        imageUrl: favorite.cover,
-        type: stringToExtensionType(favorite.type),
-        score: anilist?.score,
-        hideTypeBadge: hideTypeBadge,
-        onTap: () => _openDetail(context, favorite),
-        onLongPress: () {
-          showRemoveSheet(
-            context: context,
-            title: favorite.title,
-            actionLabel: 'common.remove_favorite'.i18n,
-            actionIcon: FLucideIcons.heartMinus,
-            onRemove: () => _confirmDelete(context, favorite),
-          );
-        },
+      child: ContextMenuRegion(
+        label: favorite.title,
+        actions: () => [
+          ContextMenuAction(
+            label: 'common.remove_favorite'.i18n,
+            icon: FLucideIcons.heartMinus,
+            destructive: true,
+            onPress: () => _confirmDelete(context, favorite),
+          ),
+        ],
+        builder: (context, open) => _FavoriteCard(
+          title: favorite.title,
+          // Subtitle is the AniList progress line only (e.g. "WATCHING · Ep
+          // 8/12"). The extension name is deliberately NOT shown — it's not
+          // useful at a glance on the card (the source is implied by the
+          // cover/type). When there's no AniList link, the subtitle is empty.
+          subtitle: anilist?.progressLabel ?? '',
+          imageUrl: favorite.cover,
+          type: stringToExtensionType(favorite.type),
+          score: anilist?.score,
+          hideTypeBadge: hideTypeBadge,
+          onTap: () => _openDetail(context, favorite),
+          onLongPress: open,
+        ),
       ),
     );
   }
@@ -511,103 +515,110 @@ class _FavoriteCard extends StatelessWidget {
     return GestureDetector(
       onTap: onTap,
       onLongPress: onLongPress,
-      child: MiruCard(
-        style: FCardStyleDelta.delta(
-          decoration: .boxDelta(
-            borderRadius: radius,
-            border: .all(color: colors.border, width: 1),
+      child: ContextMenuTarget(
+        borderRadius: radius.resolve(Directionality.of(context)),
+        child: MiruCard(
+          style: FCardStyleDelta.delta(
+            decoration: .boxDelta(
+              borderRadius: radius,
+              border: .all(color: colors.border, width: 1),
+            ),
           ),
-        ),
-        clipBehavior: Clip.antiAlias,
-        // Single cohesive tile: the title + subtitle are overlaid on the
-        // bottom of the cover with a gradient scrim (Netflix/Apple TV poster
-        // style) — one image tile instead of image + text-below. The type
-        // badge (top-left) and score badge (top-right) stay as overlays. The
-        // gradient ramps to ~92% black at the bottom edge so white text keeps
-        // WCAG AA contrast over unpredictable cover art, plus a text shadow.
-        child: AspectRatio(
-          aspectRatio: 2 / 3,
-          child: Stack(
-            fit: StackFit.expand,
-            children: [
-              ImageWidget(
-                imageUrl: imageUrl,
-                fit: BoxFit.cover,
-                errChild: FavoriteCoverFallback(title: title, type: type),
-              ),
-              Positioned.fill(
-                child: DecoratedBox(
-                  decoration: BoxDecoration(
-                    gradient: LinearGradient(
-                      begin: Alignment.topCenter,
-                      end: Alignment.bottomCenter,
-                      stops: const [0.4, 0.6, 0.8, 1.0],
-                      colors: [
-                        Colors.black.withAlpha(0),
-                        Colors.black.withAlpha(60),
-                        Colors.black.withAlpha(190),
-                        Colors.black.withAlpha(242),
-                      ],
-                    ),
-                  ),
+          clipBehavior: Clip.antiAlias,
+          // Single cohesive tile: the title + subtitle are overlaid on the
+          // bottom of the cover with a gradient scrim (Netflix/Apple TV poster
+          // style) — one image tile instead of image + text-below. The type
+          // badge (top-left) and score badge (top-right) stay as overlays. The
+          // gradient ramps to ~92% black at the bottom edge so white text keeps
+          // WCAG AA contrast over unpredictable cover art, plus a text shadow.
+          child: AspectRatio(
+            aspectRatio: 2 / 3,
+            child: Stack(
+              fit: StackFit.expand,
+              children: [
+                ImageWidget(
+                  imageUrl: imageUrl,
+                  fit: BoxFit.cover,
+                  errChild: FavoriteCoverFallback(title: title, type: type),
                 ),
-              ),
-              // Type badge overlay (top-left) — only when NO type filter is
-              // active. When a type is selected, every card is that type and
-              // the header already names it, so the per-card badge is
-              // redundant noise.
-              if (!hideTypeBadge)
-                Positioned(top: 6, left: 6, child: _TypeBadge(type: type)),
-
-              if (score != null && score! > 0)
-                Positioned(top: 6, right: 6, child: _ScoreBadge(score: score!)),
-              Positioned(
-                left: 8,
-                right: 8,
-                bottom: 8,
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      title,
-                      maxLines: 2,
-                      overflow: TextOverflow.ellipsis,
-                      style: context.theme.typography.body.xs2.copyWith(
-                        fontWeight: FontWeight.w600,
-                        color: Colors.white,
-                        height: 1.25,
-                        shadows: const [
-                          Shadow(
-                            color: Colors.black54,
-                            blurRadius: 4,
-                            offset: Offset(0, 1),
-                          ),
+                Positioned.fill(
+                  child: DecoratedBox(
+                    decoration: BoxDecoration(
+                      gradient: LinearGradient(
+                        begin: Alignment.topCenter,
+                        end: Alignment.bottomCenter,
+                        stops: const [0.4, 0.6, 0.8, 1.0],
+                        colors: [
+                          Colors.black.withAlpha(0),
+                          Colors.black.withAlpha(60),
+                          Colors.black.withAlpha(190),
+                          Colors.black.withAlpha(242),
                         ],
                       ),
                     ),
-                    const SizedBox(height: 2),
-                    if (subtitleText.isNotEmpty)
+                  ),
+                ),
+                // Type badge overlay (top-left) — only when NO type filter is
+                // active. When a type is selected, every card is that type and
+                // the header already names it, so the per-card badge is
+                // redundant noise.
+                if (!hideTypeBadge)
+                  Positioned(top: 6, left: 6, child: _TypeBadge(type: type)),
+
+                if (score != null && score! > 0)
+                  Positioned(
+                    top: 6,
+                    right: 6,
+                    child: _ScoreBadge(score: score!),
+                  ),
+                Positioned(
+                  left: 8,
+                  right: 8,
+                  bottom: 8,
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
                       Text(
-                        subtitleText,
-                        maxLines: 1,
+                        title,
+                        maxLines: 2,
                         overflow: TextOverflow.ellipsis,
-                        style: context.theme.typography.body.xs.copyWith(
-                          color: Colors.white.withAlpha(204),
-                          fontWeight: FontWeight.w500,
+                        style: context.theme.typography.body.xs2.copyWith(
+                          fontWeight: FontWeight.w600,
+                          color: Colors.white,
+                          height: 1.25,
                           shadows: const [
                             Shadow(
-                              color: Colors.black45,
-                              blurRadius: 3,
+                              color: Colors.black54,
+                              blurRadius: 4,
                               offset: Offset(0, 1),
                             ),
                           ],
                         ),
                       ),
-                  ],
+                      const SizedBox(height: 2),
+                      if (subtitleText.isNotEmpty)
+                        Text(
+                          subtitleText,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: context.theme.typography.body.xs.copyWith(
+                            color: Colors.white.withAlpha(204),
+                            fontWeight: FontWeight.w500,
+                            shadows: const [
+                              Shadow(
+                                color: Colors.black45,
+                                blurRadius: 3,
+                                offset: Offset(0, 1),
+                              ),
+                            ],
+                          ),
+                        ),
+                    ],
+                  ),
                 ),
-              ),
-            ],
+              ],
+            ),
           ),
         ),
       ),
