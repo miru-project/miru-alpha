@@ -15,6 +15,7 @@ import 'package:miru_alpha/provider/extension_page_notifier_provider.dart';
 import 'package:miru_alpha/provider/home/history_page_provider.dart';
 import 'package:miru_alpha/provider/home/home_shortcuts_provider.dart';
 import 'package:miru_alpha/provider/tracking/anilist_provider.dart';
+import 'package:miru_alpha/provider/tracking/tracker_provider.dart';
 import 'package:miru_alpha/ui/core/amination/animated_box.dart';
 import 'package:miru_alpha/ui/core/amination/flip_slide.dart';
 import 'package:miru_alpha/ui/core/widget/dashed_border.dart';
@@ -1237,9 +1238,12 @@ class _TrackersCard extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final account = ref.watch(anilistAccountProvider);
+    final linked = ref
+        .watch(trackersProvider)
+        .any((t) => ref.watch(trackerAccountProvider(t.id)).value != null);
     final value = account.maybeWhen(
       data: (user) => user == null
-          ? 'home.not_linked'.i18n
+          ? (linked ? 'tracking.connected' : 'home.not_linked').i18n
           : 'home.synced_count'.i18n.fill({
               'count': compactCount(
                 user.statistics.anime.episodesWatched +

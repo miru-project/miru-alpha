@@ -390,6 +390,7 @@ class DownloadCover extends StatelessWidget {
     this.width = 40,
     this.height = 56,
     this.borderRadius = 4,
+    this.fit,
   });
 
   final String url;
@@ -397,6 +398,9 @@ class DownloadCover extends StatelessWidget {
   final double width;
   final double height;
   final double borderRadius;
+
+  /// Null shows the whole picture, over the placeholder where it falls short.
+  final BoxFit? fit;
 
   @override
   Widget build(BuildContext context) {
@@ -413,6 +417,7 @@ class DownloadCover extends StatelessWidget {
           imageUrl: url,
           width: width,
           height: height,
+          fit: fit,
           borderRadius: borderRadius,
           errChild: placeholder,
         ),

@@ -132,6 +132,7 @@ class MiruSettings {
     SettingKey.aniListToken: '',
     SettingKey.aniListUserId: '',
     SettingKey.autoTracking: 'true',
+    SettingKey.trackingService: 'anilist',
     SettingKey.windowSize: "1280,720",
     SettingKey.androidWebviewUA: "Mozilla/5.0 (Linux; Android 13; Android) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.6099.43 Mobile Safari/537.36",
     SettingKey.windowsWebviewUA: "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36 Edg/120.0.0.0",
@@ -238,10 +239,14 @@ class MiruSettings {
   /// This **replaces** the cache rather than filling in what is missing: reader
   /// settings are persisted, so a value one test writes would otherwise be
   /// inherited by the next one and make it pass or fail depending on order.
-  static void seedDefaultsForTest() {
+  ///
+  /// [values] go on top, in memory only: [setSettingSync] would also write
+  /// them to a backend that happens to be running.
+  static void seedDefaultsForTest([Map<String, String> values = const {}]) {
     _settingsCache
       ..clear()
-      ..addAll(_defaultSettings.map((key, value) => MapEntry(key, '$value')));
+      ..addAll(_defaultSettings.map((key, value) => MapEntry(key, '$value')))
+      ..addAll(values);
   }
 
   /// Seeds the settings cache with the shipped defaults WITHOUT contacting
@@ -505,6 +510,9 @@ class SettingKey {
   static const aniListToken = 'AniListToken';
   static const aniListUserId = 'AniListUserId';
   static const autoTracking = 'AutoTracking';
+
+  /// Service the tracking page shows: a `Tracker` id.
+  static const trackingService = 'TrackingService';
   static const windowSize = 'WindowsSize';
   static const windowPosition = 'WindowsPosition';
   static const androidWebviewUA = "AndroidWebviewUA";

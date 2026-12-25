@@ -13,88 +13,78 @@ part of 'tracking_view_model.dart';
 // dart format off
 T _$identity<T>(T value) => value;
 /// @nodoc
-mixin _$TrackingViewState {
+mixin _$TrackingFilter {
 
- DomainTrackingAccount? get anilistAccount; List<DomainTrackingProgress> get progress; List<DomainTMDBTrack> get tmdbTracks; bool get isLoading;
-/// Create a copy of TrackingViewState
+ Tracker get tracker;/// Last kind looked at, by tracker id.
+ Map<String, TrackingMedia> get picked;/// Null = every list.
+ TrackingList? get list; String get query;
+/// Create a copy of TrackingFilter
 /// with the given fields replaced by the non-null parameter values.
 @JsonKey(includeFromJson: false, includeToJson: false)
 @pragma('vm:prefer-inline')
-$TrackingViewStateCopyWith<TrackingViewState> get copyWith => _$TrackingViewStateCopyWithImpl<TrackingViewState>(this as TrackingViewState, _$identity);
+$TrackingFilterCopyWith<TrackingFilter> get copyWith => _$TrackingFilterCopyWithImpl<TrackingFilter>(this as TrackingFilter, _$identity);
 
 
 
 @override
 bool operator ==(Object other) {
-  final _this = this as TrackingViewState;
-  return identical(this, other) || (other.runtimeType == runtimeType&&other is TrackingViewState&&(identical(other.anilistAccount, _this.anilistAccount) || other.anilistAccount == _this.anilistAccount)&&const DeepCollectionEquality().equals(other.progress, _this.progress)&&const DeepCollectionEquality().equals(other.tmdbTracks, _this.tmdbTracks)&&(identical(other.isLoading, _this.isLoading) || other.isLoading == _this.isLoading));
+  final _this = this as TrackingFilter;
+  return identical(this, other) || (other.runtimeType == runtimeType&&other is TrackingFilter&&(identical(other.tracker, _this.tracker) || other.tracker == _this.tracker)&&const DeepCollectionEquality().equals(other.picked, _this.picked)&&(identical(other.list, _this.list) || other.list == _this.list)&&(identical(other.query, _this.query) || other.query == _this.query));
 }
 
 
 @override
 int get hashCode {
-  final _this = this as TrackingViewState;
-  return Object.hash(runtimeType,_this.anilistAccount,const DeepCollectionEquality().hash(_this.progress),const DeepCollectionEquality().hash(_this.tmdbTracks),_this.isLoading);
+  final _this = this as TrackingFilter;
+  return Object.hash(runtimeType,_this.tracker,const DeepCollectionEquality().hash(_this.picked),_this.list,_this.query);
 }
 
 @override
 String toString() {
-  final _this = this as TrackingViewState;
-  return 'TrackingViewState(anilistAccount: ${_this.anilistAccount}, progress: ${_this.progress}, tmdbTracks: ${_this.tmdbTracks}, isLoading: ${_this.isLoading})';
+  final _this = this as TrackingFilter;
+  return 'TrackingFilter(tracker: ${_this.tracker}, picked: ${_this.picked}, list: ${_this.list}, query: ${_this.query})';
 }
 
 
 }
 
 /// @nodoc
-abstract mixin class $TrackingViewStateCopyWith<$Res>  {
-  factory $TrackingViewStateCopyWith(TrackingViewState value, $Res Function(TrackingViewState) _then) = _$TrackingViewStateCopyWithImpl;
+abstract mixin class $TrackingFilterCopyWith<$Res>  {
+  factory $TrackingFilterCopyWith(TrackingFilter value, $Res Function(TrackingFilter) _then) = _$TrackingFilterCopyWithImpl;
 @useResult
 $Res call({
- DomainTrackingAccount? anilistAccount, List<DomainTrackingProgress> progress, List<DomainTMDBTrack> tmdbTracks, bool isLoading
+ Tracker tracker, Map<String, TrackingMedia> picked, TrackingList? list, String query
 });
 
 
-$DomainTrackingAccountCopyWith<$Res>? get anilistAccount;
+
 
 }
 /// @nodoc
-class _$TrackingViewStateCopyWithImpl<$Res>
-    implements $TrackingViewStateCopyWith<$Res> {
-  _$TrackingViewStateCopyWithImpl(this._self, this._then);
+class _$TrackingFilterCopyWithImpl<$Res>
+    implements $TrackingFilterCopyWith<$Res> {
+  _$TrackingFilterCopyWithImpl(this._self, this._then);
 
-  final TrackingViewState _self;
-  final $Res Function(TrackingViewState) _then;
+  final TrackingFilter _self;
+  final $Res Function(TrackingFilter) _then;
 
-/// Create a copy of TrackingViewState
+/// Create a copy of TrackingFilter
 /// with the given fields replaced by the non-null parameter values.
-@pragma('vm:prefer-inline') @override $Res call({Object? anilistAccount = freezed,Object? progress = null,Object? tmdbTracks = null,Object? isLoading = null,}) {
-  return _then(TrackingViewState(
-anilistAccount: freezed == anilistAccount ? _self.anilistAccount : anilistAccount // ignore: cast_nullable_to_non_nullable
-as DomainTrackingAccount?,progress: null == progress ? _self.progress : progress // ignore: cast_nullable_to_non_nullable
-as List<DomainTrackingProgress>,tmdbTracks: null == tmdbTracks ? _self.tmdbTracks : tmdbTracks // ignore: cast_nullable_to_non_nullable
-as List<DomainTMDBTrack>,isLoading: null == isLoading ? _self.isLoading : isLoading // ignore: cast_nullable_to_non_nullable
-as bool,
+@pragma('vm:prefer-inline') @override $Res call({Object? tracker = null,Object? picked = null,Object? list = freezed,Object? query = null,}) {
+  return _then(TrackingFilter(
+tracker: null == tracker ? _self.tracker : tracker // ignore: cast_nullable_to_non_nullable
+as Tracker,picked: null == picked ? _self.picked : picked // ignore: cast_nullable_to_non_nullable
+as Map<String, TrackingMedia>,list: freezed == list ? _self.list : list // ignore: cast_nullable_to_non_nullable
+as TrackingList?,query: null == query ? _self.query : query // ignore: cast_nullable_to_non_nullable
+as String,
   ));
 }
-/// Create a copy of TrackingViewState
-/// with the given fields replaced by the non-null parameter values.
-@override
-@pragma('vm:prefer-inline')
-$DomainTrackingAccountCopyWith<$Res>? get anilistAccount {
-    if (_self.anilistAccount == null) {
-    return null;
-  }
 
-  return $DomainTrackingAccountCopyWith<$Res>(_self.anilistAccount!, (value) {
-    return _then(_self.copyWith(anilistAccount: value));
-  });
-}
 }
 
 
-/// Adds pattern-matching-related methods to [TrackingViewState].
-extension TrackingViewStatePatterns on TrackingViewState {
+/// Adds pattern-matching-related methods to [TrackingFilter].
+extension TrackingFilterPatterns on TrackingFilter {
 /// A variant of `map` that fallback to returning `orElse`.
 ///
 /// It is equivalent to doing:
@@ -107,10 +97,10 @@ extension TrackingViewStatePatterns on TrackingViewState {
 /// }
 /// ```
 
-@optionalTypeArgs TResult maybeMap<TResult extends Object?>(TResult Function( _TrackingViewState value)?  $default,{required TResult orElse(),}){
+@optionalTypeArgs TResult maybeMap<TResult extends Object?>(TResult Function( _TrackingFilter value)?  $default,{required TResult orElse(),}){
 final _that = this;
 switch (_that) {
-case _TrackingViewState() when $default != null:
+case _TrackingFilter() when $default != null:
 return $default(_that);case _:
   return orElse();
 
@@ -129,10 +119,10 @@ return $default(_that);case _:
 /// }
 /// ```
 
-@optionalTypeArgs TResult map<TResult extends Object?>(TResult Function( _TrackingViewState value)  $default,){
+@optionalTypeArgs TResult map<TResult extends Object?>(TResult Function( _TrackingFilter value)  $default,){
 final _that = this;
 switch (_that) {
-case _TrackingViewState():
+case _TrackingFilter():
 return $default(_that);case _:
   throw StateError('Unexpected subclass');
 
@@ -150,10 +140,10 @@ return $default(_that);case _:
 /// }
 /// ```
 
-@optionalTypeArgs TResult? mapOrNull<TResult extends Object?>(TResult? Function( _TrackingViewState value)?  $default,){
+@optionalTypeArgs TResult? mapOrNull<TResult extends Object?>(TResult? Function( _TrackingFilter value)?  $default,){
 final _that = this;
 switch (_that) {
-case _TrackingViewState() when $default != null:
+case _TrackingFilter() when $default != null:
 return $default(_that);case _:
   return null;
 
@@ -171,10 +161,10 @@ return $default(_that);case _:
 /// }
 /// ```
 
-@optionalTypeArgs TResult maybeWhen<TResult extends Object?>(TResult Function( DomainTrackingAccount? anilistAccount,  List<DomainTrackingProgress> progress,  List<DomainTMDBTrack> tmdbTracks,  bool isLoading)?  $default,{required TResult orElse(),}) {final _that = this;
+@optionalTypeArgs TResult maybeWhen<TResult extends Object?>(TResult Function( Tracker tracker,  Map<String, TrackingMedia> picked,  TrackingList? list,  String query)?  $default,{required TResult orElse(),}) {final _that = this;
 switch (_that) {
-case _TrackingViewState() when $default != null:
-return $default(_that.anilistAccount,_that.progress,_that.tmdbTracks,_that.isLoading);case _:
+case _TrackingFilter() when $default != null:
+return $default(_that.tracker,_that.picked,_that.list,_that.query);case _:
   return orElse();
 
 }
@@ -192,10 +182,10 @@ return $default(_that.anilistAccount,_that.progress,_that.tmdbTracks,_that.isLoa
 /// }
 /// ```
 
-@optionalTypeArgs TResult when<TResult extends Object?>(TResult Function( DomainTrackingAccount? anilistAccount,  List<DomainTrackingProgress> progress,  List<DomainTMDBTrack> tmdbTracks,  bool isLoading)  $default,) {final _that = this;
+@optionalTypeArgs TResult when<TResult extends Object?>(TResult Function( Tracker tracker,  Map<String, TrackingMedia> picked,  TrackingList? list,  String query)  $default,) {final _that = this;
 switch (_that) {
-case _TrackingViewState():
-return $default(_that.anilistAccount,_that.progress,_that.tmdbTracks,_that.isLoading);case _:
+case _TrackingFilter():
+return $default(_that.tracker,_that.picked,_that.list,_that.query);case _:
   throw StateError('Unexpected subclass');
 
 }
@@ -212,10 +202,10 @@ return $default(_that.anilistAccount,_that.progress,_that.tmdbTracks,_that.isLoa
 /// }
 /// ```
 
-@optionalTypeArgs TResult? whenOrNull<TResult extends Object?>(TResult? Function( DomainTrackingAccount? anilistAccount,  List<DomainTrackingProgress> progress,  List<DomainTMDBTrack> tmdbTracks,  bool isLoading)?  $default,) {final _that = this;
+@optionalTypeArgs TResult? whenOrNull<TResult extends Object?>(TResult? Function( Tracker tracker,  Map<String, TrackingMedia> picked,  TrackingList? list,  String query)?  $default,) {final _that = this;
 switch (_that) {
-case _TrackingViewState() when $default != null:
-return $default(_that.anilistAccount,_that.progress,_that.tmdbTracks,_that.isLoading);case _:
+case _TrackingFilter() when $default != null:
+return $default(_that.tracker,_that.picked,_that.list,_that.query);case _:
   return null;
 
 }
@@ -226,99 +216,84 @@ return $default(_that.anilistAccount,_that.progress,_that.tmdbTracks,_that.isLoa
 /// @nodoc
 
 
-class _TrackingViewState implements TrackingViewState {
-  const _TrackingViewState({this.anilistAccount,  List<DomainTrackingProgress> progress = const [],  List<DomainTMDBTrack> tmdbTracks = const [], this.isLoading = false}): _progress = progress,_tmdbTracks = tmdbTracks;
+class _TrackingFilter extends TrackingFilter {
+  const _TrackingFilter({required this.tracker,  Map<String, TrackingMedia> picked = const {}, this.list, this.query = ''}): _picked = picked,super._();
   
 
-@override final  DomainTrackingAccount? anilistAccount;
- final  List<DomainTrackingProgress> _progress;
-@override@JsonKey() List<DomainTrackingProgress> get progress {
-  if (_progress is EqualUnmodifiableListView) return _progress;
+@override final  Tracker tracker;
+/// Last kind looked at, by tracker id.
+ final  Map<String, TrackingMedia> _picked;
+/// Last kind looked at, by tracker id.
+@override@JsonKey() Map<String, TrackingMedia> get picked {
+  if (_picked is EqualUnmodifiableMapView) return _picked;
   // ignore: implicit_dynamic_type
-  return EqualUnmodifiableListView(_progress);
+  return EqualUnmodifiableMapView(_picked);
 }
 
- final  List<DomainTMDBTrack> _tmdbTracks;
-@override@JsonKey() List<DomainTMDBTrack> get tmdbTracks {
-  if (_tmdbTracks is EqualUnmodifiableListView) return _tmdbTracks;
-  // ignore: implicit_dynamic_type
-  return EqualUnmodifiableListView(_tmdbTracks);
-}
+/// Null = every list.
+@override final  TrackingList? list;
+@override@JsonKey() final  String query;
 
-@override@JsonKey() final  bool isLoading;
-
-/// Create a copy of TrackingViewState
+/// Create a copy of TrackingFilter
 /// with the given fields replaced by the non-null parameter values.
 @override @JsonKey(includeFromJson: false, includeToJson: false)
 @pragma('vm:prefer-inline')
-_$TrackingViewStateCopyWith<_TrackingViewState> get copyWith => __$TrackingViewStateCopyWithImpl<_TrackingViewState>(this, _$identity);
+_$TrackingFilterCopyWith<_TrackingFilter> get copyWith => __$TrackingFilterCopyWithImpl<_TrackingFilter>(this, _$identity);
 
 
 
 @override
 bool operator ==(Object other) {
-    return identical(this, other) || (other.runtimeType == runtimeType&&other is _TrackingViewState&&(identical(other.anilistAccount, anilistAccount) || other.anilistAccount == anilistAccount)&&const DeepCollectionEquality().equals(other.progress, _progress)&&const DeepCollectionEquality().equals(other.tmdbTracks, _tmdbTracks)&&(identical(other.isLoading, isLoading) || other.isLoading == isLoading));
+    return identical(this, other) || (other.runtimeType == runtimeType&&other is _TrackingFilter&&(identical(other.tracker, tracker) || other.tracker == tracker)&&const DeepCollectionEquality().equals(other.picked, _picked)&&(identical(other.list, list) || other.list == list)&&(identical(other.query, query) || other.query == query));
 }
 
 
 @override
 int get hashCode {
-    return Object.hash(runtimeType,anilistAccount,const DeepCollectionEquality().hash(_progress),const DeepCollectionEquality().hash(_tmdbTracks),isLoading);
+    return Object.hash(runtimeType,tracker,const DeepCollectionEquality().hash(_picked),list,query);
 }
 
 @override
 String toString() {
-    return 'TrackingViewState(anilistAccount: $anilistAccount, progress: $progress, tmdbTracks: $tmdbTracks, isLoading: $isLoading)';
+    return 'TrackingFilter(tracker: $tracker, picked: $picked, list: $list, query: $query)';
 }
 
 
 }
 
 /// @nodoc
-abstract mixin class _$TrackingViewStateCopyWith<$Res> implements $TrackingViewStateCopyWith<$Res> {
-  factory _$TrackingViewStateCopyWith(_TrackingViewState value, $Res Function(_TrackingViewState) _then) = __$TrackingViewStateCopyWithImpl;
+abstract mixin class _$TrackingFilterCopyWith<$Res> implements $TrackingFilterCopyWith<$Res> {
+  factory _$TrackingFilterCopyWith(_TrackingFilter value, $Res Function(_TrackingFilter) _then) = __$TrackingFilterCopyWithImpl;
 @override @useResult
 $Res call({
- DomainTrackingAccount? anilistAccount, List<DomainTrackingProgress> progress, List<DomainTMDBTrack> tmdbTracks, bool isLoading
+ Tracker tracker, Map<String, TrackingMedia> picked, TrackingList? list, String query
 });
 
 
-@override $DomainTrackingAccountCopyWith<$Res>? get anilistAccount;
+
 
 }
 /// @nodoc
-class __$TrackingViewStateCopyWithImpl<$Res>
-    implements _$TrackingViewStateCopyWith<$Res> {
-  __$TrackingViewStateCopyWithImpl(this._self, this._then);
+class __$TrackingFilterCopyWithImpl<$Res>
+    implements _$TrackingFilterCopyWith<$Res> {
+  __$TrackingFilterCopyWithImpl(this._self, this._then);
 
-  final _TrackingViewState _self;
-  final $Res Function(_TrackingViewState) _then;
+  final _TrackingFilter _self;
+  final $Res Function(_TrackingFilter) _then;
 
-/// Create a copy of TrackingViewState
+/// Create a copy of TrackingFilter
 /// with the given fields replaced by the non-null parameter values.
-@override @pragma('vm:prefer-inline') $Res call({Object? anilistAccount = freezed,Object? progress = null,Object? tmdbTracks = null,Object? isLoading = null,}) {
-  return _then(_TrackingViewState(
-anilistAccount: freezed == anilistAccount ? _self.anilistAccount : anilistAccount // ignore: cast_nullable_to_non_nullable
-as DomainTrackingAccount?,progress: null == progress ? _self._progress : progress // ignore: cast_nullable_to_non_nullable
-as List<DomainTrackingProgress>,tmdbTracks: null == tmdbTracks ? _self._tmdbTracks : tmdbTracks // ignore: cast_nullable_to_non_nullable
-as List<DomainTMDBTrack>,isLoading: null == isLoading ? _self.isLoading : isLoading // ignore: cast_nullable_to_non_nullable
-as bool,
+@override @pragma('vm:prefer-inline') $Res call({Object? tracker = null,Object? picked = null,Object? list = freezed,Object? query = null,}) {
+  return _then(_TrackingFilter(
+tracker: null == tracker ? _self.tracker : tracker // ignore: cast_nullable_to_non_nullable
+as Tracker,picked: null == picked ? _self._picked : picked // ignore: cast_nullable_to_non_nullable
+as Map<String, TrackingMedia>,list: freezed == list ? _self.list : list // ignore: cast_nullable_to_non_nullable
+as TrackingList?,query: null == query ? _self.query : query // ignore: cast_nullable_to_non_nullable
+as String,
   ));
 }
 
-/// Create a copy of TrackingViewState
-/// with the given fields replaced by the non-null parameter values.
-@override
-@pragma('vm:prefer-inline')
-$DomainTrackingAccountCopyWith<$Res>? get anilistAccount {
-    if (_self.anilistAccount == null) {
-    return null;
-  }
 
-  return $DomainTrackingAccountCopyWith<$Res>(_self.anilistAccount!, (value) {
-    return _then(_self.copyWith(anilistAccount: value));
-  });
-}
 }
 
 // dart format on

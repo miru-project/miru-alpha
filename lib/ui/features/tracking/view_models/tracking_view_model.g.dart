@@ -9,44 +9,51 @@ part of 'tracking_view_model.dart';
 // GENERATED CODE - DO NOT MODIFY BY HAND
 // ignore_for_file: type=lint, type=warning
 
-@ProviderFor(TrackingViewModel)
-final trackingViewModelProvider = TrackingViewModelProvider._();
+@ProviderFor(TrackingBrowse)
+final trackingBrowseProvider = TrackingBrowseProvider._();
 
-final class TrackingViewModelProvider
-    extends $AsyncNotifierProvider<TrackingViewModel, TrackingViewState> {
-  TrackingViewModelProvider._()
+final class TrackingBrowseProvider
+    extends $NotifierProvider<TrackingBrowse, TrackingFilter> {
+  TrackingBrowseProvider._()
     : super(
         from: null,
         argument: null,
         retry: null,
-        name: r'trackingViewModelProvider',
+        name: r'trackingBrowseProvider',
         isAutoDispose: true,
         dependencies: null,
         $allTransitiveDependencies: null,
       );
 
   @override
-  String debugGetCreateSourceHash() => _$trackingViewModelHash();
+  String debugGetCreateSourceHash() => _$trackingBrowseHash();
 
   @$internal
   @override
-  TrackingViewModel create() => TrackingViewModel();
+  TrackingBrowse create() => TrackingBrowse();
+
+  /// {@macro riverpod.override_with_value}
+  Override overrideWithValue(TrackingFilter value) {
+    return $ProviderOverride(
+      origin: this,
+      providerOverride: $SyncValueProvider<TrackingFilter>(value),
+    );
+  }
 }
 
-String _$trackingViewModelHash() => r'f2da6bf65f2d3f26be34204a97a3432a7ac746c3';
+String _$trackingBrowseHash() => r'67253cff55c470a0384426d4b8c1f72c067f750b';
 
-abstract class _$TrackingViewModel extends $AsyncNotifier<TrackingViewState> {
-  FutureOr<TrackingViewState> build();
+abstract class _$TrackingBrowse extends $Notifier<TrackingFilter> {
+  TrackingFilter build();
   @$mustCallSuper
   @override
   WhenComplete runBuild() {
-    final ref =
-        this.ref as $Ref<AsyncValue<TrackingViewState>, TrackingViewState>;
+    final ref = this.ref as $Ref<TrackingFilter, TrackingFilter>;
     final element =
         ref.element
             as $ClassProviderElement<
-              AnyNotifier<AsyncValue<TrackingViewState>, TrackingViewState>,
-              AsyncValue<TrackingViewState>,
+              AnyNotifier<TrackingFilter, TrackingFilter>,
+              TrackingFilter,
               Object?,
               Object?
             >;

@@ -28,6 +28,21 @@ class MiruRequest {
     return response.data;
   }
 
+  /// Any [method] through the proxy, for verbs without a helper (DELETE).
+  static Future<dynamic> send(
+    String method,
+    String url, {
+    Map<String, dynamic>? data,
+    Options? options,
+  }) async {
+    final response = await _dio.request(
+      proxyUrl(url).toString(),
+      data: data,
+      options: (options ?? Options()).copyWith(method: method),
+    );
+    return response.data;
+  }
+
   static Future<dynamic> rawGet(String url, {Options? options}) async {
     final response = await _dio.get(url, options: options);
     return response.data;

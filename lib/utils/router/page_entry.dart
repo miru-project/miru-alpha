@@ -100,4 +100,11 @@ class AnilistProgressParam {
     this.isLinked = false,
     this.detailPr,
   });
+
+  /// An entry opened from the user's list: no detail page behind it.
+  const AnilistProgressParam.entry(this.mediaId)
+    : detailUrl = '',
+      package = '',
+      isLinked = false,
+      detailPr = null;
 }

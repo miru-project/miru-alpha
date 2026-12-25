@@ -1,4 +1,7 @@
 import 'package:dio/dio.dart';
+import 'package:miru_alpha/domain/models/tracking.dart';
+import 'package:miru_alpha/miru_core/grpc_client.dart';
+import 'package:miru_alpha/miru_core/proto/proto.dart' as proto;
 import 'package:miru_alpha/model/tmdb_model.dart';
 import 'package:miru_alpha/utils/core/log.dart';
 import 'package:miru_alpha/utils/http/request.dart';
@@ -64,7 +67,13 @@ class TMDBProvider {
   /// wrong key) falls back to the next one. Returns null without hitting
   /// the network when no key is configured at all, so detail pages stay
   /// quiet instead of toasting a 401 on every entry.
-  static Future<dynamic> _authGet(String url) async {
+  static Future<dynamic> _authGet(String url) => _authSend('GET', url);
+
+  static Future<dynamic> _authSend(
+    String method,
+    String url, {
+    Map<String, dynamic>? data,
+  }) async {
     final variants = _authVariants(url);
     if (variants.isEmpty) {
       logger.warning('TMDB call skipped: no api key configured');
@@ -73,7 +82,12 @@ class TMDBProvider {
     DioException? unauthorized;
     for (final variant in variants) {
       try {
-        return await MiruRequest.get(variant.url, options: variant.options);
+        return await MiruRequest.send(
+          method,
+          variant.url,
+          data: data,
+          options: variant.options,
+        );
       } on DioException catch (e) {
         if (e.response?.statusCode != 401) rethrow;
         unauthorized = e;
@@ -81,6 +95,154 @@ class TMDBProvider {
     }
     throw unauthorized!;
   }
+
+  /// Starts a sign-in: the page where the user approves Miru. The core does
+  /// the OAuth round trip and stores the session, as for AniList.
+  static Future<Uri> loginPage() async {
+    if (!hasCredential) throw const TmdbApiKeyMissingException();
+    final credentials = [
+      apiAccessToken,
+      apiKey,
+      _settingCredential,
+    ].where((c) => c.isNotEmpty).toList();
+    for (final credential in credentials) {
+      try {
+        final res = await MiruRequest.rawPost(
+          MiruRequest.baseHost.replace(path: '/tmdb/login').toString(),
+          {'credential': credential},
+        );
+        return Uri.parse(res['url'] as String);
+      } on DioException catch (e) {
+        // 401: a rejected key; the next one may do, as in [_authSend].
+        if (e.response?.statusCode != 401 || credential == credentials.last) {
+          rethrow;
+        }
+      }
+    }
+    throw const TmdbApiKeyMissingException();
+  }
+
+  /// The user's session, which the core saved at sign-in; null = signed out.
+  /// Read fresh: the browser may have finished a moment ago.
+  static Future<String?> session() async {
+    final response = await MiruGrpcClient.appSettingClient.getAppSetting(
+      proto.GetAppSettingRequest(),
+    );
+    final value = response.settings
+        .where((s) => s.key == 'tmdb_session_id')
+        .firstOrNull
+        ?.value;
+    return value == null || value.isEmpty ? null : value;
+  }
+
+  static Future<void> logout() async {
+    final id = await session();
+    await MiruRequest.rawGet(
+      MiruRequest.baseHost.replace(path: '/tmdb/logout').toString(),
+    );
+    if (id == null) return;
+    try {
+      await _userSend('DELETE', '/authentication/session', {'session_id': id});
+    } catch (e) {
+      // Signed out here either way.
+      logger.info('TMDB session not ended remotely');
+    }
+  }
+
+  static Future<Map<String, dynamic>> _userSend(
+    String method,
+    String path, [
+    Map<String, dynamic>? data,
+  ]) async {
+    final resp = await _authSend(
+      method,
+      'https://api.themoviedb.org/3$path',
+      data: data,
+    );
+    if (resp == null) throw const TmdbApiKeyMissingException();
+    return (resp as Map).cast<String, dynamic>();
+  }
+
+  /// The signed-in user; null when signed out or the session was revoked.
+  /// Anything else, offline included, throws.
+  static Future<DomainTrackingAccount?> getAccount() async {
+    // Never ask without one: an app token would answer for its own owner.
+    final id = await session();
+    if (id == null) return null;
+    try {
+      final json = await _userSend('GET', '/account?session_id=$id');
+      final avatar = json['avatar']?['tmdb']?['avatar_path'] as String?;
+      final name = json['name'] as String? ?? '';
+      return DomainTrackingAccount(
+        id: json['id'] as int,
+        // The display name is optional there.
+        name: name.isEmpty ? json['username'] as String? ?? '' : name,
+        avatar: avatar == null ? null : getImageUrl(avatar),
+        session: id,
+      );
+    } on DioException catch (e) {
+      if (e.response?.statusCode == 401) return null;
+      rethrow;
+    }
+  }
+
+  /// One page of [list] (`watchlist` / `favorite` / `rated`), newest first.
+  static Future<({List<DomainTrackingEntry> items, int pages})> getListPage({
+    required DomainTrackingAccount account,
+    required String list,
+    required TrackingMedia media,
+    required String language,
+    int page = 1,
+  }) async {
+    final kind = media == TrackingMedia.movie ? 'movies' : 'tv';
+    final res = await _userSend(
+      'GET',
+      '/account/${account.id}/$list/$kind?session_id=${account.session}'
+          '&language=$language&sort_by=created_at.desc&page=$page',
+    );
+    return (
+      items: [
+        for (final row in res['results'] as List)
+          DomainTrackingEntry(
+            media: media,
+            mediaId: row['id'] as int,
+            title: (row['title'] ?? row['name'] ?? '') as String,
+            otherTitles: [
+              ?(row['original_title'] ?? row['original_name']) as String?,
+            ],
+            cover: row['poster_path'] == null
+                ? null
+                : getImageUrl(row['poster_path'] as String),
+            score: (row['rating'] as num?)?.toDouble(),
+          ),
+      ],
+      pages: res['total_pages'] as int? ?? 1,
+    );
+  }
+
+  /// Puts a title on [list] (`watchlist` / `favorite`) or takes it off.
+  static Future<void> setOnList(
+    DomainTrackingAccount account,
+    DomainTrackingEntry entry,
+    String list, {
+    required bool on,
+  }) => _userSend(
+    'POST',
+    '/account/${account.id}/$list?session_id=${account.session}',
+    {'media_type': entry.media.name, 'media_id': entry.mediaId, list: on},
+  );
+
+  /// Null [rating] removes it.
+  static Future<void> rate(
+    DomainTrackingAccount account,
+    DomainTrackingEntry entry,
+    double? rating,
+  ) => _userSend(
+    rating == null ? 'DELETE' : 'POST',
+    '/${entry.media.name}/${entry.mediaId}/rating'
+    '?session_id=${account.session}',
+    rating == null ? null : {'value': rating},
+  );
 
   static Future<TMDBDetail?> apiGetDetail(
     int tmdbId,

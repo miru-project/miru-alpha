@@ -39,7 +39,7 @@ class AnilistProgressPage extends HookConsumerWidget {
                 .read(param.detailPr!.notifier)
                 .fetchDetailInfo(param.package, param.detailUrl);
           }
-          context.pop();
+          context.pop(true);
         }
       }
     }
@@ -61,7 +61,7 @@ class AnilistProgressPage extends HookConsumerWidget {
                 .read(param.detailPr!.notifier)
                 .fetchDetailInfo(param.package, param.detailUrl);
           }
-          context.pop();
+          context.pop(true);
         }
       }
     }
@@ -97,7 +97,7 @@ class AnilistProgressPage extends HookConsumerWidget {
                         .read(param.detailPr!.notifier)
                         .fetchDetailInfo(param.package, param.detailUrl);
                   }
-                  context.pop();
+                  context.pop(true);
                 }
               }
             },
@@ -211,8 +211,10 @@ class AnilistProgressPage extends HookConsumerWidget {
             child: Center(child: FCircularProgress.loader()),
           )
         else if (state.media == null)
-          const SliverFillRemaining(
-            child: Center(child: Text('tracking.anilist.failed_load_media')),
+          SliverFillRemaining(
+            child: Center(
+              child: Text('tracking.anilist.failed_load_media'.i18n),
+            ),
           )
         else
           SliverPadding(

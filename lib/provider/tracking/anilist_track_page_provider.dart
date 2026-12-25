@@ -128,7 +128,8 @@ class AnilistTrackPage extends _$AnilistTrackPage {
           ..data = jsonEncode(res.toJson()),
       );
     } catch (e) {
-      // Ignore update error
+      // Cached media stays; without one the page shows its error, not a spinner
+      if (ref.mounted) state = state.copyWith(isLoading: false);
     }
   }
 
@@ -168,22 +169,25 @@ class AnilistTrackPage extends _$AnilistTrackPage {
       // Refresh cache from AniList to get latest entry state
       await _fetchFromAniList();
 
-      try {
-        await MiruGrpcClient.dbClient.upsertTracker(
-          proto.UpsertTrackerRequest()
-            ..package = package
-            ..detailUrl = detailUrl
-            ..tracker = (proto.Tracker()
-              ..trackerId = mediaId.toString()
-              ..provider = 'anilist'
-              ..status = AniListProvider.mediaListStatusToQuery(state.status)
-              ..progress = state.progress
-              ..score = state.score.toInt()
-              ..totalProgress =
-                  state.media?.episodes ?? state.media?.chapters ?? 0),
-        );
-      } catch (e) {
-        showSimpleToast('Failed to save to local database');
+      // Opened from the list: no detail to link.
+      if (detailUrl.isNotEmpty) {
+        try {
+          await MiruGrpcClient.dbClient.upsertTracker(
+            proto.UpsertTrackerRequest()
+              ..package = package
+              ..detailUrl = detailUrl
+              ..tracker = (proto.Tracker()
+                ..trackerId = mediaId.toString()
+                ..provider = 'anilist'
+                ..status = AniListProvider.mediaListStatusToQuery(state.status)
+                ..progress = state.progress
+                ..score = state.score.toInt()
+                ..totalProgress =
+                    state.media?.episodes ?? state.media?.chapters ?? 0),
+          );
+        } catch (e) {
+          showSimpleToast('Failed to save to local database');
+        }
       }
 
       state = state.copyWith(isSaving: false);
@@ -222,12 +226,14 @@ class AnilistTrackPage extends _$AnilistTrackPage {
     state = state.copyWith(isSaving: true);
     try {
       // 1. Unlink from local DB first
-      await MiruGrpcClient.dbClient.deleteTracker(
-        proto.DeleteTrackerRequest()
-          ..package = package
-          ..detailUrl = detailUrl
-          ..provider = 'anilist',
-      );
+      if (detailUrl.isNotEmpty) {
+        await MiruGrpcClient.dbClient.deleteTracker(
+          proto.DeleteTrackerRequest()
+            ..package = package
+            ..detailUrl = detailUrl
+            ..provider = 'anilist',
+        );
+      }
 
       // 2. Delete from external provider
       await AniListProvider.deleteList(id: state.entry!.id!);

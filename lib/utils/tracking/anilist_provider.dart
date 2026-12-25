@@ -18,6 +18,9 @@ enum AnilistMediaListStatus {
 class AniListProvider {
   static const String apiUrl = 'https://graphql.anilist.co';
 
+  /// Fixed: the address AniList has on file for Miru.
+  static const String loginUrl = 'http://127.0.0.1:3000/anilist';
+
   static String _typeToQuery(AnilistType type) {
     return (type == AnilistType.anime) ? "ANIME" : "MANGA";
   }
@@ -110,11 +113,29 @@ class AniListProvider {
     }
   }
 
-  static Future<AnilistUser> getuserData() async {
-    const userDataQuery =
-        """{Viewer {name  id avatar{medium} statistics{anime{episodesWatched}manga{chaptersRead}}}}""";
-    final response = await postRequest(queryString: userDataQuery);
-    return AnilistUser.fromJson(response["data"]["Viewer"]);
+  static const _viewerQuery =
+      """{Viewer {name  id avatar{medium} statistics{anime{episodesWatched}manga{chaptersRead}}}}""";
+
+  /// The signed-in user; null when signed out (AniList answers 400 / 401).
+  /// Anything else, offline included, throws: it says nothing about the login.
+  static Future<AnilistUser?> viewer() async {
+    try {
+      final response = await MiruRequest.post(
+        apiUrl,
+        {"query": _viewerQuery},
+        options: Options(
+          headers: {
+            'Content-Type': 'application/json',
+            'Accept': 'application/json',
+          },
+        ),
+      );
+      final user = response["data"]?["Viewer"];
+      return user == null ? null : AnilistUser.fromJson(user);
+    } on DioException catch (e) {
+      if (const [400, 401].contains(e.response?.statusCode)) return null;
+      rethrow;
+    }
   }
 
   static Future<List<AnilistList>> getCollection(
@@ -147,6 +168,9 @@ class AniListProvider {
                 }
                 title {
                   userPreferred
+                  english
+                  romaji
+                  native
                 }
               }
             }
@@ -157,6 +181,8 @@ class AniListProvider {
     final res = await postRequest(queryString: query);
     final lists = res["data"]["MediaListCollection"]["lists"] as List;
     return lists
+        // Custom lists have no status and repeat entries of the others.
+        .where((e) => e["status"] != null)
         .map((e) => AnilistList.fromJson(e as Map<String, dynamic>))
         .toList();
   }
