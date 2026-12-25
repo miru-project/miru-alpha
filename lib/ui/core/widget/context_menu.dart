@@ -44,6 +44,32 @@ class ContextMenuAction {
   final bool destructive;
 }
 
+/// [actions] as forui menu items, for desktop popovers and right-click menus.
+List<FItem> contextMenuItems(
+  BuildContext context,
+  List<ContextMenuAction> actions, {
+  required VoidCallback close,
+}) => [
+  for (final action in actions)
+    FItem(
+      variant: action.destructive ? .destructive : .primary,
+      prefix: Icon(action.icon),
+      title: Text(action.label),
+      subtitle: switch (action.detail) {
+        final detail? => Text(
+          detail,
+          maxLines: 2,
+          overflow: TextOverflow.ellipsis,
+        ),
+        null => null,
+      },
+      onPress: () {
+        close();
+        action.onPress();
+      },
+    ),
+];
+
 /// Owns an item's menu; [builder] gets the callback that opens it, for the
 /// long-press and its visible twin (⋯).
 class ContextMenuRegion extends StatefulWidget {
@@ -374,9 +400,27 @@ class _ContextMenuRoute extends PopupRoute<ContextMenuAction> {
   Duration get reverseTransitionDuration =>
       animate ? const Duration(milliseconds: 160) : Duration.zero;
 
+  bool _settled = false;
+
+  void _settle() {
+    if (_settled) return;
+    _settled = true;
+    onSettled();
+  }
+
+  @override
+  void install() {
+    super.install();
+    // Same frame the picture goes; dispose runs a frame later, which left a
+    // hole in the page (a dark flash).
+    animation!.addStatusListener((status) {
+      if (status.isDismissed) _settle();
+    });
+  }
+
   @override
   void dispose() {
-    onSettled();
+    _settle();
     image.dispose();
     super.dispose();
   }

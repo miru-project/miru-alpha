@@ -1,3 +1,4 @@
+import 'package:miru_alpha/utils/theme/primary_ink.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:forui/forui.dart';
 import 'package:miru_alpha/utils/core/i18n.dart';
@@ -99,7 +100,10 @@ class SnapSheetNested extends StatelessWidget {
 }
 
 class HeaderBack extends StatelessWidget {
-  const HeaderBack({super.key, this.onTap, this.hang = false});
+  const HeaderBack({super.key, this.onTap, this.hang = false, this.color});
+
+  /// Defaults to the accent.
+  final Color? color;
 
   final VoidCallback? onTap;
 
@@ -128,7 +132,7 @@ class HeaderBack extends StatelessWidget {
             child: Icon(
               FLucideIcons.chevronLeft,
               size: 28,
-              color: context.theme.colors.primary,
+              color: color ?? context.theme.colors.primaryInk,
             ),
           ),
         ),

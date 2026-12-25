@@ -25,6 +25,9 @@ class MiruExpandableTabs extends StatelessWidget {
   final BorderRadius radius;
   final double gap;
 
+  /// Null = `body.sm`, shrunk to fit its slot.
+  final TextStyle? labelStyle;
+
   const MiruExpandableTabs({
     super.key,
     required this.children,
@@ -37,6 +40,7 @@ class MiruExpandableTabs extends StatelessWidget {
     this.iconSize = 18,
     this.radius = const BorderRadius.all(Radius.circular(8)),
     this.gap = 8,
+    this.labelStyle,
   });
 
   @override
@@ -65,6 +69,7 @@ class MiruExpandableTabs extends StatelessWidget {
                 active: i == selectedIndex,
                 icon: children[i].icon,
                 label: children[i].label,
+                labelStyle: labelStyle ?? context.theme.typography.body.sm,
                 onTap: () => onIndexChanged?.call(i),
                 iconSize: iconSize,
                 collapsedWidth: collapsedWidth,
@@ -87,6 +92,7 @@ class _ExpandableTab extends StatefulWidget {
   final bool active;
   final Widget icon;
   final Widget label;
+  final TextStyle labelStyle;
   final VoidCallback onTap;
   final double iconSize;
   final double collapsedWidth;
@@ -102,6 +108,7 @@ class _ExpandableTab extends StatefulWidget {
     required this.active,
     required this.icon,
     required this.label,
+    required this.labelStyle,
     required this.onTap,
     required this.iconSize,
     required this.collapsedWidth,
@@ -258,15 +265,10 @@ class _ExpandableTabState extends State<_ExpandableTab>
                                         fit: BoxFit.scaleDown,
                                         alignment: Alignment.centerLeft,
                                         child: DefaultTextStyle.merge(
-                                          style: context
-                                              .theme
-                                              .typography
-                                              .body
-                                              .sm
-                                              .copyWith(
-                                                fontWeight: FontWeight.w500,
-                                                color: color,
-                                              ),
+                                          style: widget.labelStyle.copyWith(
+                                            fontWeight: FontWeight.w500,
+                                            color: color,
+                                          ),
                                           child: widget.label,
                                         ),
                                       ),

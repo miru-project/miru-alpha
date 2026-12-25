@@ -208,6 +208,19 @@ void main() {
       expect(shown(tester), 1);
     });
 
+    testWidgets('closing: no frame without the item', (tester) async {
+      await pump(tester);
+      await tester.longPress(find.text('row'));
+      await tester.pumpAndSettle();
+      await tester.tapAt(const Offset(20, 60));
+      for (var i = 0; i < 30; i++) {
+        await tester.pump(const Duration(milliseconds: 16));
+        final lifted = find.byType(RawImage).evaluate().isNotEmpty;
+        expect(lifted || shown(tester) == 1, isTrue, reason: 'frame $i');
+      }
+      expect(shown(tester), 1);
+    });
+
     testWidgets('2× text at the bottom: on screen, no overflow', (
       tester,
     ) async {

@@ -1,3 +1,4 @@
+import 'package:flutter/gestures.dart';
 import 'package:flutter/widgets.dart';
 
 final _tag = RegExp(r'<[^>]*>', multiLine: true);
@@ -5,6 +6,22 @@ final _tagName = RegExp(r'^<\s*/?\s*([a-zA-Z0-9]+)');
 final _hexEntity = RegExp(r'&#x([0-9a-fA-F]+);');
 final _decEntity = RegExp(r'&#(\d+);');
 final _horizontalWs = RegExp(r'[ \t]+');
+final _mdLink = RegExp(r'\[([^\]\n]+)\]\((https?://[^)\s]+)\)');
+
+/// Japanese or Chinese running straight into a Latin sentence.
+final _scriptSeam = RegExp(
+  r'([\u3040-\u30ff\u4e00-\u9fff。！？」』）!?])[ \t]+(?=[A-Z][a-z]+[ -][A-Za-z])',
+);
+
+/// Sources that ship a synopsis twice, original then translation, often glue
+/// the two together; this parts them. Short text is left alone: there a Latin
+/// name after Japanese is one sentence.
+String splitScripts(String source) => source.replaceAllMapped(_scriptSeam, (m) {
+  const paragraph = 60;
+  return m.start >= paragraph && source.length - m.end >= paragraph
+      ? '${m[1]}<br>\n'
+      : m[0]!;
+});
 
 /// Converts the inline-HTML subset that extension descriptions ship
 /// (`<i>`, `<b>`, `<br>`, entity codes …) into a styled [TextSpan] for
@@ -15,23 +32,43 @@ final _horizontalWs = RegExp(r'[ \t]+');
 /// text is kept, and an unclosed emphasis tag styles through the end of
 /// the string — source descriptions are hand-written and frequently
 /// unbalanced. Consecutive line breaks collapse to one.
-TextSpan htmlToSpan(String source, {required TextStyle style}) {
+///
+/// Markdown links (`[label](url)`) show their label; [link] makes them
+/// tappable, and its caller disposes the recognizers.
+TextSpan htmlToSpan(
+  String source, {
+  required TextStyle style,
+  GestureRecognizer Function(String url)? link,
+}) {
   final children = <InlineSpan>[];
   var italic = 0;
   var bold = 0;
 
-  void emit(String raw) {
-    final text = _decodeEntities(raw.replaceAll(_horizontalWs, ' '));
+  void add(String text, {String? url}) {
     if (text.isEmpty) return;
+    final to = url == null ? null : link?.call(url);
     children.add(
       TextSpan(
         text: text,
+        recognizer: to,
         style: style.copyWith(
           fontStyle: italic > 0 ? FontStyle.italic : null,
           fontWeight: bold > 0 ? FontWeight.w600 : null,
+          decoration: to == null ? null : TextDecoration.underline,
         ),
       ),
     );
+  }
+
+  void emit(String raw) {
+    final text = _decodeEntities(raw.replaceAll(_horizontalWs, ' '));
+    var from = 0;
+    for (final m in _mdLink.allMatches(text)) {
+      add(text.substring(from, m.start));
+      add(m[1]!, url: m[2]);
+      from = m.end;
+    }
+    add(text.substring(from));
   }
 
   void emitBreak() {

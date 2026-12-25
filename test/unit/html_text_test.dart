@@ -1,3 +1,4 @@
+import 'package:flutter/gestures.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:miru_alpha/utils/core/html_text.dart';
@@ -65,5 +66,41 @@ void main() {
       expect(span.toPlainText(), 'plain text\ntab here');
       expect(span.children, hasLength(1));
     });
+  });
+
+  test('markdown links show their label, tappable when asked', () {
+    const text = 'Read it: [Official English](https://a.b/c). End.';
+    expect(
+      htmlToSpan(text, style: const TextStyle()).toPlainText(),
+      'Read it: Official English. End.',
+    );
+    final urls = <String>[];
+    final span = htmlToSpan(
+      text,
+      style: const TextStyle(),
+      link: (url) {
+        urls.add(url);
+        final tap = TapGestureRecognizer();
+        addTearDown(tap.dispose);
+        return tap;
+      },
+    );
+    expect(urls, ['https://a.b/c']);
+    expect(
+      span.children!.whereType<TextSpan>().where((s) => s.recognizer != null),
+      hasLength(1),
+    );
+  });
+
+  test('original and translation are parted; a name in a sentence is not', () {
+    final ja = '最強クソゲーマーによる冒険譚。' * 6;
+    const en =
+        'Second-year high school student Rakurou is interested in one thing '
+        'only: finding bad games.';
+    String plain(String s) =>
+        htmlToSpan(splitScripts(s), style: const TextStyle()).toPlainText();
+    expect(plain('$ja $en'), startsWith('$ja\n'));
+    expect(plain('$ja $en'), endsWith(en));
+    expect(plain('冒険譚 Shangri-La Frontier です'), isNot(contains('\n')));
   });
 }

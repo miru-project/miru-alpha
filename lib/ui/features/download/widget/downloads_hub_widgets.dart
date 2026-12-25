@@ -704,10 +704,11 @@ class HubSheetScaffold extends StatelessWidget {
   Widget build(BuildContext context) {
     final colors = context.theme.colors;
     final typography = context.theme.typography;
-    return SafeArea(
-      top: false,
-      child: Material(
-        color: colors.card,
+    // Surface outside the inset: it runs on under the gesture bar.
+    return Material(
+      color: colors.card,
+      child: SafeArea(
+        top: false,
         child: Column(
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -727,7 +728,10 @@ class HubSheetScaffold extends StatelessWidget {
             Padding(
               padding: const EdgeInsets.fromLTRB(16, 4, 8, 0),
               child: Row(
-                crossAxisAlignment: CrossAxisAlignment.start,
+                // A lone title sits level with the close button.
+                crossAxisAlignment: subtitle == null
+                    ? CrossAxisAlignment.center
+                    : CrossAxisAlignment.start,
                 children: [
                   Expanded(
                     child: Column(

@@ -219,6 +219,8 @@ class _MiruScaffoldState extends ConsumerState<MiruScaffold> {
   }
 
   bool _handleScrollNotification(ScrollNotification notification) {
+    // A rail sliding sideways inside the page is not the page scrolling.
+    if (notification.metrics.axis != Axis.vertical) return false;
     if (!notification.metrics.hasPixels) return false;
     final newOffset = notification.metrics.pixels;
     final delta = (newOffset - _nonSnapScrollOffset).abs();
