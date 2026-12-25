@@ -147,8 +147,11 @@ class _ResumeCard extends ConsumerWidget {
         actionLabel: 'home.remove_from_continue'.i18n,
         actionIcon: FLucideIcons.trash2,
         destructive: true,
-        onRemove: () =>
-            ref.read(historyPageProvider.notifier).deleteHistorySeries(item),
+        onRemove: () => removeHistorySeries(
+          ref,
+          item,
+          message: 'home.removed_from_continue'.i18n,
+        ),
       ),
       child: SizedBox(
         width: _cardWidth,
