@@ -39,6 +39,18 @@ List<History> consolidateLatestBySeries(List<History> rows) {
 /// How long a removed series can be brought back: the undo toast's lifetime.
 const kHistoryUndoWindow = Duration(seconds: 5);
 
+/// A watched mark still waiting for its undo window.
+class _PendingMark {
+  _PendingMark(this.row, this.next);
+
+  final History row;
+  final History? next;
+  late final Timer timer;
+
+  /// Written early because the provider went away; undo has to write too.
+  bool flushed = false;
+}
+
 class HistoryPageState {
   final List<History> history;
   final List<History> filteredHistory;
@@ -99,7 +111,10 @@ class HistoryPageNotifier extends _$HistoryPageNotifier {
           history: [
             ...state.history,
             ...history.where(
-              (entry) => !savedKeys.contains((entry.package, entry.url)),
+              (entry) =>
+                  !savedKeys.contains((entry.package, entry.url)) &&
+                  // marked unwatched, not deleted there yet
+                  !_pendingMarks.containsKey((entry.package, entry.url)),
             ),
           ],
         );
@@ -113,6 +128,7 @@ class HistoryPageNotifier extends _$HistoryPageNotifier {
   }
 
   Future<void> addHistory(History history) async {
+    _pendingMarks.remove((history.package, history.url))?.timer.cancel();
     // Watched again inside the undo window: this row must outlive it.
     _pendingRemovals[historySeriesKey(history)]?.rows.removeWhere(
       (row) => row.url == history.url,
@@ -132,14 +148,18 @@ class HistoryPageNotifier extends _$HistoryPageNotifier {
     logger.fine('register history ${history.title}');
   }
 
-  void deleteHistory(History history) {
+  /// Removes one episode's row. By URL, the store's own key: rows added this
+  /// session have no id yet.
+  Future<void> deleteHistory(History history) async {
+    _pendingMarks.remove((history.package, history.url))?.timer.cancel();
+    await persistRemoval([history]);
+    if (!ref.mounted) return;
     state = state.copyWith(
-      history: state.history.where((e) => e.id != history.id).toList(),
-      filteredHistory: state.filteredHistory
-          .where((e) => e.id != history.id)
+      history: state.history
+          .where((e) => e.package != history.package || e.url != history.url)
           .toList(),
     );
-    DatabaseService.deleteHistoryByPackageAndUrl(history.package, history.url);
+    filter(_type, keyword, duration);
   }
 
   /// Removes a whole series (every episode row sharing [History]'s series
@@ -160,8 +180,102 @@ class HistoryPageNotifier extends _$HistoryPageNotifier {
           .where((e) => historySeriesKey(e) != key)
           .toList(),
     );
-    persistRemoval(removed);
+    _commitMarks(key).then((_) => persistRemoval(removed));
   }
+
+  final _pendingMarks = <(String, String), _PendingMark>{};
+
+  /// DB half of a mark. Overridable: tests run without the backend.
+  Future<void> persistMark(History row, History? next) =>
+      next == null ? persistRemoval([row]) : DatabaseService.putHistory(next);
+
+  /// Puts [next] in [row]'s place now, or drops [row]; the DB write waits for
+  /// the undo window, for the reason [removeSeriesDeferred] gives. Returns the
+  /// undo, which works without the page that asked. [onBack] gets what stands
+  /// again after an undo or a failed write, [onFailed] only the latter.
+  void Function() markDeferred(
+    History row, {
+    required History? previous,
+    required History? next,
+    required void Function(History? row) onBack,
+    required void Function() onFailed,
+  }) {
+    final key = (row.package, row.url);
+    _commitMark(key);
+    if (next != null) {
+      _pendingRemovals[historySeriesKey(row)]?.rows.removeWhere(
+        (r) => r.url == row.url,
+      );
+    }
+    void back() {
+      _show(row, previous);
+      onBack(previous);
+    }
+
+    final mark = _pendingMarks[key] = _PendingMark(row, next);
+    // Past the toast, so its button never comes too late.
+    mark.timer = Timer(
+      kHistoryUndoWindow + const Duration(milliseconds: 500),
+      () async {
+        _pendingMarks.remove(key);
+        try {
+          await persistMark(row, next);
+        } catch (error, stack) {
+          logger.severe('Failed to update watch history', error, stack);
+          if (!ref.mounted) return;
+          back();
+          onFailed();
+        }
+      },
+    );
+    _show(row, next);
+    return () {
+      if (identical(_pendingMarks[key], mark)) {
+        _pendingMarks.remove(key);
+        mark.timer.cancel();
+        back();
+      } else if (mark.flushed) {
+        mark.flushed = false;
+        persistMark(row, previous).catchError((Object error, StackTrace s) {
+          logger.severe('Failed to undo a mark', error, s);
+          onFailed();
+        });
+        back();
+      }
+      // else marked or watched again since: that stands
+    };
+  }
+
+  void _show(History row, History? next) {
+    if (!ref.mounted) return;
+    state = state.copyWith(
+      history: [
+        ?next,
+        ...state.history.where(
+          (e) => e.package != row.package || e.url != row.url,
+        ),
+      ],
+    );
+    filter(_type, keyword, duration);
+  }
+
+  /// Writes a waiting mark now.
+  Future<void> _commitMark((String, String) key, {bool flush = false}) async {
+    final mark = _pendingMarks.remove(key);
+    if (mark == null) return;
+    mark.timer.cancel();
+    mark.flushed = flush;
+    try {
+      await persistMark(mark.row, mark.next);
+    } catch (error, stack) {
+      logger.severe('Failed to update watch history', error, stack);
+    }
+  }
+
+  Future<void> _commitMarks(HistorySeriesKey series) => Future.wait([
+    for (final MapEntry(:key, :value) in [..._pendingMarks.entries])
+      if (historySeriesKey(value.row) == series) _commitMark(key),
+  ]);
 
   final _pendingRemovals =
       <HistorySeriesKey, ({List<History> rows, Timer timer})>{};
@@ -183,6 +297,7 @@ class HistoryPageNotifier extends _$HistoryPageNotifier {
         .where((e) => historySeriesKey(e) == key)
         .toList();
     if (rows.isEmpty) return;
+    _commitMarks(key);
     final earlier = _pendingRemovals.remove(key);
     earlier?.timer.cancel();
     _pendingRemovals[key] = (
@@ -212,10 +327,16 @@ class HistoryPageNotifier extends _$HistoryPageNotifier {
       p.timer.cancel();
     }
     _pendingRemovals.clear();
-    if (rows.isNotEmpty) {
-      _flushing = persistRemoval(rows).catchError((Object error, StackTrace s) {
-        logger.severe('Failed to delete history', error, s);
-      });
+    final marks = [
+      for (final key in [..._pendingMarks.keys]) _commitMark(key, flush: true),
+    ];
+    if (rows.isNotEmpty || marks.isNotEmpty) {
+      _flushing =
+          Future.wait([...marks, if (rows.isNotEmpty) persistRemoval(rows)])
+              .then<void>((_) {})
+              .catchError((Object error, StackTrace s) {
+                logger.severe('Failed to delete history', error, s);
+              });
     }
   }
 

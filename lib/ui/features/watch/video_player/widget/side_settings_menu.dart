@@ -11,7 +11,7 @@ import 'package:miru_alpha/provider/home/history_page_provider.dart';
 import 'package:miru_alpha/provider/watch/epidsode_provider.dart';
 import 'package:miru_alpha/provider/watch/video_player_provider.dart';
 import 'package:miru_alpha/ui/core/core/miru_expandable_tabs.dart';
-import 'package:miru_alpha/ui/features/detail/widget/mobile_detail_tile.dart';
+import 'package:miru_alpha/ui/features/detail/widget/episode/mobile_detail_tile.dart';
 import 'package:miru_alpha/ui/features/setting/setting_player.dart';
 import 'package:miru_alpha/utils/store/miru_settings.dart';
 import 'package:miru_alpha/ui/features/watch/video_player/widget/player_overlay_atoms.dart';

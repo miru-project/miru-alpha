@@ -7,7 +7,7 @@ import 'package:hooks_riverpod/hooks_riverpod.dart';
 import 'package:forui/forui.dart';
 import 'package:miru_alpha/provider/watch/epidsode_provider.dart';
 import 'package:miru_alpha/ui/core/widget/pulsing_dot.dart';
-import 'package:miru_alpha/ui/features/detail/widget/mobile_detail_tile.dart';
+import 'package:miru_alpha/ui/features/detail/widget/episode/mobile_detail_tile.dart';
 import 'package:miru_alpha/ui/features/watch/widget/watch_content_body.dart';
 import 'package:miru_alpha/ui/features/watch/widget/watch_loading_viewport.dart';
 import 'package:miru_alpha/utils/core/i18n.dart';

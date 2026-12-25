@@ -20,8 +20,9 @@ import 'package:miru_alpha/model/index.dart';
 import 'package:miru_alpha/provider/detial_provider.dart';
 import 'package:miru_alpha/provider/download_provider.dart';
 import 'package:miru_alpha/provider/tracking/anilist_provider.dart';
-import 'package:miru_alpha/ui/features/detail/widget/mobile_detail_cards.dart';
-import 'package:miru_alpha/ui/features/detail/widget/mobile_detail_hero.dart';
+import 'package:miru_alpha/ui/features/detail/widget/tracking/tracker_panel.dart';
+import 'package:miru_alpha/ui/features/detail/widget/tracking/tracker_service.dart';
+import 'package:miru_alpha/ui/features/detail/widget/hero/mobile_detail_hero.dart';
 import 'package:miru_alpha/utils/store/miru_settings.dart';
 import 'package:widgetbook/widgetbook.dart';
 
@@ -30,26 +31,26 @@ const _url = 'https://example.com/one-piece';
 List<WidgetbookComponent> buildMobileDetailCardComponents() {
   return [
     WidgetbookComponent(
-      name: 'MobileTrackersCastSection',
+      name: 'TrackerPanel',
       useCases: [
         WidgetbookUseCase(
-          name: 'Collapsed — both summary cards (tap to expand)',
+          name: 'About — description, tracking, cast',
           builder: _collapsedCards,
         ),
         WidgetbookUseCase(
-          name: 'Connected row — linked AniList record (tap Tracking)',
+          name: 'Connected row — linked AniList record',
           builder: _connectedTracker,
         ),
         WidgetbookUseCase(
-          name: 'Login row — unlinked, no account (tap Tracking)',
+          name: 'Login row — unlinked, no account',
           builder: _loginTracker,
         ),
         WidgetbookUseCase(
-          name: 'Link row — signed in, no record yet (tap Tracking)',
+          name: 'Link row — signed in, no record yet',
           builder: _linkTracker,
         ),
         WidgetbookUseCase(
-          name: 'Cast panel — no cast found (tap Cast)',
+          name: 'Cast panel — no cast found',
           builder: _castPanel,
         ),
       ],
@@ -157,11 +158,12 @@ Widget _section(
   return UncontrolledProviderScope(
     container: container,
     child: _pageScaffold(
-      MobileTrackersCastSection(
+      TrackerPanel(
         detail: detail,
         meta: meta,
         detailUrl: _url,
         detailPr: detailPr,
+        service: anilistTrackerService(fixture.trackers),
       ),
     ),
   );

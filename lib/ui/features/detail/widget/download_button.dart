@@ -2,6 +2,8 @@ import 'dart:math' as math;
 
 import 'package:flutter/services.dart';
 import 'package:flutter_hooks/flutter_hooks.dart';
+import 'package:miru_alpha/ui/features/detail/widget/batch/batch_quality_select.dart';
+import 'package:miru_alpha/ui/features/detail/widget/batch/episode_batch_list.dart';
 import 'package:miru_alpha/utils/core/i18n.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:forui/forui.dart';
@@ -14,11 +16,10 @@ import 'package:hooks_riverpod/hooks_riverpod.dart';
 import 'package:miru_alpha/model/extension_meta_data.dart';
 import 'package:miru_alpha/model/index.dart';
 import 'package:miru_alpha/provider/detail_page_provider.dart';
-import 'package:miru_alpha/provider/download/download_sheet_provider.dart';
 import 'package:miru_alpha/provider/download/episode_batch_provider.dart';
 import 'package:miru_alpha/provider/download/episode_download_provider.dart';
-import 'package:miru_alpha/ui/features/detail/widget/episode_download_control.dart';
-import 'package:miru_alpha/utils/core/episode_label.dart';
+import 'package:miru_alpha/ui/features/detail/widget/episode/episode_download_actions.dart';
+import 'package:miru_alpha/ui/features/detail/widget/episode/episode_download_button.dart';
 import 'package:miru_alpha/utils/store/miru_settings.dart';
 
 class DownloadButton extends StatelessWidget {
@@ -93,7 +94,14 @@ class _DownloadDialog extends HookConsumerWidget {
     final groups = detail.episodes ?? const <ExtensionEpisodeGroup>[];
     // opens on the page's group
     final groupIndex = useState(
-      ref.read(detailPageProviderProvider).epGroupIdx,
+      ref
+          .read(
+            detailPageProviderProvider((
+              package: meta.packageName,
+              detailUrl: detailUrl,
+            )),
+          )
+          .epGroupIdx,
     );
     final index = groups.isEmpty
         ? 0
@@ -123,13 +131,12 @@ class _DownloadDialog extends HookConsumerWidget {
       }
     });
 
-    EpisodeDownloadTarget targetOf(int group, int i) => EpisodeDownloadTarget(
+    final episodes = EpisodeBatchList(
+      detail: detail,
       meta: meta,
-      detailTitle: detail.title,
-      groupTitle: groups[group].title,
       detailUrl: detailUrl,
-      episode: groups[group].urls[i],
     );
+    final targetOf = episodes.target;
 
     void showGroup(int v) {
       groupIndex.value = v;
@@ -154,19 +161,9 @@ class _DownloadDialog extends HookConsumerWidget {
       anchor.value = i;
     }
 
-    // story order inside each group: a series downloads one at a time
-    // one task per key: same-named episodes share it
-    List<DownloadTarget> targets() => {
-      for (final (g, group) in groups.indexed)
-        for (final t in [
-          for (var i = 0; i < group.urls.length; i++) targetOf(g, i),
-        ].inStoryOrder)
-          if (selected.contains(t.key)) t.key: t.download,
-    }.values.toList();
-
     Future<void> download() async {
       final before = picked.value;
-      final queue = targets();
+      final queue = episodes.downloads(selected);
       picked.value = const {};
       anchor.value = null;
       final ok = await ref
@@ -343,22 +340,9 @@ class _DownloadDialog extends HookConsumerWidget {
         if (meta.type == ExtensionType.bangumi && items.isNotEmpty) ...[
           SizedBox(
             width: 160,
-            child: FSelect<String>(
-              control: .lifted(
-                value: quality.value,
-                onChange: (v) {
-                  if (v != null) quality.value = v;
-                },
-              ),
-              items: {
-                'detail.batch_quality_best'.i18n: '',
-                // a remembered rung may be off the usual list
-                for (final q in {
-                  ...downloadQualityOptions,
-                  if (quality.value.isNotEmpty) quality.value,
-                })
-                  'detail.batch_quality_max'.i18n.fill({'quality': q}): q,
-              },
+            child: BatchQualitySelect(
+              value: quality.value,
+              onChange: (v) => quality.value = v,
             ),
           ),
           const Spacer(),
@@ -528,9 +512,4 @@ class _PickTile extends StatelessWidget {
       onPress: idle ? onPress : null,
     );
   }
-}
-
-extension on List<EpisodeDownloadTarget> {
-  Iterable<EpisodeDownloadTarget> get inStoryOrder =>
-      isNewestFirst([for (final t in this) t.episode]) ? reversed : this;
 }

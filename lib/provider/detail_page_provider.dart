@@ -1,3 +1,5 @@
+import 'package:miru_alpha/provider/download/episode_download_provider.dart'
+    show DetailRef;
 import 'package:riverpod_annotation/riverpod_annotation.dart';
 
 part 'detail_page_provider.g.dart';
@@ -15,10 +17,11 @@ class DetailPageProviderState {
   }
 }
 
+/// Per title: detail pages stack, each keeps its own group.
 @riverpod
 class DetailPageProvider extends _$DetailPageProvider {
   @override
-  DetailPageProviderState build() {
+  DetailPageProviderState build(DetailRef title) {
     return DetailPageProviderState(epGroupIdx: 0, epIdx: 0);
   }
 

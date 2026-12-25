@@ -1,7 +1,7 @@
 import 'package:collection/collection.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:forui/forui.dart';
-import 'package:miru_alpha/ui/features/detail/widget/episode_download_control.dart';
+import 'package:miru_alpha/ui/features/detail/widget/episode/episode_download_button.dart';
 import 'package:forui_hooks/forui_hooks.dart';
 import 'package:flutter_hooks/flutter_hooks.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
@@ -12,7 +12,7 @@ import 'package:miru_alpha/provider/detial_provider.dart';
 import 'package:miru_alpha/provider/home/history_page_provider.dart';
 import 'package:miru_alpha/provider/watch/epidsode_provider.dart';
 import 'package:miru_alpha/ui/core/widget/pulsing_dot.dart';
-import 'package:miru_alpha/ui/features/detail/widget/mobile_detail_tile.dart';
+import 'package:miru_alpha/ui/features/detail/widget/episode/mobile_detail_tile.dart';
 import 'package:miru_alpha/ui/features/watch/widget/watch_header_section.dart';
 import 'package:miru_alpha/utils/core/html_text.dart';
 import 'package:miru_alpha/utils/core/i18n.dart';
@@ -104,7 +104,6 @@ class WatchContentBody extends ConsumerWidget {
               meta: meta,
               detailUrl: param.detailUrl,
               epProvider: epProvider,
-              favorited: detailState?.favorite != null,
               statusMeta: statusMeta,
             ),
             if (headerExtra != null) ...[
@@ -125,7 +124,7 @@ class WatchContentBody extends ConsumerWidget {
                           children: [
                             Flexible(
                               child: Text(
-                                '${'media.episodes'.i18n} (${episodes.length})',
+                                'media.episodes'.i18n,
                                 maxLines: 1,
                                 overflow: TextOverflow.ellipsis,
                               ),
@@ -137,7 +136,7 @@ class WatchContentBody extends ConsumerWidget {
                             ),
                           ],
                         )
-                      : Text('${'media.episodes'.i18n} (${episodes.length})'),
+                      : Text('media.episodes'.i18n),
                   child: EpisodeList(
                     param: param,
                     detail: detail,
@@ -145,7 +144,6 @@ class WatchContentBody extends ConsumerWidget {
                     histories: histories,
                     groupIndex: groupIndex,
                     episodes: episodes,
-                    favorited: detailState?.favorite != null,
                     activeStatus: activeStatus,
                     activeStatusDetail: activeStatusDetail,
                     onActiveRetry: onActiveRetry,
@@ -210,7 +208,6 @@ class EpisodeList extends HookConsumerWidget {
     required this.histories,
     required this.groupIndex,
     required this.episodes,
-    required this.favorited,
     this.activeStatus,
     this.activeStatusDetail,
     this.onActiveRetry,
@@ -222,7 +219,6 @@ class EpisodeList extends HookConsumerWidget {
   final List<History> histories;
   final int groupIndex;
   final List<ExtensionEpisode> episodes;
-  final bool favorited;
 
   /// Status for the active row — see [WatchContentBody.activeStatus].
   final EpisodeTileStatus? activeStatus;
@@ -256,6 +252,22 @@ class EpisodeList extends HookConsumerWidget {
       order.sort((a, b) => b.compareTo(a));
     }
 
+    // A long list opens with the playing row in view. Leaving fullscreen builds
+    // this before the screen has turned: on that short page the row looks out
+    // of view, so wait for the tall one.
+    final tall = MediaQuery.orientationOf(context) == Orientation.portrait;
+    final revealed = useRef(false);
+    useEffect(() {
+      if (!tall || revealed.value) return null;
+      revealed.value = true;
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (context.mounted) {
+          _reveal(context, ValueKey('watch-ep-$groupIndex-$selectedIndex'));
+        }
+      });
+      return null;
+    }, [tall]);
+
     // The detail page's silverlist shape: ONE grouped forui list — rows
     // share the group card and its full dividers. The label row carries the
     // list's own heading ("Episodes (n)") LEFT and its controls (group
@@ -287,10 +299,7 @@ class EpisodeList extends HookConsumerWidget {
           // Bookmark/share live in the page header now; the list header
           // keeps only the list's own controls (group selector, order).
           if (groups.length > 1) ...[
-            // 10px gaps; the controls match the detail header's floor (36px)
-            // so the two surfaces' dropdowns read as one family — the user
-            // flagged the watch header's taller 44px buttons as inconsistent.
-            const SizedBox(width: 10),
+            const SizedBox(width: 8),
             // Group switcher, the detail header's selector: a popover of
             // the episode groups. Picking one only re-lists that group's
             // episodes (browse); the player switches when an episode row
@@ -315,16 +324,10 @@ class EpisodeList extends HookConsumerWidget {
               control: .managed(controller: groupPopover),
               child: FButton(
                 variant: .outline,
-                size: .xs,
-                style: .delta(
-                  contentStyle: .delta(
-                    constraints: const BoxConstraints(minHeight: 36),
-                  ),
-                ),
+                mainAxisSize: .min,
                 onPress: groupPopover.toggle,
                 suffix: Icon(
                   FLucideIcons.chevronDown,
-                  size: 14,
                   color: context.theme.colors.mutedForeground,
                 ),
                 child: ConstrainedBox(
@@ -334,23 +337,13 @@ class EpisodeList extends HookConsumerWidget {
                         'media.no_episodes'.i18n,
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
-                    style: context.theme.typography.body.xs.copyWith(
-                      fontWeight: FontWeight.w600,
-                    ),
                   ),
                 ),
               ),
             ),
           ],
-          const SizedBox(width: 10),
+          const SizedBox(width: 8),
           FButton.icon(
-            variant: .outline,
-            size: .xs,
-            style: .delta(
-              iconContentStyle: .delta(
-                constraints: const BoxConstraints(minWidth: 36, minHeight: 36),
-              ),
-            ),
             onPress: () => isReverse.value = !isReverse.value,
             child: isReverse.value
                 ? const Icon(FLucideIcons.arrowUp10)
@@ -391,6 +384,19 @@ class EpisodeList extends HookConsumerWidget {
       count: order.length,
     );
   }
+}
+
+/// Scrolls just enough to show the row with [key]; no move if it shows.
+void _reveal(BuildContext context, Key key) {
+  void visit(Element e) {
+    if (e.widget.key != key) return e.visitChildren(visit);
+    Scrollable.ensureVisible(
+      e,
+      alignmentPolicy: ScrollPositionAlignmentPolicy.keepVisibleAtEnd,
+    );
+  }
+
+  context.visitChildElements(visit);
 }
 
 /// The Overview pane's content: the detail's description pasted as-is,

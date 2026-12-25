@@ -20,7 +20,7 @@ import 'package:miru_alpha/model/extension_meta_data.dart';
 import 'package:miru_alpha/model/index.dart';
 import 'package:miru_alpha/provider/detial_provider.dart';
 import 'package:miru_alpha/provider/download_provider.dart';
-import 'package:miru_alpha/ui/features/detail/widget/mobile_detail_silverlist.dart';
+import 'package:miru_alpha/ui/features/detail/widget/episode/mobile_detail_silverlist.dart';
 import 'package:miru_alpha/utils/store/miru_settings.dart';
 import 'package:widgetbook/widgetbook.dart';
 

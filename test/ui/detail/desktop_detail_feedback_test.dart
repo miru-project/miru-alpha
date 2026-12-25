@@ -26,7 +26,7 @@ import 'package:miru_alpha/provider/download_provider.dart';
 import 'package:miru_alpha/provider/extension_provider.dart';
 import 'package:miru_alpha/ui/features/detail/detail_loading_page.dart';
 import 'package:miru_alpha/ui/features/detail/widget/download_button.dart';
-import 'package:miru_alpha/ui/features/detail/widget/episode_download_control.dart';
+import 'package:miru_alpha/ui/features/detail/widget/episode/episode_download_button.dart';
 import 'package:miru_alpha/utils/core/i18n.dart';
 import 'package:miru_alpha/utils/store/miru_settings.dart';
 import 'package:miru_alpha/utils/theme/theme.dart';

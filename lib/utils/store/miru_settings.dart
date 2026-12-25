@@ -172,6 +172,7 @@ class MiruSettings {
     SettingKey.pinnedFilters: '{}',
     SettingKey.detailEpisodeLayout: 'grid',
     SettingKey.historyLayout: 'list',
+    SettingKey.detailNewestFirst: 'false',
     SettingKey.showPageNumber: "false",
     SettingKey.novelReadingMode: "webToon",
     SettingKey.novelLineHeight: "1.6",
@@ -363,31 +364,6 @@ class MiruSettings {
     setSettingSync(SettingKey.recentExtensions, jsonEncode(next));
   }
 
-  /// Returns the genre tags the user starred from a detail page's category
-  /// chips, persisted as a JSON array under [SettingKey.favoriteTags].
-  static List<String> getFavoriteTags() {
-    final raw = _settingsCache[SettingKey.favoriteTags];
-    if (raw == null || raw.isEmpty) return const [];
-    try {
-      final decoded = jsonDecode(raw);
-      if (decoded is List) {
-        return decoded.map((e) => e.toString()).toList();
-      }
-    } catch (_) {}
-    return const [];
-  }
-
-  /// Adds [tag] when absent, removes it when present — the category chip's
-  /// toggle — and persists the new list. Returns the list after the change.
-  static List<String> toggleFavoriteTag(String tag) {
-    final current = getFavoriteTags();
-    final next = current.contains(tag)
-        ? current.where((e) => e != tag).toList()
-        : [...current, tag];
-    setSettingSync(SettingKey.favoriteTags, jsonEncode(next));
-    return next;
-  }
-
   static T convertStringToObj<T>(String value) {
     final type = T;
 
@@ -490,6 +466,7 @@ class SettingKey {
 
   /// Show the seek feedback overlay on a keyboard seek.
   static const playerSeekFeedback = 'PlayerSeekFeedback';
+
   static const mangaReadingMode = 'ReadingMode';
   // Reader display settings, all persisted as strings by MiruSettings.
   // Fit mode is a [MangaFitMode] name, canvas a [MangaCanvasBackground] name,
@@ -588,11 +565,10 @@ class SettingKey {
   // Filter sections the user pinned to the front of an extension's filter
   // menu: JSON object {package: [filterKey, ...]}, newest pin first.
   static const pinnedFilters = 'PinnedFilters';
-  // Genre tags starred from a detail page's category chips, stored as a
-  // JSON array of tag names.
-  static const favoriteTags = 'FavoriteTags';
   // Desktop detail episode layout: 'grid' (default) or 'list'.
   static const detailEpisodeLayout = 'DetailEpisodeLayout';
   // Mobile History layout: 'list' (default) or 'grid'.
   static const historyLayout = 'HistoryLayout';
+  // Mobile detail: last episode first.
+  static const detailNewestFirst = 'DetailNewestFirst';
 }

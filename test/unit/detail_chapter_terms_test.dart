@@ -7,7 +7,7 @@ import 'package:miru_alpha/model/extension_meta_data.dart';
 import 'package:miru_alpha/model/index.dart';
 import 'package:miru_alpha/provider/detial_provider.dart';
 import 'package:miru_alpha/provider/download_provider.dart';
-import 'package:miru_alpha/ui/features/detail/widget/mobile_detail_silverlist.dart';
+import 'package:miru_alpha/ui/features/detail/widget/episode/mobile_detail_silverlist.dart';
 import 'package:miru_alpha/utils/core/i18n.dart';
 import 'package:miru_alpha/utils/theme/theme.dart';
 
@@ -17,7 +17,7 @@ void main() {
     await I18nStatic.warmUp();
   });
 
-  testWidgets('the detail chapter list uses chapter terminology', (
+  testWidgets('an unnamed episode reads as one; a chapter as a chapter', (
     tester,
   ) async {
     const detailUrl = 'https://example.com/detail';
@@ -82,11 +82,7 @@ void main() {
     );
     await tester.pumpAndSettle();
 
-    expect(find.text('Chapters'), findsOneWidget);
-    // The section header and the row labels use chapter terminology. The
-    // group select still shows the SOURCE's own group title (the fixture's
-    // "Episodes" group) — that is backend data, not app wording.
-    expect(find.text('Chapter 1'), findsOneWidget);
-    expect(find.text('Episode 1'), findsNothing);
+    expect(find.text('Episode 1'), findsOneWidget);
+    expect(find.text('Chapter 1'), findsNothing);
   });
 }

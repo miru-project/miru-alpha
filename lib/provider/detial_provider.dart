@@ -3,7 +3,6 @@ import 'dart:convert';
 import 'package:flutter/widgets.dart';
 import 'package:miru_alpha/model/extension_meta_data.dart';
 import 'package:miru_alpha/model/tmdb_model.dart';
-import 'package:miru_alpha/provider/home/favorite_page_provider.dart';
 import 'package:miru_alpha/provider/home/history_page_provider.dart';
 import 'package:miru_alpha/provider/tracking/tmdb_provider.dart';
 import 'package:miru_alpha/utils/core/i18n.dart';
@@ -26,8 +25,6 @@ class DetialState {
   final ValueNotifier<int> selectedGroup;
   final List<History> historyList;
   final List<proto.Download> downloadList;
-  final Favorite? favorite;
-  final List<FavoriteGroup>? favoriateGroup;
   final TMDBDetail? tmdbDetail;
   final String castSource;
   final proto.Detail? detailInfo;
@@ -60,8 +57,6 @@ class DetialState {
     required this.selectedGroup,
     this.historyList = const [],
     this.downloadList = const [],
-    this.favorite,
-    this.favoriateGroup,
     this.tmdbDetail,
     this.castSource = "tmdb",
     this.detailInfo,
@@ -77,8 +72,6 @@ class DetialState {
     ValueNotifier<int>? selectedGroup,
     List<History>? historyList,
     List<proto.Download>? downloadList,
-    Object? favorite = undefined,
-    Object? favoriateGroup = undefined,
     Object? tmdbDetail = undefined,
     String? castSource,
     Object? detailInfo = undefined,
@@ -93,10 +86,6 @@ class DetialState {
       selectedGroup: selectedGroup ?? this.selectedGroup,
       historyList: historyList ?? this.historyList,
       downloadList: downloadList ?? this.downloadList,
-      favorite: favorite == undefined ? this.favorite : favorite as Favorite?,
-      favoriateGroup: favoriateGroup == undefined
-          ? this.favoriateGroup
-          : favoriateGroup as List<FavoriteGroup>?,
       tmdbDetail: tmdbDetail == undefined
           ? this.tmdbDetail
           : tmdbDetail as TMDBDetail?,
@@ -131,27 +120,21 @@ class Detial extends _$Detial {
         .history
         .where((e) => e.package == packageName && e.detailUrl == detailUrl)
         .toList();
-    final favorite = ref
-        .read(favoritePageProvider)
-        .favorites
-        .where((e) => e.package == packageName && e.url == detailUrl)
-        .firstOrNull;
-    final favoriateGroup = ref
-        .read(favoritePageProvider)
-        .favoriteGroups
-        .where(
-          (e) => e.favorites.any(
-            (f) => f.package == packageName && f.url == detailUrl,
-          ),
-        )
-        .toList();
+    // An undo or a removal made elsewhere shows here too.
+    ref.listen(historyPageProvider, (before, now) {
+      if (now.loading || identical(before?.history, now.history)) return;
+      state = state.copyWith(
+        historyList: [
+          for (final h in now.history)
+            if (h.package == packageName && h.detailUrl == detailUrl) h,
+        ],
+      );
+    });
     initDetail(packageName, detailUrl);
     fetchDetailInfo(packageName, detailUrl);
     return DetialState(
       selectedGroup: ValueNotifier<int>(0),
       historyList: historyList,
-      favorite: favorite,
-      favoriateGroup: favoriateGroup,
       status: DetialStatus.loading,
       retryToken: 0,
     );
@@ -169,30 +152,44 @@ class Detial extends _$Detial {
     );
   }
 
-  void putFavorite(Favorite? f) {
-    state = state.copyWith(favorite: f);
-    if (f != null) {
-      ref.read(favoritePageProvider.notifier).addFavorite(f);
-    }
+  /// Marks the episode [row] describes as finished, or forgets it. Returns
+  /// the undo, which also works once the page is gone; [onFailed] runs when
+  /// the mark could not be saved and was taken back.
+  void Function() setWatched(
+    History row, {
+    required History? previous,
+    required bool watched,
+    required void Function() onFailed,
+  }) {
+    final total = row.totalProgress > 0 ? row.totalProgress : 1;
+    final next = watched
+        ? (History.fromJson(row.toJson())
+            ..progress = total
+            ..totalProgress = total
+            ..date = DateTime.now())
+        : null;
+    final undo = ref
+        .read(historyPageProvider.notifier)
+        .markDeferred(
+          row,
+          previous: previous,
+          next: next,
+          onBack: (back) => _putOrDrop(row, back),
+          onFailed: onFailed,
+        );
+    _putOrDrop(row, next);
+    return undo;
   }
 
-  void putFavoriteGroup(List<FavoriteGroup>? f) {
-    state = state.copyWith(favoriateGroup: f);
-  }
-
-  Future<void> removeFavorite(Favorite f) async {
-    // Clear optimistically only once the DB delete is confirmed: the
-    // notifier refetches, so clearing first would flash the favorite away
-    // and back if the delete failed.
-    final removed = await ref
-        .read(favoritePageProvider.notifier)
-        .deleteFavorite(f);
+  void _putOrDrop(History row, History? next) {
     if (!ref.mounted) return;
-    if (removed) {
-      state = state.copyWith(favorite: null);
-    } else {
-      showSimpleToast('favorite.remove_favorite_failed'.i18n);
-    }
+    if (next != null) return putHistory(next);
+    state = state.copyWith(
+      historyList: [
+        for (final h in state.historyList)
+          if (h.package != row.package || h.url != row.url) h,
+      ],
+    );
   }
 
   void setSelectedGroup(int v) {

@@ -27,7 +27,7 @@ import 'package:miru_alpha/provider/home/favorite_page_provider.dart';
 import 'package:miru_alpha/provider/home/history_page_provider.dart';
 import 'package:miru_alpha/provider/watch/epidsode_provider.dart';
 import 'package:miru_alpha/provider/watch/video_player_provider.dart';
-import 'package:miru_alpha/ui/features/detail/widget/mobile_detail_tile.dart';
+import 'package:miru_alpha/ui/features/detail/widget/episode/mobile_detail_tile.dart';
 import 'package:miru_alpha/ui/features/watch/video_player/widget/side_settings_menu.dart';
 import 'package:miru_alpha/ui/features/watch/widget/watch_content_body.dart'
     show EpisodeList;
@@ -71,7 +71,6 @@ List<WidgetbookComponent> buildMobilePageComponents() => [
                 meta: _meta(),
                 detailUrl: _url,
                 epProvider: episodeProvider(_param(episode: 0, total: 5)),
-                favorited: false,
               ),
             ),
           ),
@@ -97,7 +96,6 @@ List<WidgetbookComponent> buildMobilePageComponents() => [
                 meta: _meta(),
                 detailUrl: _url,
                 epProvider: episodeProvider(_param(episode: 4, total: 5)),
-                favorited: false,
               ),
             ),
           ),
@@ -310,7 +308,6 @@ List<WidgetbookComponent> buildMobilePageComponents() => [
               ],
             ),
             child: WatchFavoriteButton(
-              favorited: false,
               detail: Detail(
                 title: 'Daemons',
                 detailUrl: _url,
@@ -334,7 +331,6 @@ List<WidgetbookComponent> buildMobilePageComponents() => [
               ],
             ),
             child: WatchFavoriteButton(
-              favorited: true,
               detail: Detail(
                 title: 'Daemons',
                 detailUrl: _url,
@@ -447,7 +443,6 @@ class _PageBodyHarness extends StatelessWidget {
                 meta: param.meta,
                 detailUrl: param.detailUrl,
                 epProvider: epProvider,
-                favorited: false,
               );
             },
           ),
@@ -471,7 +466,6 @@ class _PageBodyHarness extends StatelessWidget {
                       histories: const [],
                       groupIndex: ep.selectedGroupIndex,
                       episodes: episodes,
-                      favorited: false,
                     ),
                   ),
                   const FTabEntry(

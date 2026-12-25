@@ -58,6 +58,9 @@ class EpisodeBatchNotifier extends Notifier<EpisodeBatch> {
   final DetailRef detail;
   final Queue<({DownloadTarget target, String quality})> _pending = Queue();
 
+  /// What the last [add] asked for, for a retry.
+  String lastQuality = '';
+
   @override
   EpisodeBatch build() => const EpisodeBatch();
 
@@ -67,6 +70,7 @@ class EpisodeBatchNotifier extends Notifier<EpisodeBatch> {
   /// the network policy holds new downloads.
   Future<bool> add(List<DownloadTarget> targets, {String quality = ''}) async {
     if (targets.isEmpty) return true;
+    lastQuality = quality;
     final link = ref.keepAlive();
     var started = false;
     try {
@@ -100,6 +104,9 @@ class EpisodeBatchNotifier extends Notifier<EpisodeBatch> {
     _pending.clear();
     state = state.copyWith(total: state.total - dropped);
   }
+
+  /// Forgets what failed: seen, not wanted again.
+  void clearFailed() => state = state.copyWith(failed: const {});
 
   Future<void> _run() async {
     // sequential: gentle on the source, queue keeps the order

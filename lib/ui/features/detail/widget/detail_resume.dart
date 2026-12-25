@@ -9,6 +9,8 @@ import 'package:miru_alpha/provider/detial_provider.dart';
 import 'package:miru_alpha/utils/core/episode_label.dart';
 import 'package:miru_alpha/utils/core/i18n.dart';
 import 'package:miru_alpha/utils/router/page_entry.dart';
+import 'package:miru_alpha/utils/watch/episode_story.dart';
+import 'package:miru_alpha/utils/watch/history_label.dart';
 
 /// Resume-aware play target shared by the mobile CTA and the desktop hero.
 /// Group index: [detailPageProviderProvider] (episode list + CTA in sync).
@@ -31,17 +33,31 @@ class DetailResume {
   /// Subscribes the calling build to history + active group changes.
   void watchDeps(WidgetRef ref) {
     ref.watch(detailPr.select((s) => s.historyList));
-    ref.watch(detailPageProviderProvider.select((e) => e.epGroupIdx));
+    ref.watch(
+      detailPageProviderProvider((
+        package: meta.packageName,
+        detailUrl: detailUrl,
+      )).select((e) => e.epGroupIdx),
+    );
   }
 
   /// Active episode group index, clamped to the groups present.
   int groupIndex(WidgetRef ref) {
     final groups = detail.episodes ?? const <ExtensionEpisodeGroup>[];
     final idx = ref.read(
-      detailPageProviderProvider.select((e) => e.epGroupIdx),
+      detailPageProviderProvider((
+        package: meta.packageName,
+        detailUrl: detailUrl,
+      )).select((e) => e.epGroupIdx),
     );
     if (groups.isEmpty) return 0;
     return idx.clamp(0, groups.length - 1);
+  }
+
+  /// Name of the active group; null when there is only one.
+  String? groupTitle(WidgetRef ref) {
+    final groups = detail.episodes ?? const <ExtensionEpisodeGroup>[];
+    return groups.length < 2 ? null : groups[groupIndex(ref)].title.trim();
   }
 
   List<ExtensionEpisode> _items(WidgetRef ref) {
@@ -61,24 +77,33 @@ class DetailResume {
     return items[index];
   }
 
-  /// First partially watched, then first unwatched, then first episode;
-  /// null when nothing is playable.
-  int? targetIndex(WidgetRef ref) {
+  /// What to continue with ([resumeIndex]); null when nothing is playable.
+  int? targetIndex(WidgetRef ref) =>
+      resumeIndex(_items(ref), ref.read(detailPr.select((s) => s.historyList)));
+
+  /// "143", as the source numbers it.
+  String _number(WidgetRef ref, int target) {
     final items = _items(ref);
-    if (items.isEmpty) return null;
-    for (var i = 0; i < items.length; i++) {
-      final h = _history(ref, items[i]);
-      if (h != null &&
-          h.totalProgress > 0 &&
-          h.progress > 0 &&
-          h.progress < h.totalProgress) {
-        return i;
-      }
-    }
-    for (var i = 0; i < items.length; i++) {
-      if (_history(ref, items[i]) == null) return i;
-    }
-    return 0;
+    return episodeNumber(items[target].name, storyOrder(items).indexOf(target));
+  }
+
+  /// Share of the target already seen, 0..1.
+  double progress(WidgetRef ref, int? target) {
+    final item = target == null ? null : episodeAt(ref, target);
+    final h = item == null ? null : _history(ref, item);
+    return h == null || isHistoryFinished(h) ? 0 : historyProgress(h);
+  }
+
+  /// "Page 12 of 50" / "13m left" / "40% read"; null when not started.
+  String? progressLine(WidgetRef ref, int? target) {
+    if (target == null || progress(ref, target) == 0) return null;
+    final h = _history(ref, episodeAt(ref, target)!)!;
+    return meta.type == ExtensionType.manga
+        ? 'detail.page_of'.fill({
+            'n': '${h.progress}',
+            'total': '${h.totalProgress}',
+          })
+        : historyProgressLabel(h);
   }
 
   /// Minutes left in a partially watched video episode, else 0.
@@ -126,7 +151,7 @@ class DetailResume {
     final key = isVideo
         ? (resuming ? 'media.resume_episode' : 'media.play_episode')
         : (resuming ? 'detail.resume_chapter' : 'detail.play_chapter');
-    return key.fill({'ep': '${target + 1}'});
+    return key.fill({'ep': _number(ref, target)});
   }
 
   /// Target episode's own name without its "Ep. N" prefix.

@@ -6,7 +6,8 @@ import 'package:miru_alpha/miru_core/proto/proto.dart' as proto;
 import 'package:miru_alpha/model/extension_meta_data.dart';
 import 'package:miru_alpha/model/model.dart';
 import 'package:miru_alpha/provider/download/episode_download_provider.dart';
-import 'package:miru_alpha/ui/features/detail/widget/episode_download_control.dart';
+import 'package:miru_alpha/ui/features/detail/widget/episode/episode_download_actions.dart';
+import 'package:miru_alpha/ui/features/detail/widget/episode/episode_download_button.dart';
 import 'package:miru_alpha/utils/store/miru_settings.dart';
 
 /// The download button sits in a tile of an FTileGroup, whose group

@@ -1,4 +1,4 @@
-import 'package:extended_image/extended_image.dart';
+import 'package:miru_alpha/utils/theme/primary_ink.dart';
 import 'package:flutter_hooks/flutter_hooks.dart';
 import 'package:forui/forui.dart';
 import 'package:go_router/go_router.dart';
@@ -8,18 +8,15 @@ import 'package:miru_alpha/model/extension_meta_data.dart';
 import 'package:miru_alpha/model/index.dart';
 import 'package:miru_alpha/provider/detial_provider.dart';
 import 'package:miru_alpha/ui/core/animted_icon/heart.dart';
-import 'package:miru_alpha/ui/core/core/image_widget.dart';
-import 'package:miru_alpha/ui/core/widget/miru_card.dart';
-import 'package:miru_alpha/ui/core/widget/small_badge.dart';
+import 'package:miru_alpha/ui/features/detail/widget/detail_cover.dart';
+import 'package:miru_alpha/ui/features/detail/widget/favorite/favorite_title.dart';
+import 'package:miru_alpha/ui/features/detail/widget/favorite/detail_my_tags.dart';
 import 'package:miru_alpha/ui/features/detail/widget/desktop_detail_image_view.dart';
 import 'package:miru_alpha/ui/features/detail/widget/detail_resume.dart';
-import 'package:miru_alpha/ui/features/detail/widget/detail_tag_chips.dart';
+import 'package:miru_alpha/ui/features/detail/widget/favorite/detail_tag_chips.dart';
 import 'package:miru_alpha/ui/features/detail/widget/download_button.dart';
-import 'package:miru_alpha/ui/features/detail/widget/favorite_dialog.dart';
-import 'package:miru_alpha/ui/features/extension/widget/text_cover.dart';
 import 'package:miru_alpha/utils/core/html_text.dart';
 import 'package:miru_alpha/utils/core/i18n.dart';
-import 'package:miru_alpha/utils/http/request.dart';
 import 'package:miru_alpha/utils/router/page_entry.dart';
 
 /// Desktop hero spacing ladder (4/8/16/24).
@@ -85,12 +82,7 @@ class DesktopDetailHero extends ConsumerWidget {
                 ),
               ),
               const SizedBox(height: DesktopDetailSpacing.tight),
-              _MetaRow(
-                detail: detail,
-                meta: meta,
-                detailUrl: detailUrl,
-                detailPr: detailPr,
-              ),
+              _MetaRow(detail: detail, meta: meta, detailUrl: detailUrl),
               if (DetailTagChips.metadataTagsOf(
                 detail,
                 meta.type,
@@ -148,47 +140,33 @@ class DesktopDetailCover extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Container(
+    return DetailCover(
+      url: detail.cover ?? '',
       width: width,
       height: width * 1.5,
-      clipBehavior: Clip.antiAlias,
-      decoration: BoxDecoration(
-        borderRadius: BorderRadius.circular(10),
-        border: Border.all(color: context.theme.colors.border),
-      ),
-      child: DetailImageView(
+      wrap: (cover) => DetailImageView(
         detail: detail,
-        coverUrl: detail.cover ?? '',
-        child: ImageWidget(
-          imageUrl: detail.cover ?? '',
-          fit: BoxFit.cover,
-          errChild: MiruCard(
-            child: Center(child: Icon(FLucideIcons.cloudAlert)),
-          ),
-        ),
+        coverUrl: detail.cover!,
+        child: cover,
       ),
     );
   }
 }
 
-/// Source icon + name • item count • favorited / favorite groups.
-class _MetaRow extends ConsumerWidget {
+/// Source icon + name • item count • the user's tags.
+class _MetaRow extends StatelessWidget {
   const _MetaRow({
     required this.detail,
     required this.meta,
     required this.detailUrl,
-    required this.detailPr,
   });
 
   final Detail detail;
   final ExtensionMeta meta;
   final String detailUrl;
-  final DetialProvider detailPr;
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final favorite = ref.watch(detailPr.select((v) => v.favorite));
-    final groups = ref.watch(detailPr.select((v) => v.favoriateGroup));
+  Widget build(BuildContext context) {
     final style = context.theme.typography.body.sm.copyWith(
       color: context.theme.colors.mutedForeground,
     );
@@ -200,15 +178,6 @@ class _MetaRow extends ConsumerWidget {
     final countKey = meta.type == ExtensionType.bangumi
         ? 'detail.episode_count'
         : 'detail.chapter_count';
-    void openFavorite() => showDialog(
-      context: context,
-      builder: (_) => FavoriteDialog(
-        meta: meta,
-        detailUrl: detailUrl,
-        detail: detail,
-        detailPr: detailPr,
-      ),
-    );
 
     return Wrap(
       spacing: DesktopDetailSpacing.tight,
@@ -218,7 +187,7 @@ class _MetaRow extends ConsumerWidget {
         Row(
           mainAxisSize: MainAxisSize.min,
           children: [
-            _SourceIcon(meta: meta),
+            DetailSourceIcon(meta: meta),
             const SizedBox(width: 6),
             Text(meta.name, style: style),
           ],
@@ -227,46 +196,15 @@ class _MetaRow extends ConsumerWidget {
           dot,
           Text(countKey.fill({'count': '$count'}), style: style),
         ],
-        if (favorite != null) ...[
-          dot,
-          if (groups == null || groups.isEmpty)
-            SmallBadge(
-              label: 'media.favorited'.i18n,
-              variant: .secondary,
-              onPress: openFavorite,
-            )
-          else
-            for (final g in groups)
-              SmallBadge(
-                label: '#${g.name}',
-                variant: .secondary,
-                onPress: openFavorite,
-              ),
-        ],
+        dot,
+        DetailMyTags(
+          title: FavoriteTitle(
+            detail: detail,
+            meta: meta,
+            detailUrl: detailUrl,
+          ),
+        ),
       ],
-    );
-  }
-}
-
-class _SourceIcon extends StatelessWidget {
-  const _SourceIcon({required this.meta});
-  final ExtensionMeta meta;
-
-  @override
-  Widget build(BuildContext context) {
-    final icon = meta.icon;
-    if (icon == null || icon.isEmpty) {
-      return TextCover(seed: meta.name, size: 16);
-    }
-    return ExtendedImage.network(
-      MiruRequest.proxyUrl(icon).toString(),
-      retries: 1,
-      width: 16,
-      height: 16,
-      loadStateChanged: (state) =>
-          state.extendedImageLoadState == LoadState.failed
-          ? TextCover(seed: meta.name, size: 16)
-          : null,
     );
   }
 }
@@ -369,7 +307,12 @@ class _Actions extends ConsumerWidget {
     final target = resume.targetIndex(ref);
     final badge = resume.remainingBadge(ref, target);
     final name = resume.targetName(ref, target);
-    final favorite = ref.watch(detailPr.select((v) => v.favorite));
+    final title = FavoriteTitle(
+      detail: detail,
+      meta: meta,
+      detailUrl: detailUrl,
+    );
+    final favorite = title.watch(ref).favorite;
     final canPlay = playbackEnabled && target != null;
 
     final play = FButton(
@@ -408,27 +351,11 @@ class _Actions extends ConsumerWidget {
           variant: .outline,
           prefix: HeartButton(
             size: 16,
-            activeColor: context.theme.colors.primary,
+            activeColor: context.theme.colors.primaryInk,
             inactiveColor: context.theme.colors.foreground,
             isLiked: favorite != null,
           ),
-          onPress: () async {
-            final fav = favorite;
-            if (fav != null) {
-              await ref.read(detailPr.notifier).removeFavorite(fav);
-              return;
-            }
-            if (!context.mounted) return;
-            showDialog(
-              context: context,
-              builder: (_) => FavoriteDialog(
-                meta: meta,
-                detailUrl: detailUrl,
-                detail: detail,
-                detailPr: detailPr,
-              ),
-            );
-          },
+          onPress: () => title.toggle(context, ref),
           child: Text(
             favorite != null ? 'media.favorited'.i18n : 'favorite.title'.i18n,
           ),

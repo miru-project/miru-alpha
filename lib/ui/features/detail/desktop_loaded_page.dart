@@ -4,7 +4,7 @@ import 'package:miru_alpha/miru_core/network.dart';
 import 'package:miru_alpha/model/extension_meta_data.dart';
 import 'package:miru_alpha/model/index.dart';
 import 'package:miru_alpha/provider/detial_provider.dart';
-import 'package:miru_alpha/ui/features/detail/widget/detail_loading_skeleton.dart';
+import 'package:miru_alpha/ui/features/detail/widget/skeleton/desktop_detail_skeleton.dart';
 import 'package:miru_alpha/ui/features/detail/widget/index.dart';
 import 'package:miru_alpha/utils/core/i18n.dart';
 

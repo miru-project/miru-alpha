@@ -1,19 +1,18 @@
 import 'package:flutter/widgets.dart';
 import 'package:flutter_hooks/flutter_hooks.dart';
+import 'package:forui/forui.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
 import 'package:miru_alpha/model/extension_meta_data.dart';
 import 'package:miru_alpha/model/index.dart';
 import 'package:miru_alpha/provider/detial_provider.dart';
-import 'package:miru_alpha/ui/core/index.dart';
+import 'package:miru_alpha/ui/features/search/widget/search_filter_controls.dart';
 import 'package:miru_alpha/utils/core/i18n.dart';
-import 'package:miru_alpha/utils/store/miru_settings.dart';
+import 'package:miru_alpha/ui/features/detail/widget/favorite/genre_chip.dart';
+import 'package:miru_alpha/ui/features/detail/widget/favorite/favorite_title.dart';
 
-/// Detail-page tag chips: one chip per tag the extension's detail API ships
-/// (an AniList extension returns its AniList tags here). TMDB genres only
-/// fill in when the extension ships no tags of its own and [tmdbFallback] is
-/// on — the mobile hero keeps that fallback, surfaces that never had a TMDB
-/// dependency (desktop) opt out. Tapping a chip stars it into
-/// [SettingKey.favoriteTags].
+/// Genres of the title: the tags its source ships, else TMDB's when
+/// [tmdbFallback] is on (mobile). A chip opens a menu: search the source for
+/// it, or make it one of the user's own tags; the chip then carries the tag icon.
 class DetailTagChips extends HookConsumerWidget {
   const DetailTagChips({
     super.key,
@@ -21,6 +20,8 @@ class DetailTagChips extends HookConsumerWidget {
     required this.meta,
     required this.detailPr,
     this.tmdbFallback = true,
+    this.padding = EdgeInsets.zero,
+    this.rail = false,
   });
 
   final Detail detail;
@@ -30,6 +31,15 @@ class DetailTagChips extends HookConsumerWidget {
   /// Fetch TMDB genres when the extension ships no tags. Off for surfaces
   /// that never showed TMDB genres, so they gain only real metadata tags.
   final bool tmdbFallback;
+
+  /// Around the chips; nothing when there are none.
+  final EdgeInsets padding;
+
+  /// One line that scrolls sideways (mobile), instead of a folding wrap.
+  final bool rail;
+
+  /// AniList alone ships 20+ per title; the rest wait behind a pill.
+  static const _collapsed = 8;
 
   /// The extension's own detail tags — trimmed, deduped, with a tag naming
   /// the media type removed. The single definition every surface gates on.
@@ -42,9 +52,13 @@ class DetailTagChips extends HookConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final starred = useState<Set<String>>(
-      MiruSettings.getFavoriteTags().toSet(),
+    final title = FavoriteTitle(
+      detail: detail,
+      meta: meta,
+      detailUrl: detail.detailUrl,
     );
+    final mine = title.watch(ref);
+    final expanded = useState(false);
 
     // Metadata tags win: the source site tags this exact item, while a TMDB
     // genre list is only a best-effort title match.
@@ -79,20 +93,54 @@ class DetailTagChips extends HookConsumerWidget {
               .toList();
     if (tags.isEmpty) return const SizedBox.shrink();
 
-    return Wrap(
-      spacing: 6,
-      runSpacing: 6,
-      children: [
-        for (final tag in tags)
-          SmallBadge(
-            label: tag,
-            variant: starred.value.contains(tag) ? .primary : .outline,
-            dense: true,
-            onPress: () {
-              starred.value = MiruSettings.toggleFavoriteTag(tag).toSet();
-            },
-          ),
-      ],
+    GenreChip chip(String tag) => GenreChip(
+      key: ValueKey(tag),
+      genre: tag,
+      title: title,
+      mine: FavoriteTitle.holds(mine, tag),
+    );
+    if (rail) {
+      return Padding(
+        padding: padding,
+        child: SingleChildScrollView(
+          scrollDirection: Axis.horizontal,
+          // Runs out under the page's edges, not at the gutter.
+          clipBehavior: Clip.none,
+          child: Row(spacing: 6, children: [for (final t in tags) chip(t)]),
+        ),
+      );
+    }
+
+    // A pill that hides a single genre saves nothing.
+    final folds = tags.length > _collapsed + 1;
+    final shown = folds && !expanded.value ? tags.take(_collapsed) : tags;
+    return Padding(
+      padding: padding,
+      child: Wrap(
+        spacing: 6,
+        runSpacing: 6,
+        children: [
+          for (final tag in shown) chip(tag),
+          if (folds)
+            Semantics(
+              label: expanded.value
+                  ? 'detail.genre_less'.i18n
+                  : 'detail.genre_more'.fill({
+                      'count': '${tags.length - _collapsed}',
+                    }),
+              child: SearchPill(
+                label: expanded.value
+                    ? 'media.show_less'.i18n
+                    : '+${tags.length - _collapsed}',
+                selected: false,
+                onTap: () {
+                  context.theme.hapticFeedback.selectionClick();
+                  expanded.value = !expanded.value;
+                },
+              ),
+            ),
+        ],
+      ),
     );
   }
 }

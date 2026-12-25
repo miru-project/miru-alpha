@@ -178,6 +178,8 @@ void main() {
     await n.add([_target('a')]);
     await until(() => queued().isNotEmpty);
     expect(FakeDownloadService.downloadRequests.single.url, '1920x1080');
+    // Or it is still running when the container goes.
+    await until(() => !container.read(episodeBatchProvider(_ref)).running);
   });
 
   test('reports progress, joins a second add, stops the rest', () async {

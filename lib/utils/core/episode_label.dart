@@ -2,13 +2,14 @@
 library;
 
 import 'package:miru_alpha/model/model.dart';
+import 'package:miru_alpha/utils/core/i18n.dart';
 
 /// Strips a leading "Episode N - " / "Episode N: " / "Ep N: " /
 /// "Chapter N - " / "Ch N: " prefix from [name] so a row that already shows
 /// the chapter number doesn't repeat the word "Episode"/"Ep"/"Chapter"/"Ch"
 /// and the number a second time.
 String stripEpisodePrefix(String name) => name.replaceFirst(
-  RegExp(r'^([Ee][Pp](?:isode)?|[Cc]h(?:apter)?)\s+\d+\s*[-–—:]\s*'),
+  RegExp(r'^([Ee][Pp](?:isode)?|[Cc]h(?:apter)?)\s+\d+(?:\.\d+)?\s*[-–—:]\s*'),
   '',
 );
 
@@ -18,6 +19,20 @@ String stripEpisodePrefix(String name) => name.replaceFirst(
 bool isBareEpisodeName(String name) {
   final stripped = stripEpisodePrefix(name).trim();
   return stripped.isEmpty || int.tryParse(stripped) != null;
+}
+
+/// "Episode 2 · Mimi the Girl", the number said once whatever the source
+/// calls the episode ("Ep 2: Mimi the Girl", "Episode 2", "2").
+String episodeLine(String name, String number) {
+  final label = 'media.episode_number'.i18n.fill({'n': number});
+  final rest = stripEpisodePrefix(name).trim();
+  final numberOnly = RegExp(
+    r'^(ep(isode)?|ch(apter)?)\.?\s*\d+(\.\d+)?$',
+    caseSensitive: false,
+  ).hasMatch(rest);
+  return isBareEpisodeName(name) || numberOnly || rest == label
+      ? label
+      : '$label · $rest';
 }
 
 /// Last number in an episode name: "Vol.3 Chapter 12.5" is 12.5.
@@ -39,3 +54,12 @@ bool isNewestFirst(List<ExtensionEpisode> urls) {
   }
   return down > up;
 }
+
+/// Whether [name] opens with its own number ("Chapter 3", "Ep. 12"), which
+/// makes an ordinal beside it say the same thing twice.
+bool saysOwnNumber(String name) =>
+    isBareEpisodeName(name) ||
+    RegExp(
+      r'^\s*(?:(?:chapter|ch|episode|ep|vol(?:ume)?)\b\.?\s*\d|第\s*\d)',
+      caseSensitive: false,
+    ).hasMatch(stripEpisodePrefix(name));

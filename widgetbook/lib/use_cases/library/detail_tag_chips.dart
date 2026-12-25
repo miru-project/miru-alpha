@@ -15,7 +15,7 @@ import 'package:miru_alpha/miru_core/proto/proto.dart' as proto;
 import 'package:miru_alpha/model/extension_meta_data.dart';
 import 'package:miru_alpha/model/index.dart';
 import 'package:miru_alpha/provider/detial_provider.dart';
-import 'package:miru_alpha/ui/features/detail/widget/detail_tag_chips.dart';
+import 'package:miru_alpha/ui/features/detail/widget/favorite/detail_tag_chips.dart';
 import 'package:widgetbook/widgetbook.dart';
 
 import '../use_case_harness.dart';
@@ -31,8 +31,8 @@ WidgetbookComponent buildDetailTagChipsComponent() {
         builder: _metadataTags,
       ),
       WidgetbookUseCase(
-        name: 'Starred toggle — tap a chip (outline → primary)',
-        builder: _starredToggle,
+        name: 'Many genres — folded behind +N',
+        builder: _manyGenres,
       ),
       WidgetbookUseCase(
         name: 'TMDB fallback pending — no shipped tags, nothing yet',
@@ -121,8 +121,8 @@ Widget _chips(
 Widget _metadataTags(BuildContext context) =>
     _chips(context, tags: ['Action', 'Adventure']);
 
-Widget _starredToggle(BuildContext context) =>
-    _chips(context, tags: ['Action']);
+Widget _manyGenres(BuildContext context) =>
+    _chips(context, tags: [for (var i = 1; i <= 20; i++) 'Genre $i']);
 
 Widget _tmdbFallbackPending(BuildContext context) => _chips(context);
 

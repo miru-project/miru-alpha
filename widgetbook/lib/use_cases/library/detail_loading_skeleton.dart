@@ -15,7 +15,8 @@ import 'package:miru_alpha/miru_core/network.dart';
 import 'package:miru_alpha/miru_core/proto/proto.dart' as proto;
 import 'package:miru_alpha/model/extension_meta_data.dart';
 import 'package:miru_alpha/model/index.dart';
-import 'package:miru_alpha/ui/features/detail/widget/detail_loading_skeleton.dart';
+import 'package:miru_alpha/ui/features/detail/widget/skeleton/detail_preview.dart';
+import 'package:miru_alpha/ui/features/detail/widget/skeleton/mobile_detail_skeleton.dart';
 import 'package:widgetbook/widgetbook.dart';
 
 import '../use_case_harness.dart';
@@ -58,8 +59,6 @@ ExtensionMeta _meta(String name) => ExtensionMeta(
   type: ExtensionType.bangumi,
 );
 
-ExtensionListItem _item(String title) => ExtensionListItem()..title = title;
-
 /// The fetched detail: one "Season 1" group of six episodes.
 proto.Detail _protoDetail() => proto.Detail()
   ..title = 'One Piece'
@@ -81,20 +80,13 @@ Widget _tappedCardPhase(BuildContext context) {
   return PhoneFrame(
     child: MobileDetailSkeletonPage(
       meta: _meta('Miru Test'),
-      items: [_item('One Piece')],
-      index: 0,
+      preview: const DetailPreview(title: 'One Piece'),
     ),
   );
 }
 
 Widget _noItemFallback(BuildContext context) {
-  return PhoneFrame(
-    child: MobileDetailSkeletonPage(
-      meta: _meta('Miru Test'),
-      items: null,
-      index: 0,
-    ),
-  );
+  return PhoneFrame(child: MobileDetailSkeletonPage(meta: _meta('Miru Test')));
 }
 
 /// The 320px surface of the overflow test, framed like [PhoneFrame].
@@ -108,8 +100,9 @@ Widget _narrowPhone(BuildContext context) {
         child: ClipRect(
           child: MobileDetailSkeletonPage(
             meta: _meta('Miru Test'),
-            items: [_item('A very long title that should ellipsise cleanly')],
-            index: 0,
+            preview: const DetailPreview(
+              title: 'A very long title that should ellipsise cleanly',
+            ),
           ),
         ),
       ),

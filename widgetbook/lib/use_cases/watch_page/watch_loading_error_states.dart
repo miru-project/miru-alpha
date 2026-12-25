@@ -29,7 +29,7 @@ import 'package:miru_alpha/provider/home/favorite_page_provider.dart';
 import 'package:miru_alpha/provider/home/history_page_provider.dart';
 import 'package:miru_alpha/provider/watch/epidsode_provider.dart';
 import 'package:miru_alpha/provider/watch/video_player_provider.dart';
-import 'package:miru_alpha/ui/features/detail/widget/mobile_detail_tile.dart';
+import 'package:miru_alpha/ui/features/detail/widget/episode/mobile_detail_tile.dart';
 import 'package:miru_alpha/ui/features/watch/widget/watch_error_state.dart';
 import 'package:miru_alpha/ui/features/watch/widget/watch_header_section.dart';
 import 'package:miru_alpha/ui/features/watch/widget/watch_loading_state.dart';
@@ -277,7 +277,6 @@ List<WidgetbookComponent> buildLoadingErrorStateComponents() => [
                   meta: param.meta,
                   detailUrl: param.detailUrl,
                   epProvider: episodeProvider(param),
-                  favorited: false,
                   statusMeta: const Text('Custom status line'),
                 ),
               ),
