@@ -3,10 +3,8 @@ import 'package:flutter_hooks/flutter_hooks.dart';
 import 'package:forui/forui.dart';
 import 'package:miru_alpha/miru_core/grpc_client.dart';
 import 'package:miru_alpha/ui/features/setting/desktop_proxy_dialog.dart';
-import 'package:miru_alpha/ui/features/setting/mobile_proxy_page.dart';
 import 'package:miru_alpha/utils/core/i18n.dart';
 import 'package:miru_alpha/miru_core/core.dart';
-import 'package:miru_alpha/utils/router/router_util.dart';
 import 'package:miru_alpha/utils/setting_dir_index.dart';
 import 'package:miru_alpha/ui/core/index.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
@@ -191,6 +189,7 @@ class SettingNetwork extends HookConsumerWidget {
               ),
           ],
         ),
+        // mobile: own page (MobileProxyPage)
         if (!isMobileLayout)
           SettingGroup(
             isMobileLayout: isMobileLayout,
@@ -231,33 +230,6 @@ class SettingNetwork extends HookConsumerWidget {
                       },
                     ),
                   ],
-                ),
-              ),
-            ],
-          )
-        else
-          FTileGroup(
-            label: Text('settings.proxy.name'.i18n),
-            children: [
-              FTile(
-                title: Text('settings.proxy.name'.i18n),
-                subtitle: Text('settings.proxy.information'.i18n),
-                onPress: () {
-                  Navigator.of(context)
-                      .push(RouterUtil.createRoute(MobileProxyPage()));
-                },
-              ),
-              FTile(
-                title: Text('settings.proxy.enable'.i18n),
-                suffix: FSwitch(
-                  value: isActivateProxy.value,
-                  onChange: (value) {
-                    isActivateProxy.value = value;
-                    MiruSettings.setSetting(
-                      SettingKey.proxyActivate,
-                      value.toString(),
-                    );
-                  },
                 ),
               ),
             ],

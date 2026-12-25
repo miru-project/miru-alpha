@@ -343,7 +343,7 @@ class SettingExtension extends HookConsumerWidget {
                     )
                   else
                     FTile(
-                      title: Text('extension.uninstall'.i18n),
+                      title: Text('common.remove'.i18n),
                       prefix: Icon(FLucideIcons.trash),
                       onPress: () {
                         showRepoRemoveDialog(context, ref, selected.value);

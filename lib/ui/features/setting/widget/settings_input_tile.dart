@@ -33,12 +33,10 @@ class SettingsInputTile extends StatelessWidget with FTileMixin {
   Widget build(BuildContext context) {
     if (isMobileLayout) {
       return FTile(
+        prefix: icon == null ? null : Icon(icon),
         title: Text(title.i18n),
         subtitle: subtitle == null ? null : Text(subtitle!.i18n),
-        details: Icon(
-          FLucideIcons.chevronsLeftRightEllipsis,
-          color: context.theme.colors.mutedForeground,
-        ),
+        suffix: const Icon(FLucideIcons.chevronRight),
         // A tile with its own tap action (the download directory's system
         // picker) owns the row — the type-a-path dialog is the fallback for
         // tiles without one.

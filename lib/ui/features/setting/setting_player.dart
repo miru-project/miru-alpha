@@ -375,31 +375,37 @@ class SettingPlayer extends HookConsumerWidget {
       children: [
         SettingGroup(
           isMobileLayout: isMobileLayout,
-          title: 'settings.player.name',
+          title: isMobileLayout
+              ? 'settings.landing.playing'
+              : 'settings.player.name',
           children: [
             SettingsRadiosTile(
               isMobileLayout: isMobileLayout,
               title: 'settings.player.seek_step.name',
-              subtitle: 'settings.player.seek_step.information',
+              subtitle: isMobileLayout
+                  ? 'settings.player.seek_step.touch'
+                  : 'settings.player.seek_step.information',
               value: '$step',
               radios: [for (final s in kPlayerSeekSteps) '$s'],
               onChanged: (value) =>
                   MiruSettings.setSettingSync(SettingKey.playerSeekStep, value),
             ),
-            SettingsToggleTile(
-              isMobileLayout: isMobileLayout,
-              title: 'settings.player.seek_feedback.name',
-              subtitle: 'settings.player.seek_feedback.information',
-              value: MiruSettings.getSettingSync<bool>(
-                SettingKey.playerSeekFeedback,
+            // keyboard seeks only
+            if (!isMobileLayout)
+              SettingsToggleTile(
+                title: 'settings.player.seek_feedback.name',
+                subtitle: 'settings.player.seek_feedback.information',
+                value: MiruSettings.getSettingSync<bool>(
+                  SettingKey.playerSeekFeedback,
+                ),
+                onChanged: (value) => MiruSettings.setSettingSync(
+                  SettingKey.playerSeekFeedback,
+                  value.toString(),
+                ),
               ),
-              onChanged: (value) => MiruSettings.setSettingSync(
-                SettingKey.playerSeekFeedback,
-                value.toString(),
-              ),
-            ),
           ],
         ),
+        if (isMobileLayout) const SizedBox(height: 16),
         SettingGroup(
           isMobileLayout: isMobileLayout,
           title: 'settings.player.subtitle.name',

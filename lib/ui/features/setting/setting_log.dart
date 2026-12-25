@@ -45,6 +45,7 @@ class SettingLog extends HookConsumerWidget {
             ),
           ],
         ),
+        if (isMobileLayout) const SizedBox(height: 16),
         SettingGroup(
           isMobileLayout: isMobileLayout,
           title: 'settings.logging.export.name',

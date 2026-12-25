@@ -185,7 +185,6 @@ class MiruSettings {
     SettingKey.downloadPath: "",
     SettingKey.downloadQuality: "",
     SettingKey.downloadConcurrent: "3",
-    SettingKey.hideMissingDownloads: "true",
     SettingKey.downloadNetworkPolicy: 'wifiOnly',
     SettingKey.mangaFitMode: "fitWidth",
     SettingKey.mangaCanvasBackground: "black",
@@ -569,10 +568,6 @@ class SettingKey {
   /// e.g. `1080p`. Empty means the sheet opens on the top quality.
   static const downloadQuality = 'DownloadQuality';
   static const downloadConcurrent = 'downloadConcurrent';
-  // When true (default), download entries whose file no longer exists on disk
-  // are hidden in the desktop download list unless the user expands "show
-  // missing" files.
-  static const hideMissingDownloads = 'hideMissingDownloads';
 
   /// The download network policy, stored as the
   /// [DownloadNetworkPolicy.name] (`wifiOnly` | `mobileOnly` | `both`).

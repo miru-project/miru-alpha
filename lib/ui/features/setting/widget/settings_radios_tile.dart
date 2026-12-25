@@ -108,6 +108,7 @@ class SettingsRadiosTile extends HookWidget with FTileMixin {
     }
     if (isMobileLayout) {
       return FSelectMenuTile(
+        prefix: icon == null ? null : Icon(icon),
         enabled: enabled,
         // `initial` seeds the tile's OWN notifier: without it the internal
         // selection starts empty, and — worse — the tile keeps its own

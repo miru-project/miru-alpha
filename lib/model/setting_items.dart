@@ -1,12 +1,12 @@
+/// Settings sections; each name is also a route under `/settings/general`.
 enum SideBarName {
   general,
+  appearance,
   extension,
   player,
-  network,
-  reader,
-  advanced,
-  about,
-  tracking,
   download,
+  proxy,
+  network,
+  advanced,
   developer,
 }

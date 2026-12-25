@@ -347,10 +347,24 @@
     "load_failed": "Failed to load tracking"
   },
   "settings": {
+    "landing": {
+      "repos": "Repositories",
+      "playback": "Playback & network",
+      "player": "Player",
+      "playing": "Playback",
+      "proxy": "Proxy",
+      "use_proxy": "Use proxy",
+      "off": "Off",
+      "logs": "Logs & crash reports",
+      "core": "Core connection",
+      "dev_tools": "Developer tools",
+      "colors": "Colors",
+      "lists": "Lists"
+    },
     "group_storage": "Download",
     "download_directory_information": "Where downloaded files are written",
     "network_policy_information": "Which connections downloads may use",
-    "preferred_quality_information": "The rung the download sheet preselects",
+    "preferred_quality_information": "Quality the download sheet starts on",
     "group_network": "Download network",
     "group_video": "Video downloads",
     "group_queue": "Queue",
@@ -403,10 +417,6 @@
         "name": "Auto Update",
         "information": "Automatically check for updates"
       },
-      "mobile_header_top": {
-        "name": "Mobile header always on top",
-        "information": "Make the app bar header always on top in mobile"
-      },
       "show_page_number": {
         "name": "Show page number",
         "information": "Show page number in Search / Latest"
@@ -444,27 +454,18 @@
       "violet": "Violet",
       "yellow": "Yellow"
     },
-    "general": {
-      "name": "General Settings",
-      "information": "Personalize your experience"
-    },
     "extension": {
-      "name": "Repo Settings",
-      "information": "repos"
+      "name": "Repo Settings"
     },
     "miru_core": {
-      "name": "Miru Core Settings",
-      "information": "network, download"
-    },
-    "watch": {
-      "name": "Watch Settings",
-      "information": "player, readers ..."
+      "name": "Miru Core Settings"
     },
     "player": {
       "name": "Player Settings",
       "seek_step": {
         "name": "Seek step",
-        "information": "Seconds the arrow keys jump per press"
+        "information": "Seconds the arrow keys jump per press",
+        "touch": "Seconds a double tap jumps"
       },
       "seek_feedback": {
         "name": "Seek feedback",
@@ -578,7 +579,6 @@
     },
     "proxy": {
       "name": "Setting Proxy",
-      "information": "select proxy",
       "select": "Select",
       "add_proxy": "Add Proxy",
       "proxy_settings": "Proxy Settings",
@@ -589,16 +589,13 @@
     "download_directory": "Download Directory",
     "select_download_directory": "Please select a target directory for your downloads. On Android, this will use the Storage Access Framework.",
     "select_directory": "Select Directory",
-    "download_information": "Storage, network, quality and concurrency",
     "network_policy": "Download network",
     "preferred_quality": "Preferred quality",
-    "preferred_quality_unset": "Always ask — the sheet opens at the top rung",
+    "preferred_quality_unset": "Always ask",
     "policy_wifi_only": "Wi-Fi only",
     "policy_mobile_only": "Mobile data only",
     "policy_both": "Wi-Fi & mobile data",
     "download_directory_unset": "Not set — downloads fall back to the app directory",
-    "hide_missing_downloads": "Hide missing downloads",
-    "hide_missing_downloads_hint": "Entries whose file is no longer on disk are hidden until you expand them",
     "update": {
       "idle": "Updates",
       "check_now": "Check for updates",
@@ -638,7 +635,6 @@
     },
     "logging": {
       "name": "Logging & Crash",
-      "information": "Export logs and capture crashes",
       "capture": {
         "name": "Crash Capture"
       },

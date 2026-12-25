@@ -68,19 +68,37 @@ class RouterUtil {
   static Route<void> createRoute(Widget page) {
     return PageRouteBuilder(
       pageBuilder: (context, animation, secondaryAnimation) => page,
-      transitionsBuilder: (context, animation, secondaryAnimation, child) {
-        const begin = Offset(1.0, 0.0);
-        const end = Offset.zero;
-        final tween = Tween(
-          begin: begin,
-          end: end,
-        ).chain(CurveTween(curve: Curves.ease));
-        final offsetAnimation = animation.drive(tween);
-
-        return SlideTransition(position: offsetAnimation, child: child);
-      },
+      transitionsBuilder: _slideIn,
     );
   }
+
+  /// Phone: slides in like [createRoute]; desktop: instant.
+  static Page _sectionPage({
+    required BuildContext context,
+    required Widget child,
+    required GoRouterState state,
+  }) => DeviceUtil.isMobileLayout(context)
+      ? CustomTransitionPage<void>(
+          key: state.pageKey,
+          transitionsBuilder: _slideIn,
+          child: child,
+        )
+      : noTransitionPage(state: state, child: child);
+
+  static Widget _slideIn(
+    BuildContext context,
+    Animation<double> animation,
+    Animation<double> secondaryAnimation,
+    Widget child,
+  ) => SlideTransition(
+    position: animation.drive(
+      Tween(
+        begin: const Offset(1, 0),
+        end: Offset.zero,
+      ).chain(CurveTween(curve: Curves.ease)),
+    ),
+    child: child,
+  );
 
   /// Reads the optional `?type=` query parameter used by the history / favorite
   /// list routes and converts it into an [ExtensionType] filter.
@@ -212,7 +230,8 @@ class RouterUtil {
                             // The hub's slot-card backlog figure deep-links
                             // here with `?scrollTo=<batchId>`; the queue
                             // opens already positioned at that batch.
-                            initialScrollTo: state.uri.queryParameters['scrollTo'],
+                            initialScrollTo:
+                                state.uri.queryParameters['scrollTo'],
                           ),
                         ),
                       ),
@@ -364,7 +383,8 @@ class RouterUtil {
                     if (item != SideBarName.general)
                       GoRoute(
                         path: item.name,
-                        pageBuilder: (context, state) => noTransitionPage(
+                        pageBuilder: (context, state) => _sectionPage(
+                          context: context,
                           state: state,
                           child: SettingPage(selected: item),
                         ),

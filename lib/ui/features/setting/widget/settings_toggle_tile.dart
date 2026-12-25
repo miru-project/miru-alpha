@@ -34,6 +34,7 @@ class SettingsToggleTile extends HookWidget with FTileMixin {
       // The tile's own onPress would steal the switch's taps before the FSwitch
       // sees them, so the parent stays inert and the switch owns the gesture.
       return FTile(
+        prefix: icon == null ? null : Icon(icon),
         title: Text(title.i18n),
         subtitle: subtitle == null ? null : Text(subtitle!.i18n),
         suffix: FSwitch(

@@ -3,6 +3,7 @@ import 'package:forui/forui.dart';
 import 'package:fvp/fvp.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
 import 'package:miru_alpha/provider/watch/video_player_provider.dart';
+import 'package:miru_alpha/utils/store/miru_settings.dart';
 import 'package:miru_alpha/utils/core/log.dart';
 import 'package:miru_alpha/ui/core/core/outline_text.dart';
 import 'package:miru_alpha/ui/features/watch/video_player/widget/player_overlay_atoms.dart';
@@ -52,6 +53,9 @@ class MobileGestureOverlay extends HookConsumerWidget {
     // [PlayerSeekBurst] so every double-tap replays the animation even in
     // the same direction.
     final seekBurst = useState<({bool forward, int stamp})?>(null);
+    final seekStep = MiruSettings.getSettingSync<int>(
+      SettingKey.playerSeekStep,
+    );
     final c = ref.read(vidPr.notifier);
     final duration = ref.watch(vidPr.select((s) => s.duration));
     final position = ref.watch(vidPr.select((s) => s.position));
@@ -131,13 +135,13 @@ class MobileGestureOverlay extends HookConsumerWidget {
             final dx = details.localPosition.dx;
             final width = MediaQuery.of(context).size.width / 3;
             if (dx < width) {
-              c.seek(position - const Duration(seconds: 10));
+              c.seek(position - Duration(seconds: seekStep));
               seekBurst.value = (
                 forward: false,
                 stamp: DateTime.now().microsecondsSinceEpoch,
               );
             } else if (dx > width * 2) {
-              c.seek(position + const Duration(seconds: 10));
+              c.seek(position + Duration(seconds: seekStep));
               seekBurst.value = (
                 forward: true,
                 stamp: DateTime.now().microsecondsSinceEpoch,
@@ -240,6 +244,7 @@ class MobileGestureOverlay extends HookConsumerWidget {
             child: PlayerSeekBurst(
               key: ValueKey(seekBurst.value!.stamp),
               forward: seekBurst.value!.forward,
+              seconds: seekStep,
             ),
           ),
       ],

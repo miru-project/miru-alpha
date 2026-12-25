@@ -273,6 +273,20 @@
     "login": "登录"
   },
   "settings": {
+    "landing": {
+      "repos": "扩展仓库",
+      "playback": "播放与网络",
+      "player": "播放器",
+      "playing": "播放",
+      "proxy": "代理",
+      "use_proxy": "使用代理",
+      "off": "关闭",
+      "logs": "日志与崩溃报告",
+      "core": "核心连接",
+      "dev_tools": "开发者工具",
+      "colors": "颜色",
+      "lists": "列表"
+    },
     "group_storage": "下载",
     "download_directory_information": "下载文件的存储位置",
     "network_policy_information": "下载可使用的网络",
@@ -329,10 +343,6 @@
         "name": "自动更新",
         "information": "自动检查更新"
       },
-      "mobile_header_top": {
-        "name": "移动端标题始终置顶",
-        "information": "使移动端应用栏标题始终置顶"
-      },
       "show_page_number": {
         "name": "显示页码",
         "information": "在搜索/最新中显示页码"
@@ -370,27 +380,18 @@
       "violet": "紫罗兰",
       "yellow": "黄色"
     },
-    "general": {
-      "name": "通用设置",
-      "information": "个性化您的体验"
-    },
     "extension": {
-      "name": "仓库设置",
-      "information": "仓库"
+      "name": "仓库设置"
     },
     "miru_core": {
-      "name": "Miru 核心设置",
-      "information": "网络, 下载"
-    },
-    "watch": {
-      "name": "观看设置",
-      "information": "播放器设置, 阅读器 ..."
+      "name": "Miru 核心设置"
     },
     "player": {
       "name": "播放器设置",
       "seek_step": {
         "name": "快进步长",
-        "information": "方向键每次跳转的秒数"
+        "information": "方向键每次跳转的秒数",
+        "touch": "双击时跳转的秒数"
       },
       "seek_feedback": {
         "name": "跳转提示",
@@ -504,7 +505,6 @@
     },
     "proxy": {
       "name": "设置代理",
-      "information": "选择代理",
       "select": "选择",
       "add_proxy": "添加代理",
       "proxy_settings": "代理设置",
@@ -515,16 +515,13 @@
     "download_directory": "下载目录",
     "select_download_directory": "请选择下载保存的目录。在 Android 上，这将使用存储访问框架。",
     "select_directory": "选择目录",
-    "download_information": "存储、网络、画质与并发",
     "network_policy": "下载网络",
     "preferred_quality": "首选画质",
-    "preferred_quality_unset": "总是询问 — 打开下载面板时选最高画质",
+    "preferred_quality_unset": "总是询问",
     "policy_wifi_only": "仅 Wi-Fi",
     "policy_mobile_only": "仅移动数据",
     "policy_both": "Wi-Fi 与移动数据",
     "download_directory_unset": "未设置 — 将使用应用目录",
-    "hide_missing_downloads": "隐藏缺失的下载",
-    "hide_missing_downloads_hint": "文件已不在磁盘上的条目将被隐藏，展开后可见",
     "update": {
       "idle": "更新",
       "check_now": "检查更新",
@@ -564,7 +561,6 @@
     },
     "logging": {
       "name": "Logging & Crash",
-      "information": "Export logs and capture crashes",
       "capture": {
         "name": "Crash Capture"
       },
