@@ -1,6 +1,7 @@
 import 'dart:math' as math;
 
 import 'package:flutter/rendering.dart';
+import 'package:flutter/scheduler.dart';
 import 'package:flutter_hooks/flutter_hooks.dart';
 import 'package:forui/forui.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
@@ -69,13 +70,10 @@ class MobileDetailSilverlist extends HookConsumerWidget {
     final reversed = useState(
       MiruSettings.getSetting<bool>(SettingKey.detailNewestFirst) ?? false,
     );
-    EpisodeFilter home() => EpisodeFilter.ranges(urls.length) == 0
-        ? EpisodeFilter.none
-        // A long list opens on the stretch the user is in.
-        : EpisodeFilter.range((current ?? 0) ~/ EpisodeFilter.size);
-    final chosen = useState<EpisodeFilter?>(null);
-    final filter = chosen.value ?? home();
+    final chosen = useState<EpisodeKind?>(null);
+    final kind = chosen.value;
     final headingKey = useMemoized(GlobalKey.new);
+    final position = Scrollable.of(context).position;
 
     final episodes = EpisodeBatchList(
       detail: detail,
@@ -105,7 +103,7 @@ class MobileDetailSilverlist extends HookConsumerWidget {
               video: episodes.isVideo,
             );
             if (picked == null || picked == group) return;
-            // Another list: its own range, not this one's filter.
+            // Another list: not this one's filter.
             chosen.value = null;
             shared.setEpGroup(picked);
           },
@@ -134,7 +132,7 @@ class MobileDetailSilverlist extends HookConsumerWidget {
           : empty;
     }
 
-    final saved = filter.kind == EpisodeKind.downloaded
+    final saved = kind == EpisodeKind.downloaded
         ? {
             for (final r
                 in ref.watch(detailDownloadsProvider(episodes.ref)).value ??
@@ -143,45 +141,48 @@ class MobileDetailSilverlist extends HookConsumerWidget {
           }
         : const <String>{};
     // Places in the story, first to last.
-    List<int> places(EpisodeFilter filter) => [
+    List<int> places(EpisodeKind? kind) => [
       for (var at = 0; at < story.length; at++)
-        if (switch (filter) {
-          EpisodeFilter(kind: EpisodeKind.unseen) =>
-            switch (rows[urls[story[at]].url]) {
-              final h? => !isHistoryFinished(h),
-              null => true,
-            },
-          EpisodeFilter(kind: EpisodeKind.downloaded) => saved.contains(
+        if (switch (kind) {
+          EpisodeKind.unseen => switch (rows[urls[story[at]].url]) {
+            final h? => !isHistoryFinished(h),
+            null => true,
+          },
+          EpisodeKind.downloaded => saved.contains(
             episodes.target(group, story[at]).key,
           ),
-          EpisodeFilter(:final range?) => at ~/ EpisodeFilter.size == range,
-          _ => true,
+          null => true,
         })
           at,
     ];
-    List<int> shownFor(EpisodeFilter filter) =>
-        reversed.value ? places(filter).reversed.toList() : places(filter);
-    final shown = shownFor(filter);
+    List<int> shownFor(EpisodeKind? kind) =>
+        reversed.value ? places(kind).reversed.toList() : places(kind);
+    final shown = shownFor(kind);
     final ordinals = !urls.every((e) => saysOwnNumber(e.name));
     final extent = FlatEpisodeRow.extentOf(context);
 
     final barred = EpisodeFilterBar.worthIt(urls.length);
 
+    /// Scroll offset with the first row right under the pinned bar.
+    double? listTop() {
+      final box = headingKey.currentContext?.findRenderObject();
+      if (box is! RenderBox || !box.hasSize) return null;
+      return RenderAbstractViewport.of(box).getOffsetToReveal(box, 0).offset +
+          box.size.height;
+    }
+
     /// Scrolls the list to its [row], under the pinned bar.
     void scrollTo(int row, {bool animate = true, bool onlyUp = false}) {
       WidgetsBinding.instance.addPostFrameCallback((_) {
-        final heading = headingKey.currentContext;
-        final box = heading?.findRenderObject();
-        if (heading == null || box is! RenderBox) return;
-        final position = Scrollable.of(heading).position;
-        final top = RenderAbstractViewport.of(box)
-            .getOffsetToReveal(box, 0)
-            .offset;
-        final to = (top + box.size.height + row * extent).clamp(
-          0.0,
-          position.maxScrollExtent,
-        );
+        final top = listTop();
+        if (top == null || !context.mounted) return;
+        final to = (top + row * extent).clamp(0.0, position.maxScrollExtent);
         if (onlyUp && position.pixels <= to) return;
+        // From far away only the last stretch is worth watching.
+        final run = 12 * extent;
+        if (animate && (to - position.pixels).abs() > run) {
+          position.jumpTo(to > position.pixels ? to - run : to + run);
+        }
         !animate || MediaQuery.disableAnimationsOf(context)
             ? position.jumpTo(to)
             : position.animateTo(
@@ -192,7 +193,45 @@ class MobileDetailSilverlist extends HookConsumerWidget {
       });
     }
 
-    void show(EpisodeFilter? next) {
+    // Which range the first row in sight belongs to.
+    final range = useValueNotifier(0);
+    final look = useRef<VoidCallback>(() {});
+    look.value = () {
+      final top = listTop();
+      if (top == null || shown.isEmpty || !position.hasContentDimensions) {
+        return;
+      }
+      // A short last range never reaches the top: the end counts as it.
+      final end =
+          position.pixels > top &&
+          position.pixels >= position.maxScrollExtent - 1;
+      final row = end
+          ? shown.length - 1
+          // More than half under the bar is gone.
+          : ((position.pixels - top) / extent + 0.5).floor();
+      range.value = EpisodeRange.of(shown[row.clamp(0, shown.length - 1)]);
+    };
+    useEffect(() {
+      void moved() {
+        // Dimensions can change in the middle of a layout.
+        if (SchedulerBinding.instance.schedulerPhase !=
+            SchedulerPhase.persistentCallbacks) {
+          look.value();
+        }
+      }
+
+      position.addListener(moved);
+      return () => position.removeListener(moved);
+    }, [position]);
+    // The rows themselves changed: order, filter, group.
+    useEffect(() {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (context.mounted) look.value();
+      });
+      return null;
+    }, [reversed.value, kind, urls, extent]);
+
+    void show(EpisodeKind? next) {
       context.theme.hapticFeedback.selectionClick();
       chosen.value = next;
     }
@@ -204,37 +243,50 @@ class MobileDetailSilverlist extends HookConsumerWidget {
           SliverPersistentHeader(
             pinned: true,
             delegate: EpisodeFilterBarDelegate(
-              (pinned) => EpisodeFilterBar(
-                count: urls.length,
-                video: episodes.isVideo,
-                filter: filter,
-                onFilter: (f) {
-                  show(f);
-                  // A new selection starts at its first row.
-                  scrollTo(0, animate: false, onlyUp: true);
-                },
-                current: current == null
-                    ? null
-                    : episodeNumber(urls[story[current]].name, current),
-                onCurrent: () {
-                  final at = home();
-                  show(at);
-                  // One row above it, so it reads as the middle of a list.
-                  scrollTo(math.max(0, shownFor(at).indexOf(current ?? 0) - 1));
-                },
-                onPlay: () => DetailResume(
-                  detail: detail,
-                  meta: meta,
-                  detailUrl: detailUrl,
-                  detailPr: detailPr,
-                ).playNext(context, ref),
-                pinned: pinned,
-                inset: horizontalInset,
+              (pinned) => ValueListenableBuilder(
+                valueListenable: range,
+                builder: (context, at, _) => EpisodeFilterBar(
+                  count: urls.length,
+                  video: episodes.isVideo,
+                  kind: kind,
+                  onKind: (k) {
+                    show(k);
+                    // A new selection starts at its first row.
+                    scrollTo(0, animate: false, onlyUp: true);
+                  },
+                  range: kind == null ? at : null,
+                  onRange: (i) {
+                    show(null);
+                    scrollTo(
+                      shownFor(null).indexWhere((p) => EpisodeRange.of(p) == i),
+                      animate: false,
+                    );
+                  },
+                  reversed: reversed.value,
+                  current: current == null
+                      ? null
+                      : episodeNumber(urls[story[current]].name, current),
+                  onCurrent: () {
+                    show(null);
+                    // One row above it, so it reads as the middle of a list.
+                    scrollTo(
+                      math.max(0, shownFor(null).indexOf(current ?? 0) - 1),
+                    );
+                  },
+                  onPlay: () => DetailResume(
+                    detail: detail,
+                    meta: meta,
+                    detailUrl: detailUrl,
+                    detailPr: detailPr,
+                  ).playNext(context, ref),
+                  pinned: pinned,
+                  inset: horizontalInset,
+                ),
               ),
             ),
           ),
         if (shown.isEmpty)
-          SliverToBoxAdapter(child: EpisodeFilterEmpty(kind: filter.kind)),
+          SliverToBoxAdapter(child: EpisodeFilterEmpty(kind: kind)),
         SliverPadding(
           padding: EdgeInsets.symmetric(
             horizontal: horizontalInset - kFlatRowInset,

@@ -156,6 +156,12 @@ void main() {
       .first
       .item
       .name;
+  List<String?> lit(WidgetTester tester) => [
+    for (final p in tester.widgetList<EpisodeFilterPill>(
+      find.byType(EpisodeFilterPill),
+    ))
+      if (p.selected) p.label,
+  ];
   Future<void> tap(WidgetTester tester, Finder f) async {
     await tester.ensureVisible(f);
     await tester.pumpAndSettle();
@@ -164,10 +170,10 @@ void main() {
   }
 
   for (final newestFirst in [false, true]) {
-    testWidgets('opens on the range the reader is in; jump finds the row '
+    testWidgets('starts at the beginning; jump finds the row '
         '(source newest first: $newestFirst)', (tester) async {
       await pump(tester, newestFirst: newestFirst, read: {2: 9, 143: 24});
-      expect(first(tester), 'Chapter 101');
+      expect(first(tester), 'Chapter 1');
       expect(
         tester.widgetList(find.byType(MobileDetailTile)).length,
         lessThan(40),
@@ -181,9 +187,10 @@ void main() {
         find.ancestor(of: row(143), matching: find.byType(MobileDetailTile)),
       );
       expect(tile.current, isTrue);
+      expect(lit(tester), ['101–200']);
       // Play has scrolled away: it joins the pinned bar.
       expect(find.text('Ch 143').hitTestable(), findsOneWidget);
-      expect(pill('Unread').hitTestable(), findsOneWidget);
+      expect(pill('101–200').hitTestable(), findsOneWidget);
       final top = tester.getRect(find.byType(MobileDetailTile).first).top;
       expect(top, lessThan(900));
       expect(tile.idx, newestFirst ? 145 : 142, reason: 'source index');
@@ -195,17 +202,63 @@ void main() {
     expect(first(tester), 'Chapter 1');
     await tap(tester, pill('Unread'));
     expect(first(tester), 'Chapter 3');
+    expect(lit(tester), ['Unread'], reason: 'one lit chip at a time');
     await tap(tester, pill('Downloaded'));
     expect(find.byType(MobileDetailTile), findsOneWidget);
     expect(row(250), findsOneWidget);
     await tap(tester, pill('201–288'));
-    expect(first(tester), 'Chapter 201');
-    // From deep in the list, a new range starts at its first row.
-    await tester.drag(row(203), const Offset(0, -700));
-    await tester.pumpAndSettle();
-    expect(row(201), findsNothing);
+    expect(row(201).hitTestable(), findsOneWidget);
+    expect(lit(tester), ['201–288']);
     await tap(tester, pill('1–100'));
     expect(row(1).hitTestable(), findsOneWidget);
+  });
+
+  testWidgets('scrolling on past 100 lights the next range', (tester) async {
+    await pump(tester);
+    expect(lit(tester), ['1–100']);
+    final list = tester
+        .state<ScrollableState>(find.byType(Scrollable).first)
+        .position;
+    await tap(tester, pill('101–200'));
+    final edge = list.pixels;
+    expect(lit(tester), ['101–200']);
+    // the rows before it are still there: one list
+    list.jumpTo(edge - 60);
+    await tester.pumpAndSettle();
+    expect(row(100).hitTestable(), findsOneWidget);
+    expect(row(101).hitTestable(), findsOneWidget);
+    expect(lit(tester), ['1–100']);
+    await tester.drag(row(103), const Offset(0, -140));
+    await tester.pumpAndSettle();
+    expect(lit(tester), ['101–200']);
+    // the end lights the last one, and its chip has slid into sight
+    list.jumpTo(list.maxScrollExtent);
+    await tester.pumpAndSettle();
+    expect(row(288).hitTestable(), findsOneWidget);
+    expect(lit(tester), ['201–288']);
+    expect(pill('201–288').hitTestable(), findsOneWidget);
+  });
+
+  testWidgets('a short last range is reached at the end', (tester) async {
+    await pump(tester, count: 203);
+    await tap(tester, pill('201–203'));
+    expect(row(203).hitTestable(), findsOneWidget);
+    expect(lit(tester), ['201–203']);
+  });
+
+  testWidgets('last first: the ranges run the same way', (tester) async {
+    await pump(tester);
+    await tester.tap(find.byIcon(FLucideIcons.arrowDown01));
+    await tester.pumpAndSettle();
+    expect(first(tester), 'Chapter 288');
+    expect(lit(tester), ['201–288']);
+    expect(
+      tester.getCenter(pill('201–288')).dx,
+      lessThan(tester.getCenter(pill('101–200')).dx),
+    );
+    await tap(tester, pill('101–200'));
+    expect(row(200).hitTestable(), findsOneWidget);
+    expect(lit(tester), ['101–200']);
   });
 
   testWidgets('order is remembered', (tester) async {

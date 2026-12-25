@@ -1,3 +1,5 @@
+import 'package:flutter/rendering.dart';
+import 'package:flutter_hooks/flutter_hooks.dart';
 import 'package:forui/forui.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:miru_alpha/ui/core/scaffold/page_gutter.dart';
@@ -6,15 +8,18 @@ import 'package:miru_alpha/ui/features/detail/widget/episode/episode_filter_pill
 import 'package:miru_alpha/utils/core/i18n.dart';
 
 /// Ways through a list of some length: to where the user is, Unread,
-/// Downloaded, a hundred at a time. Stays on screen while the list scrolls;
+/// Downloaded, a hundred at a time (lit: the one on screen). Stays on screen while the list scrolls;
 /// then Play, which has scrolled away, joins it.
-class EpisodeFilterBar extends StatelessWidget {
+class EpisodeFilterBar extends HookWidget {
   const EpisodeFilterBar({
     super.key,
     required this.count,
     required this.video,
-    required this.filter,
-    required this.onFilter,
+    required this.kind,
+    required this.onKind,
+    required this.range,
+    required this.onRange,
+    required this.reversed,
     required this.current,
     required this.onCurrent,
     required this.onPlay,
@@ -24,8 +29,17 @@ class EpisodeFilterBar extends StatelessWidget {
 
   final int count;
   final bool video;
-  final EpisodeFilter filter;
-  final ValueChanged<EpisodeFilter> onFilter;
+  final EpisodeKind? kind;
+  final ValueChanged<EpisodeKind?> onKind;
+
+  /// The range scrolled to; null while [kind] narrows the list.
+  final int? range;
+
+  /// Jumps to a range.
+  final ValueChanged<int> onRange;
+
+  /// Last episode first; the ranges follow.
+  final bool reversed;
 
   /// Number of the episode to continue with; null when nothing was opened.
   final String? current;
@@ -47,6 +61,36 @@ class EpisodeFilterBar extends StatelessWidget {
   Widget build(BuildContext context) {
     final colors = context.theme.colors;
     final current = this.current;
+    final scroll = useScrollController();
+    final lit = useMemoized(GlobalKey.new);
+    final before = usePrevious(range);
+    // Slides the lit range into sight as the list moves on.
+    useEffect(() {
+      if (range == null || before == null || before == range) return null;
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        final box = lit.currentContext?.findRenderObject();
+        if (box == null || !scroll.hasClients) return;
+        final view = RenderAbstractViewport.of(box);
+        const margin = 12.0;
+        final last = view.getOffsetToReveal(box, 0).offset - margin;
+        final first = view.getOffsetToReveal(box, 1).offset + margin;
+        final at = scroll.offset;
+        final to = (at < first ? first : (at > last ? last : at)).clamp(
+          0.0,
+          scroll.position.maxScrollExtent,
+        );
+        if (to == at) return;
+        MediaQuery.disableAnimationsOf(context)
+            ? scroll.jumpTo(to)
+            : scroll.animateTo(
+                to,
+                duration: const Duration(milliseconds: 200),
+                curve: Curves.easeOutCubic,
+              );
+      });
+      return null;
+    }, [range]);
+    final ranges = [for (var i = 0; i < EpisodeRange.count(count); i++) i];
     return DecoratedBox(
       decoration: BoxDecoration(
         color: colors.background,
@@ -61,6 +105,7 @@ class EpisodeFilterBar extends StatelessWidget {
           children: [
             Expanded(
               child: SingleChildScrollView(
+                controller: scroll,
                 scrollDirection: Axis.horizontal,
                 padding: EdgeInsets.symmetric(horizontal: inset),
                 child: Row(
@@ -76,14 +121,17 @@ class EpisodeFilterBar extends StatelessWidget {
                       video
                           ? 'detail.batch_unwatched'.i18n
                           : 'detail.batch_unread'.i18n,
-                      const .kind(.unseen),
+                      .unseen,
                     ),
-                    _pill('media.downloaded'.i18n, const .kind(.downloaded)),
-                    for (var i = 0; i < EpisodeFilter.ranges(count); i++)
-                      _pill(
-                        '${i * EpisodeFilter.size + 1}–'
-                        '${((i + 1) * EpisodeFilter.size).clamp(0, count)}',
-                        .range(i),
+                    _pill('media.downloaded'.i18n, .downloaded),
+                    for (final i in reversed ? ranges.reversed : ranges)
+                      EpisodeFilterPill(
+                        key: i == range ? lit : null,
+                        label:
+                            '${i * EpisodeRange.size + 1}–'
+                            '${((i + 1) * EpisodeRange.size).clamp(0, count)}',
+                        selected: i == range,
+                        onPress: () => onRange(i),
                       ),
                   ],
                 ),
@@ -110,12 +158,12 @@ class EpisodeFilterBar extends StatelessWidget {
     );
   }
 
-  Widget _pill(String label, EpisodeFilter value) {
-    final on = filter == value;
+  Widget _pill(String label, EpisodeKind value) {
+    final on = kind == value;
     return EpisodeFilterPill(
       label: label,
       selected: on,
-      onPress: () => onFilter(on ? EpisodeFilter.none : value),
+      onPress: () => onKind(on ? null : value),
     );
   }
 }
@@ -124,7 +172,7 @@ class EpisodeFilterBar extends StatelessWidget {
 class EpisodeFilterBarDelegate extends SliverPersistentHeaderDelegate {
   const EpisodeFilterBarDelegate(this.bar);
 
-  final EpisodeFilterBar Function(bool pinned) bar;
+  final Widget Function(bool pinned) bar;
 
   @override
   double get maxExtent => EpisodeFilterBar.extent;
