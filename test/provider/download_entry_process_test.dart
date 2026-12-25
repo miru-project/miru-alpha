@@ -878,7 +878,8 @@ void main() {
         title: 'Broken--Ep 01',
         status: proto.DownloadStatus.FAILED,
         detailUrl: 'd-1',
-        url: 'https://cdn/expired.m3u8',
+        url: 'https://cdn/expired.mp4',
+        mediaType: proto.DownloadMediaType.mp4,
         error: 'Link expired',
       );
       final harness = await _pumpProvider(tester);
@@ -891,7 +892,7 @@ void main() {
       // queue never shows the stale row beside its replacement.
       expect(FakeDownloadService.cancelledTaskIds, [5]);
       final req = FakeDownloadService.downloadRequests.single;
-      expect(req.url, 'https://cdn/expired.m3u8');
+      expect(req.url, 'https://cdn/expired.mp4');
       expect(req.detailUrl, 'd-1');
     });
 
@@ -903,7 +904,8 @@ void main() {
           title: 'Broken--Ep 02',
           status: proto.DownloadStatus.FAILED,
           detailUrl: '',
-          url: 'https://cdn/expired2.m3u8',
+          url: 'https://cdn/expired2.mp4',
+          mediaType: proto.DownloadMediaType.mp4,
           error: 'Link expired',
         );
         FakeDownloadService.seedHistoryRow(
@@ -927,6 +929,58 @@ void main() {
         expect(req.detailUrl, 'https://example.com/series/two');
       },
     );
+
+    testWidgets('converting with missing segments goes back for them', (
+      tester,
+    ) async {
+      final root = Directory.systemTemp.createTempSync('miru_repair');
+      addTearDown(() => root.deleteSync(recursive: true));
+      MiruSettings.setSettingSync(SettingKey.downloadPath, root.path);
+      addTearDown(
+        () => MiruSettings.setSettingSync(SettingKey.downloadPath, ''),
+      );
+      FakeDownloadService.seedRow(
+        9,
+        title: 'Gap--Ep 01',
+        status: proto.DownloadStatus.CONVERTING,
+        detailUrl: 'd-1',
+        progress: 3,
+        total: 3,
+      );
+      final harness = await _pumpProvider(tester);
+
+      await harness.async(() async {
+        for (var i = 0; i < 60; i++) {
+          if (FakeDownloadService.resumedTaskIds.isNotEmpty) return;
+          await Future<void>.delayed(const Duration(milliseconds: 50));
+        }
+      });
+
+      expect(FakeDownloadService.resumedTaskIds, [9]);
+      expect(_row(9).status, proto.DownloadStatus.DOWNLOADING);
+    });
+
+    testWidgets('retry of an HLS task resumes it and keeps its segments', (
+      tester,
+    ) async {
+      FakeDownloadService.seedRow(
+        7,
+        title: 'Broken--Ep 03',
+        status: proto.DownloadStatus.FAILED,
+        detailUrl: 'd-1',
+        progress: 90,
+      );
+      final harness = await _pumpProvider(tester);
+
+      await harness.async(() async {
+        await harness.notifier.retryFailedTask(_row(7));
+      });
+
+      // A cancel deletes the segment folder and downloads all 100 again.
+      expect(FakeDownloadService.resumedTaskIds, [7]);
+      expect(FakeDownloadService.cancelledTaskIds, isEmpty);
+      expect(FakeDownloadService.downloadRequests, isEmpty);
+    });
 
     testWidgets('retrying a task that is not failed does nothing', (
       tester,

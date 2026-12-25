@@ -47,6 +47,9 @@ class DownloadNotifier extends _$DownloadNotifier {
   StreamSubscription<NetworkType>? _networkSubscription;
   final Set<String> _processedTasks = {};
 
+  /// Repair rounds used per task key, see [_repairSegments].
+  final Map<String, int> _segmentRepairs = {};
+
   /// User-defined task order from drag reordering. Preserved across stream
   /// updates so progress ticks never reset the visual order.
   List<int> _userOrderedTaskIds = [];
@@ -465,7 +468,11 @@ class DownloadNotifier extends _$DownloadNotifier {
             'reason': errorInfo,
           }),
         );
-        _cleanupTempFiles(task);
+        // The segments of a failed HLS task stay: Retry downloads only what
+        // is missing. Cancelling or removing the task deletes them.
+        if (task.mediaType != proto.DownloadMediaType.hls) {
+          _cleanupTempFiles(task);
+        }
       }
 
       if (task.status == proto.DownloadStatus.COMPLETED &&
@@ -719,17 +726,11 @@ class DownloadNotifier extends _$DownloadNotifier {
         }
       }
 
-      // Guard against converting an incomplete segment list: a short but
-      // self-consistent list would "succeed" and mark a truncated video
-      // COMPLETED. Fail loudly instead so the user can resume/retry.
+      // Guard against converting an incomplete or damaged segment list: a
+      // short but self-consistent list would "succeed" and mark a truncated
+      // video COMPLETED. The catch below downloads the gaps again.
       if (isHls) {
-        final problem = await DownloadUtils.validateHlsSegments(
-          segments,
-          download.total,
-        );
-        if (problem != null) {
-          throw Exception(problem);
-        }
+        await DownloadUtils.requireReadableSegments(segments, download.total);
       }
 
       await DownloadUtils.processFinishedDownload(
@@ -744,12 +745,17 @@ class DownloadNotifier extends _$DownloadNotifier {
         epKey: download.key,
       );
 
+      _segmentRepairs.remove(key);
       showSimpleToast(
         'download.finished_toast'.i18n.fill({'title': download.title}),
       );
 
       await _refreshHistory();
     } catch (e) {
+      if (e is BrokenSegmentsException && await _repairSegments(download, e)) {
+        return;
+      }
+      _segmentRepairs.remove(key);
       logger.severe("Failed to process download: $e");
       // Surface a user-visible error toast so a failed FFmpeg conversion is
       // not silent (previously the process crashed before this point).
@@ -776,6 +782,41 @@ class DownloadNotifier extends _$DownloadNotifier {
       // Remove from _processedTasks so the user can retry by hitting Resume.
       _processedTasks.remove(key);
     }
+  }
+
+  /// How often one download may go back for damaged segments. A segment that
+  /// is still broken after that is broken at the source.
+  static const int _maxSegmentRepairs = 2;
+
+  /// Sends a task with missing or damaged segments back to the backend, which
+  /// downloads only those and returns to CONVERTING. False when the task has
+  /// to fail instead.
+  Future<bool> _repairSegments(
+    proto.DownloadProgress download,
+    BrokenSegmentsException problem,
+  ) async {
+    final attempt = (_segmentRepairs[download.key] ?? 0) + 1;
+    if (attempt > _maxSegmentRepairs) return false;
+    if (await downloadNetworkBlocked()) return false;
+    _segmentRepairs[download.key] = attempt;
+    logger.warning(
+      'Repairing "${download.title}" (attempt $attempt): $problem',
+    );
+    try {
+      await MiruGrpcClient.downloadClient.resumeDownload(
+        proto.ResumeDownloadRequest()..taskId = download.taskId,
+      );
+    } catch (e) {
+      logger.severe('Failed to resume ${download.taskId} for repair: $e');
+      return false;
+    }
+    _processedTasks.remove(download.key);
+    if (!ref.mounted) return true;
+    _optimisticallyUpdateStatus(
+      download.taskId,
+      proto.DownloadStatus.DOWNLOADING,
+    );
+    return true;
   }
 
   /// The pure helpers live in `download_provider_helpers.dart`; these
@@ -1179,6 +1220,24 @@ class DownloadNotifier extends _$DownloadNotifier {
   /// queue next to its own replacement.
   Future<void> retryFailedTask(proto.DownloadProgress task) async {
     if (task.status != proto.DownloadStatus.FAILED) return;
+    if (task.mediaType == proto.DownloadMediaType.hls) {
+      // The backend reads the playlist again after a failure and keeps the
+      // segments that are fine, so a resume beats starting over.
+      if (await downloadNetworkBlocked()) return;
+      try {
+        await MiruGrpcClient.downloadClient.resumeDownload(
+          proto.ResumeDownloadRequest()..taskId = task.taskId,
+        );
+        _processedTasks.remove(task.key);
+        _optimisticallyUpdateStatus(
+          task.taskId,
+          proto.DownloadStatus.DOWNLOADING,
+        );
+        return;
+      } catch (e) {
+        logger.warning('Resume of ${task.taskId} failed, starting over: $e');
+      }
+    }
     // The progress row carries its detail url; the history lookup is only
     // the fallback for rows queued before the field reached the wire.
     final detailUrl = task.detailUrl.isNotEmpty

@@ -53,8 +53,32 @@ typedef DlnaStreamPosition = double Function(Pointer<Void>);
 typedef DlnaStreamCloseNative = Void Function(Pointer<Void> stream);
 typedef DlnaStreamClose = void Function(Pointer<Void>);
 
+typedef MergeCheckNative = Int32 Function(Pointer<Utf8> path);
+typedef MergeCheck = int Function(Pointer<Utf8> path);
+
+typedef MergeLastErrorNative = Int32 Function(Pointer<Utf8> buf, Int32 cap);
+typedef MergeLastError = int Function(Pointer<Utf8> buf, int cap);
+
+/// A failed merge, with FFmpeg's own reason.
+class MergeException implements Exception {
+  const MergeException(this.message, {this.badInput});
+
+  final String message;
+
+  /// Index of the segment FFmpeg could not read; null when the failure is
+  /// not tied to one segment (e.g. the output could not be written).
+  final int? badInput;
+
+  @override
+  String toString() => badInput == null
+      ? 'Merge failed: $message'
+      : 'Merge failed at segment $badInput: $message';
+}
+
 class FFMpegUtils {
   static late Start start;
+  static late MergeCheck _checkInput;
+  static late MergeLastError _lastError;
   static late DlnaStreamOpen streamOpen;
   static late DlnaStreamPump streamPump;
   static late DlnaStreamSeek streamSeek;
@@ -104,6 +128,12 @@ class FFMpegUtils {
       }
     }
     start = _lib.lookupFunction<StartNative, Start>('start');
+    _checkInput = _lib.lookupFunction<MergeCheckNative, MergeCheck>(
+      'merge_check_input',
+    );
+    _lastError = _lib.lookupFunction<MergeLastErrorNative, MergeLastError>(
+      'merge_last_error',
+    );
     _isInitialized = true;
     // The streaming API is newer than the merge API; a stale native lib
     // must not take the merge path down with it.
@@ -217,13 +247,48 @@ class FFMpegUtils {
       final inputFileNum = processFile.length;
       final result = start(inputFileNum, array);
       if (result != 0) {
-        throw Exception('Failed to combine videos: error code $result');
+        throw _mergeError(result);
       }
     } finally {
       for (var ptr in inputFilesUtf8) {
         calloc.free(ptr);
       }
       calloc.free(array);
+    }
+  }
+
+  static MergeException _mergeError(int code) {
+    const cap = 512;
+    final buf = calloc<Uint8>(cap);
+    try {
+      final badInput = _lastError(buf.cast<Utf8>(), cap);
+      final reason = buf.cast<Utf8>().toDartString();
+      return MergeException(
+        reason.isEmpty ? 'error code $code' : reason,
+        badInput: badInput < 0 ? null : badInput,
+      );
+    } finally {
+      calloc.free(buf);
+    }
+  }
+
+  /// Returns the [files] FFmpeg cannot open and read to the end, so they can
+  /// be downloaded again before a merge. Runs on a worker isolate.
+  static Future<List<String>> findUnreadable(List<String> files) =>
+      Isolate.run(() {
+        ensureInitialized();
+        return [
+          for (final file in files)
+            if (_isUnreadable(file)) file,
+        ];
+      });
+
+  static bool _isUnreadable(String file) {
+    final path = file.toNativeUtf8();
+    try {
+      return _checkInput(path) != 0;
+    } finally {
+      calloc.free(path);
     }
   }
 

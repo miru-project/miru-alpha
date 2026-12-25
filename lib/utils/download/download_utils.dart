@@ -6,6 +6,16 @@ import 'package:miru_alpha/utils/core/log.dart';
 import 'package:miru_alpha/miru_core/grpc_client.dart';
 import 'package:miru_alpha/miru_core/proto/proto.dart' as proto;
 
+/// Segments are missing or damaged; resuming the task downloads them again.
+class BrokenSegmentsException implements Exception {
+  const BrokenSegmentsException(this.message);
+
+  final String message;
+
+  @override
+  String toString() => message;
+}
+
 class DownloadUtils {
   static String filter(String path) {
     return path.replaceAll(RegExp(r'[<>:"/\\|?*\x00-\x1F]'), '').trim();
@@ -140,6 +150,42 @@ class DownloadUtils {
     return null;
   }
 
+  /// Every segment has to be readable before the merge starts: throws
+  /// [BrokenSegmentsException] when some are missing or damaged, after
+  /// deleting the damaged ones. The backend downloads exactly the segments
+  /// that are not on disk when the task is resumed.
+  static Future<void> requireReadableSegments(
+    List<String> segments,
+    int total,
+  ) async {
+    final problem = await validateHlsSegments(segments, total);
+    final broken = segments.isEmpty
+        ? const <String>[]
+        : await FFMpegUtils.findUnreadable(segments);
+    if (problem == null && broken.isEmpty) return;
+    if (broken.isNotEmpty && broken.length == segments.length) {
+      // Not damage but a format (or library) FFmpeg cannot handle here;
+      // downloading everything again would give the same files.
+      throw Exception('none of the ${segments.length} segments is readable');
+    }
+    await deleteSegments(broken);
+    throw BrokenSegmentsException(
+      problem ??
+          '${broken.length} damaged segments, first: '
+              '${p.basename(broken.first)}',
+    );
+  }
+
+  static Future<void> deleteSegments(Iterable<String> segments) async {
+    for (final segment in segments) {
+      try {
+        await File(segment).delete();
+      } on PathNotFoundException {
+        // Missing already: that is the gap the backend fills.
+      }
+    }
+  }
+
   static Future<void> processHLS({
     required String taskId,
     required List<String> segments,
@@ -150,7 +196,16 @@ class DownloadUtils {
 
     // Off the UI isolate: a 100+ segment merge takes seconds and a frozen
     // tile invites cancel taps that race this method's cleanup.
-    await FFMpegUtils.combineToMp4Async(segments, targetPath);
+    // Into a side file first: a failed merge must not leave a broken video
+    // under the final name in the user's folder.
+    final partialPath = '${p.withoutExtension(targetPath)}.part.mp4';
+    try {
+      await FFMpegUtils.combineToMp4Async(segments, partialPath);
+      await File(partialPath).rename(targetPath);
+    } catch (_) {
+      safeDeletePath(partialPath);
+      rethrow;
+    }
 
     // The status update MUST succeed before we delete the source segments.
     // If this call fails and we proceed to delete, the DB stays "Converting"
