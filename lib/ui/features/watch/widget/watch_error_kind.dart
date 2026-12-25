@@ -75,3 +75,7 @@ WatchErrorInfo classifyWatchError(Object error, StackTrace trace) {
     detail: '$error\n\n${trace.toString().split('\n').take(6).join('\n')}',
   );
 }
+
+/// What the details dialog shows and copies: the category, then the dump.
+String watchErrorDump(WatchErrorInfo info) =>
+    '${info.categoryLabel}\n\n${info.detail}';

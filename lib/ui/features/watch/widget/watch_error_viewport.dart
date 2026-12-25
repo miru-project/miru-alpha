@@ -6,6 +6,8 @@ import 'package:forui/forui.dart';
 import 'package:forui_hooks/forui_hooks.dart';
 import 'package:miru_alpha/miru_core/proto/generate/proto/extension_model.pb.dart'
     as pb_extension;
+import 'package:miru_alpha/ui/features/watch/video_player/widget/mobile_landscape_controls.dart';
+import 'package:miru_alpha/ui/features/watch/video_player/widget/player_theme.dart';
 import 'package:miru_alpha/ui/features/watch/widget/player_chrome_standins.dart';
 import 'package:miru_alpha/ui/features/watch/widget/watch_error_details_dialog.dart';
 import 'package:miru_alpha/utils/core/i18n.dart';
@@ -50,51 +52,54 @@ class WatchErrorViewport extends HookWidget {
     // LayoutBuilder, not MediaQuery.sizeOf: branch on the REAL canvas
     // constraints (the test harness resizes via setSurfaceSize, which does
     // not refresh view metrics — rule 27).
-    return LayoutBuilder(
-      builder: (context, constraints) {
-        final landscape = constraints.maxWidth > constraints.maxHeight;
-        final card = _InterruptionCard(
-          onRetry: onRetry,
-          mirrors: mirrors,
-          onSelectMirror: onSelectMirror,
-          categoryLabel: categoryLabel,
-          detailText: detailText,
-        );
-        return ClipRect(
-          child: Stack(
-            fit: StackFit.expand,
-            children: [
-              const ColoredBox(color: Color(0xFF0E0E0E)),
-              // The loaded player's scrim (per orientation) — the
-              // interruption card carries the error identity; the chrome
-              // stays the watch's.
-              PlayerChromeScrim(landscape: landscape),
-              SafeArea(
-                top: !landscape,
-                bottom: false,
-                child: landscape
-                    ? Column(
-                        children: [
-                          PlayerLandscapeHeaderStandIn(
-                            title: title,
-                            onBack: onBack,
-                          ),
-                          Expanded(child: Center(child: card)),
-                          const PlayerLandscapeDockStandIn(),
-                        ],
-                      )
-                    : Column(
-                        children: [
-                          PlayerTopBarStandIn(title: title, onBack: onBack),
-                          Expanded(child: Center(child: card)),
-                          const PlayerBottomBarStandIn(),
-                        ],
-                      ),
-              ),
-            ],
-          ),
-        );
-      },
+    return PlayerTheme(
+      child: LayoutBuilder(
+        builder: (context, constraints) {
+          final landscape = constraints.maxWidth > constraints.maxHeight;
+          final card = _InterruptionCard(
+            onRetry: onRetry,
+            mirrors: mirrors,
+            onSelectMirror: onSelectMirror,
+            categoryLabel: categoryLabel,
+            detailText: detailText,
+          );
+          return ClipRect(
+            child: Stack(
+              fit: StackFit.expand,
+              children: [
+                const ColoredBox(color: Color(0xFF0E0E0E)),
+                // The loaded player's scrim (per orientation) — the
+                // interruption card carries the error identity; the chrome
+                // stays the watch's.
+                PlayerChromeScrim(landscape: landscape),
+                Padding(
+                  padding: landscape
+                      ? landscapeInsets(context)
+                      : MediaQuery.paddingOf(context).copyWith(bottom: 0),
+                  child: landscape
+                      ? Column(
+                          children: [
+                            PlayerLandscapeHeaderStandIn(
+                              title: title,
+                              onBack: onBack,
+                            ),
+                            Expanded(child: Center(child: card)),
+                            const PlayerLandscapeDockStandIn(),
+                          ],
+                        )
+                      : Column(
+                          children: [
+                            PlayerTopBarStandIn(title: title, onBack: onBack),
+                            Expanded(child: Center(child: card)),
+                            const PlayerBottomBarStandIn(),
+                          ],
+                        ),
+                ),
+              ],
+            ),
+          );
+        },
+      ),
     );
   }
 }

@@ -1,6 +1,8 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:forui/forui.dart';
+import 'package:miru_alpha/ui/features/watch/video_player/widget/mobile_landscape_controls.dart';
 import 'package:miru_alpha/ui/features/watch/video_player/widget/player_overlay_atoms.dart';
+import 'package:miru_alpha/ui/features/watch/widget/watch_video_viewport.dart';
 import 'package:miru_alpha/utils/core/i18n.dart';
 
 /// The transient watch states' (loading / error) player chrome, built from
@@ -10,36 +12,32 @@ import 'package:miru_alpha/utils/core/i18n.dart';
 /// structure, same scrubber section, same chips and buttons; controls that
 /// cannot work without a stream render dimmed and inert.
 
-/// The loaded player's overlay scrim, per orientation (the landscape dock's
-/// gradient is stronger — reference mock + contrast review).
+/// Shade behind the header and the dock, eased so no edge shows on a bright
+/// picture; the middle stays clear. The bars take more of the short portrait
+/// canvas.
 class PlayerChromeScrim extends StatelessWidget {
   const PlayerChromeScrim({super.key, required this.landscape});
 
   final bool landscape;
 
+  static const _top = [0xCC, 0xB3, 0x80, 0x40, 0x14, 0x00];
+  static const _bottom = [0x00, 0x14, 0x40, 0x8C, 0xCC, 0xE0];
+
   @override
   Widget build(BuildContext context) {
+    final (top, bottom) = landscape ? (.36, .48) : (.46, .54);
     return DecoratedBox(
       decoration: BoxDecoration(
         gradient: LinearGradient(
           begin: Alignment.topCenter,
           end: Alignment.bottomCenter,
-          stops: landscape ? [0, 0.22, 0.5, 0.62, 1] : [0, 0.18, 0.5, 0.62, 1],
-          colors: landscape
-              ? [
-                  const Color(0xE6000000),
-                  const Color(0x80000000),
-                  const Color(0x1A000000),
-                  Colors.transparent,
-                  const Color(0xF2000000),
-                ]
-              : [
-                  const Color(0xB3000000),
-                  const Color(0x73000000),
-                  const Color(0x1A000000),
-                  Colors.transparent,
-                  const Color(0xE6000000),
-                ],
+          stops: [
+            for (var i = 0; i < 6; i++) top * i / 5,
+            for (var i = 0; i < 6; i++) 1 - bottom + bottom * i / 5,
+          ],
+          colors: [
+            for (final a in [..._top, ..._bottom]) Color.fromARGB(a, 0, 0, 0),
+          ],
         ),
       ),
     );
@@ -78,9 +76,7 @@ class PlayerTopBarStandIn extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Padding(
-      // The page's 16px gutter applies to the player chrome too (user
-      // directive) — the canvas itself stays full-bleed.
-      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
+      padding: const EdgeInsets.fromLTRB(4, 4, 4, 0),
       child: Row(
         children: [
           PlayerCircleButton(
@@ -88,36 +84,7 @@ class PlayerTopBarStandIn extends StatelessWidget {
             semanticLabel: 'common.back'.i18n,
             icon: const Icon(FLucideIcons.chevronLeft, size: 20),
           ),
-          Expanded(
-            child: Center(
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Text(
-                    'watch.now_playing'.i18n,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: const TextStyle(
-                      color: Colors.white,
-                      fontSize: 14,
-                      fontWeight: FontWeight.w600,
-                    ),
-                  ),
-                  const SizedBox(height: 2),
-                  Text(
-                    title,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: TextStyle(
-                      color: Colors.white.withAlpha(180),
-                      fontSize: 11,
-                      fontWeight: FontWeight.w500,
-                    ),
-                  ),
-                ],
-              ),
-            ),
-          ),
+          const Expanded(child: PortraitTitle()),
           // The loaded row's trailing cluster 1:1: auto-rotation toggle
           // (resting = the off glyph) then cast — both inert while no
           // stream plays.
@@ -125,15 +92,14 @@ class PlayerTopBarStandIn extends StatelessWidget {
             child: PlayerCircleButton(
               onPress: null,
               semanticLabel: '',
-              icon: const Icon(FLucideIcons.refreshCwOff, size: 18),
+              icon: const Icon(FLucideIcons.smartphone, size: 20),
             ),
           ),
           PlayerInertShell(
             child: PlayerCircleButton(
-              small: true,
               onPress: null,
               semanticLabel: '',
-              icon: const Icon(FLucideIcons.cast, size: 18),
+              icon: const Icon(FLucideIcons.cast, size: 20),
             ),
           ),
         ],
@@ -152,51 +118,25 @@ class PlayerBottomBarStandIn extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Padding(
-      padding: const EdgeInsets.fromLTRB(16, 0, 16, 6),
+      padding: const EdgeInsets.only(left: 16, right: 4),
       child: Column(
         children: [
-          SizedBox(
-            height: 16,
-            child: Center(
-              child: Container(
-                height: 4,
-                decoration: BoxDecoration(
-                  color: Colors.white.withAlpha(35),
-                  borderRadius: BorderRadius.circular(999),
-                ),
-              ),
-            ),
+          const Padding(
+            padding: EdgeInsets.only(right: 12),
+            child: SizedBox(height: 24, child: Center(child: StandInTrack())),
           ),
-          const SizedBox(height: 1),
           Row(
             children: [
-              Text(
-                '00:00 / --:--',
-                style: TextStyle(
-                  color: Colors.white.withAlpha(230),
-                  fontSize: 11,
-                  fontFeatures: const [FontFeature.tabularFigures()],
-                ),
-              ),
+              const PlayerTime('00:00 / --:--'),
               const Spacer(),
               PlayerInertShell(
                 child: PlayerMetaChip(label: '1.0x', onPress: () {}),
               ),
-              const SizedBox(width: 6),
-              PlayerInertShell(
-                child: FButton.icon(
-                  variant: .ghost,
+              const PlayerInertShell(
+                child: PlayerCircleButton(
                   onPress: null,
-                  style: .delta(
-                    iconContentStyle: .delta(
-                      padding: EdgeInsetsGeometryDelta.value(EdgeInsets.zero),
-                      constraints: const BoxConstraints(
-                        minWidth: 28,
-                        minHeight: 28,
-                      ),
-                    ),
-                  ),
-                  child: const Icon(FLucideIcons.maximize, size: 14),
+                  semanticLabel: '',
+                  icon: Icon(FLucideIcons.maximize, size: 20),
                 ),
               ),
             ],
@@ -214,53 +154,32 @@ class PlayerLandscapeHeaderStandIn extends StatelessWidget {
     super.key,
     required this.title,
     required this.onBack,
+    this.episodeName = '',
   });
 
   final String title;
+  final String episodeName;
   final VoidCallback onBack;
 
   @override
   Widget build(BuildContext context) {
     return Padding(
-      padding: const EdgeInsets.fromLTRB(10, 4, 6, 0),
+      padding: const EdgeInsets.fromLTRB(
+        kLandscapeButtonEdge,
+        8,
+        kLandscapeButtonEdge,
+        0,
+      ),
       child: Row(
         children: [
           PlayerCircleButton(
             onPress: onBack,
             semanticLabel: 'common.back'.i18n,
-            icon: const Icon(FLucideIcons.chevronLeft, size: 20),
+            icon: const Icon(FLucideIcons.chevronLeft, size: 24),
           ),
-          const SizedBox(width: 10),
+          const SizedBox(width: 4),
           Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Text(
-                  'watch.now_playing'.i18n,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: const TextStyle(
-                    color: Colors.white,
-                    fontSize: 16,
-                    fontWeight: FontWeight.w700,
-                  ),
-                ),
-                const SizedBox(height: 2),
-                Flexible(
-                  child: Text(
-                    title,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: TextStyle(
-                      color: Colors.white.withAlpha(180),
-                      fontSize: 12,
-                      fontWeight: FontWeight.w500,
-                    ),
-                  ),
-                ),
-              ],
-            ),
+            child: LandscapeTitle(title: title, episodeName: episodeName),
           ),
           // The loaded header's trailing cluster 1:1: auto-rotation (full
           // 44px rhythm in the dock header) then cast — both inert.
@@ -268,16 +187,14 @@ class PlayerLandscapeHeaderStandIn extends StatelessWidget {
             child: PlayerCircleButton(
               onPress: null,
               semanticLabel: '',
-              icon: const Icon(FLucideIcons.refreshCwOff, size: 18),
+              icon: const Icon(FLucideIcons.smartphone, size: 22),
             ),
           ),
-          const SizedBox(width: 2),
           PlayerInertShell(
             child: PlayerCircleButton(
-              small: true,
               onPress: null,
               semanticLabel: '',
-              icon: const Icon(FLucideIcons.cast, size: 18),
+              icon: const Icon(FLucideIcons.cast, size: 22),
             ),
           ),
         ],
@@ -294,67 +211,49 @@ class PlayerLandscapeDockStandIn extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Padding(
-      padding: const EdgeInsets.fromLTRB(10, 0, 10, 10),
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Row(
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        const Padding(
+          padding: EdgeInsets.symmetric(horizontal: kLandscapeEdge),
+          child: Row(
             children: [
-              Text(
-                '00:00',
-                style: TextStyle(
-                  color: Colors.white.withAlpha(230),
-                  fontSize: 11,
-                  fontFeatures: const [FontFeature.tabularFigures()],
-                ),
-              ),
-              const SizedBox(width: 8),
-              const Expanded(
+              PlayerTime('00:00'),
+              SizedBox(width: 12),
+              Expanded(
                 child: SizedBox(
-                  height: 16,
+                  height: 32,
                   child: Center(child: StandInTrack()),
                 ),
               ),
-              const SizedBox(width: 8),
-              Text(
-                '--:--',
-                style: TextStyle(
-                  color: Colors.white.withAlpha(180),
-                  fontSize: 11,
-                  fontFeatures: const [FontFeature.tabularFigures()],
-                ),
-              ),
+              SizedBox(width: 12),
+              PlayerTime('--:--'),
             ],
           ),
-          const SizedBox(height: 12),
-          Row(
+        ),
+        Padding(
+          padding: const EdgeInsets.only(
+            left: kLandscapeEdge,
+            right: kLandscapeButtonEdge,
+            bottom: 4,
+          ),
+          child: Row(
             children: [
-              PlayerInertShell(
-                child: PlayerCircleButton(
-                  onPress: null,
-                  semanticLabel: '',
-                  small: true,
-                  icon: const Icon(FLucideIcons.play, size: 14),
-                ),
-              ),
               const Spacer(),
               PlayerInertShell(
                 child: PlayerMetaChip(label: '1.0x', onPress: () {}),
               ),
-              const SizedBox(width: 6),
-              PlayerInertShell(
+              const PlayerInertShell(
                 child: PlayerCircleButton(
                   onPress: null,
                   semanticLabel: '',
-                  small: true,
-                  icon: const Icon(FLucideIcons.maximize, size: 14),
+                  icon: Icon(FLucideIcons.minimize, size: 22),
                 ),
               ),
             ],
           ),
-        ],
-      ),
+        ),
+      ],
     );
   }
 }

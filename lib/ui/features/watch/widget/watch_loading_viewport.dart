@@ -3,8 +3,11 @@ import 'dart:math' as math;
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_hooks/flutter_hooks.dart';
 import 'package:forui/forui.dart';
+import 'package:miru_alpha/ui/features/watch/video_player/widget/mobile_landscape_controls.dart';
 import 'package:miru_alpha/ui/features/watch/video_player/widget/player_overlay_atoms.dart';
+import 'package:miru_alpha/ui/features/watch/video_player/widget/player_theme.dart';
 import 'package:miru_alpha/ui/features/watch/widget/player_chrome_standins.dart';
+import 'package:miru_alpha/ui/features/watch/widget/watch_video_viewport.dart';
 import 'package:miru_alpha/utils/core/i18n.dart';
 import 'package:miru_alpha/utils/http/request.dart';
 
@@ -23,9 +26,13 @@ class WatchLoadingViewport extends HookWidget {
     required this.onBack,
     this.extensionName = '',
     this.extensionIcon,
+    this.episodeName = '',
   });
 
   final String title;
+
+  /// Named beside the show in landscape, where no page says it.
+  final String episodeName;
   final VoidCallback onBack;
 
   /// The resolving extension's display name — the subtitle names it
@@ -40,165 +47,159 @@ class WatchLoadingViewport extends HookWidget {
     // LayoutBuilder, not MediaQuery.sizeOf: branch on the REAL canvas
     // constraints (the test harness resizes via setSurfaceSize, which does
     // not refresh view metrics — rule 27).
-    return LayoutBuilder(
-      builder: (context, constraints) {
-        final landscape = constraints.maxWidth > constraints.maxHeight;
-        return ClipRect(
-          child: Stack(
-            fit: StackFit.expand,
-            children: [
-              const ColoredBox(color: Color(0xFF111215)),
-              // Ambient accent glow (radial, subtle presence).
-              IgnorePointer(
-                child: DecoratedBox(
-                  decoration: BoxDecoration(
-                    gradient: RadialGradient(
-                      radius: 0.9,
-                      colors: [primary.withAlpha(31), Colors.transparent],
+    return PlayerTheme(
+      child: LayoutBuilder(
+        builder: (context, constraints) {
+          final landscape = constraints.maxWidth > constraints.maxHeight;
+          return ClipRect(
+            child: Stack(
+              fit: StackFit.expand,
+              children: [
+                const ColoredBox(color: Color(0xFF111215)),
+                // Ambient accent glow (radial, subtle presence).
+                IgnorePointer(
+                  child: DecoratedBox(
+                    decoration: BoxDecoration(
+                      gradient: RadialGradient(
+                        radius: 0.9,
+                        colors: [primary.withAlpha(31), Colors.transparent],
+                      ),
                     ),
                   ),
                 ),
-              ),
-              // The ambient shimmer sweep over the whole canvas.
-              const IgnorePointer(child: _ShimmerSweep()),
-              // Top + bottom contrast scrims (the mock's h-28 / h-24 bands)
-              // — separate bands, not the loaded player's full-column
-              // gradient: the loading canvas has no video behind them.
-              const Positioned(
-                top: 0,
-                left: 0,
-                right: 0,
-                height: 112,
-                child: DecoratedBox(
-                  decoration: BoxDecoration(
-                    gradient: LinearGradient(
-                      begin: Alignment.topCenter,
-                      end: Alignment.bottomCenter,
-                      colors: [
-                        Color(0xD9000000),
-                        Color(0x80000000),
-                        Colors.transparent,
-                      ],
-                    ),
-                  ),
-                ),
-              ),
-              Positioned(
-                bottom: 0,
-                left: 0,
-                right: 0,
-                height: 96,
-                child: const DecoratedBox(
-                  decoration: BoxDecoration(
-                    gradient: LinearGradient(
-                      begin: Alignment.bottomCenter,
-                      end: Alignment.topCenter,
-                      colors: [
-                        Color(0xF2000000),
-                        Color(0x99000000),
-                        Colors.transparent,
-                      ],
-                    ),
-                  ),
-                ),
-              ),
-              SafeArea(
-                top: !landscape,
-                bottom: false,
-                child: Column(
-                  children: [
-                    // Top bar: back · centered title · dimmed shuffle/cast
-                    // shells (no stream to act on yet — visibly inert).
-                    Padding(
-                      padding: const EdgeInsets.fromLTRB(16, 12, 16, 0),
-                      child: Row(
-                        children: [
-                          PlayerCircleButton(
-                            onPress: onBack,
-                            semanticLabel: 'common.back'.i18n,
-                            icon: const Icon(
-                              FLucideIcons.chevronLeft,
-                              size: 20,
-                            ),
-                          ),
-                          Expanded(
-                            child: Padding(
-                              padding: const EdgeInsets.symmetric(
-                                horizontal: 12,
-                              ),
-                              child: Text(
-                                title,
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                                textAlign: TextAlign.center,
-                                style: TextStyle(
-                                  color: Colors.white.withAlpha(204),
-                                  fontSize: 12,
-                                  fontWeight: FontWeight.w500,
-                                  letterSpacing: 0.2,
-                                ),
-                              ),
-                            ),
-                          ),
-                          PlayerInertShell(
-                            child: PlayerCircleButton(
-                              onPress: null,
-                              semanticLabel: '',
-                              icon: const Icon(FLucideIcons.shuffle, size: 18),
-                            ),
-                          ),
-                          const SizedBox(width: 8),
-                          PlayerInertShell(
-                            child: PlayerCircleButton(
-                              onPress: null,
-                              semanticLabel: '',
-                              icon: const Icon(FLucideIcons.cast, size: 18),
-                            ),
-                          ),
+                // The ambient shimmer sweep over the whole canvas.
+                const IgnorePointer(child: _ShimmerSweep()),
+                // Top + bottom contrast scrims (the mock's h-28 / h-24 bands)
+                // — separate bands, not the loaded player's full-column
+                // gradient: the loading canvas has no video behind them.
+                const Positioned(
+                  top: 0,
+                  left: 0,
+                  right: 0,
+                  height: 112,
+                  child: DecoratedBox(
+                    decoration: BoxDecoration(
+                      gradient: LinearGradient(
+                        begin: Alignment.topCenter,
+                        end: Alignment.bottomCenter,
+                        colors: [
+                          Color(0xD9000000),
+                          Color(0x80000000),
+                          Colors.transparent,
                         ],
                       ),
                     ),
-                    // Center telemetry: the glass resolver disc + identity
-                    // copy — exactly where the play disc lands when the
-                    // stream resolves.
-                    Expanded(
-                      child: Center(
-                        child: _ResolverIdentity(
-                          primary: primary,
-                          extensionName: extensionName,
-                          extensionIcon: extensionIcon,
-                        ),
+                  ),
+                ),
+                Positioned(
+                  bottom: 0,
+                  left: 0,
+                  right: 0,
+                  height: 96,
+                  child: const DecoratedBox(
+                    decoration: BoxDecoration(
+                      gradient: LinearGradient(
+                        begin: Alignment.bottomCenter,
+                        end: Alignment.topCenter,
+                        colors: [
+                          Color(0xF2000000),
+                          Color(0x99000000),
+                          Colors.transparent,
+                        ],
                       ),
                     ),
-                    // The muted minimalist ambient loading track — the mock's
-                    // zero-clutter bottom band, as a forui indeterminate
-                    // FProgress.
-                    Padding(
-                      padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
-                      child: SizedBox(
-                        height: 4,
-                        width: double.infinity,
-                        child: FProgress(
-                          style: .delta(
-                            trackDecoration: DecorationDelta.boxDelta(
-                              color: Colors.white.withAlpha(13),
-                              borderRadius: BorderRadius.circular(999),
-                            ),
-                            fillDecoration: DecorationDelta.boxDelta(
-                              color: primary.withAlpha(77),
-                              borderRadius: BorderRadius.circular(999),
+                  ),
+                ),
+                Padding(
+                  padding: landscape
+                      ? landscapeInsets(context)
+                      : EdgeInsets.only(top: MediaQuery.paddingOf(context).top),
+                  child: Column(
+                    children: [
+                      // Top bar: back · centered title · dimmed rotate/cast
+                      // shells (no stream to act on yet — visibly inert).
+                      if (landscape)
+                        PlayerLandscapeHeaderStandIn(
+                          title: title,
+                          episodeName: episodeName,
+                          onBack: onBack,
+                        )
+                      else
+                        Padding(
+                          padding: const EdgeInsets.fromLTRB(4, 4, 4, 0),
+                          child: Row(
+                            children: [
+                              PlayerCircleButton(
+                                onPress: onBack,
+                                semanticLabel: 'common.back'.i18n,
+                                icon: const Icon(
+                                  FLucideIcons.chevronLeft,
+                                  size: 20,
+                                ),
+                              ),
+                              const Expanded(child: PortraitTitle()),
+                              PlayerInertShell(
+                                child: PlayerCircleButton(
+                                  onPress: null,
+                                  semanticLabel: '',
+                                  icon: const Icon(
+                                    FLucideIcons.smartphone,
+                                    size: 20,
+                                  ),
+                                ),
+                              ),
+                              PlayerInertShell(
+                                child: PlayerCircleButton(
+                                  onPress: null,
+                                  semanticLabel: '',
+                                  icon: const Icon(FLucideIcons.cast, size: 20),
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                      // Center telemetry: the glass resolver disc + identity
+                      // copy — exactly where the play disc lands when the
+                      // stream resolves.
+                      Expanded(
+                        child: Center(
+                          child: _ResolverIdentity(
+                            primary: primary,
+                            extensionName: extensionName,
+                            extensionIcon: extensionIcon,
+                          ),
+                        ),
+                      ),
+                      // The muted minimalist ambient loading track — the mock's
+                      // zero-clutter bottom band, as a forui indeterminate
+                      // FProgress.
+                      Padding(
+                        padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
+                        child: SizedBox(
+                          height: 4,
+                          width: double.infinity,
+                          child: FProgress(
+                            style: .delta(
+                              trackDecoration: DecorationDelta.boxDelta(
+                                color: Colors.white.withAlpha(13),
+                                borderRadius: BorderRadius.circular(999),
+                              ),
+                              fillDecoration: DecorationDelta.boxDelta(
+                                color: primary.withAlpha(77),
+                                borderRadius: BorderRadius.circular(999),
+                              ),
                             ),
                           ),
                         ),
                       ),
-                    ),
-                  ],
+                    ],
+                  ),
                 ),
-              ),
-            ],
-          ),
-        );
-      },
+              ],
+            ),
+          );
+        },
+      ),
     );
   }
 }

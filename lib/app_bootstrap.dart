@@ -5,6 +5,7 @@ import 'package:flutter/foundation.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:miru_alpha/ui/features/watch/widget/watch_pip_host.dart';
 import 'package:miru_alpha/utils/core/i18n.dart';
 import 'package:forui/forui.dart';
 import 'package:fvp/fvp.dart';
@@ -353,7 +354,13 @@ class _App extends ConsumerState<App> with WidgetsBindingObserver {
         child: FToaster(
           // Above the router: sees the update state for every route, and
           // raises the launch prompt when a newer build is found.
-          child: UpdatePromptListener(child: child!),
+          child: UpdatePromptListener(
+            child: WatchPipHost(
+              onOpen: (param) =>
+                  RouterUtil.appRouter.push('/watch', extra: param),
+              child: child!,
+            ),
+          ),
         ),
       ),
       themeMode: c.themeMode,

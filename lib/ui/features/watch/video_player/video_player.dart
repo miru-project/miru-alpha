@@ -12,7 +12,8 @@ import 'package:miru_alpha/ui/features/watch/video_player/widget/subtitle.dart';
 import 'package:miru_alpha/provider/watch/epidsode_provider.dart';
 import 'package:miru_alpha/ui/features/watch/video_player/widget/resolved_playback.dart';
 import 'package:miru_alpha/provider/watch/video_player_provider.dart';
-import 'package:miru_alpha/ui/features/watch/video_player/widget/player_overlay_atoms.dart';
+import 'package:miru_alpha/ui/features/watch/video_player/widget/player_seek_burst.dart';
+import 'package:miru_alpha/ui/features/watch/video_player/widget/resume_offer.dart';
 import 'package:miru_alpha/utils/core/device_util.dart';
 import 'package:miru_alpha/utils/store/miru_settings.dart';
 import 'package:miru_alpha/miru_core/proto/generate/proto/extension_model.pb.dart'
@@ -226,9 +227,8 @@ class _VideoPlayer extends StatefulHookConsumerWidget {
 }
 
 class _DesktopVideoPlayerState extends ConsumerState<_VideoPlayer> {
-  /// The seek burst currently on screen, re-keyed per key press so the
-  /// animation replays. Null while no keyboard seek is showing feedback.
-  ({bool forward, int stamp})? _seekBurst;
+  /// The keyboard skip run on screen, if any.
+  SeekBurst? _seekBurst;
 
   void _updateTimer() {
     // delegate to provider
@@ -253,10 +253,7 @@ class _DesktopVideoPlayerState extends ConsumerState<_VideoPlayer> {
     );
     if (!feedback) return;
     setState(() {
-      _seekBurst = (
-        forward: forward,
-        stamp: DateTime.now().microsecondsSinceEpoch,
-      );
+      _seekBurst = SeekBurst.after(_seekBurst, forward: forward, step: step);
     });
   }
 
@@ -278,23 +275,28 @@ class _DesktopVideoPlayerState extends ConsumerState<_VideoPlayer> {
     super.initState();
   }
 
+  void _saveProgress() {
+    final playback = ref.read(widget.vidPr);
+    ref
+        .read(widget.epProvider.notifier)
+        .saveWatched(playback.position, playback.duration);
+  }
+
   void close() {
     if (!DeviceUtil.isMobile) {
       WindowManager.instance.getCurrent()?.isAlwaysOnTop = false;
     }
-    final playback = ref.read(widget.vidPr);
-    ref
-        .read(widget.epProvider.notifier)
-        .saveHistory(
-          progress: playback.position.inSeconds,
-          totalProgress: playback.duration.inSeconds,
-        );
+    _saveProgress();
     context.pop();
   }
 
   @override
   Widget build(BuildContext context) {
     final focusNode = useFocusNode();
+    useEffect(
+      () => ref.read(widget.epProvider.notifier).onBeforeSwitch(_saveProgress),
+      [widget.vidPr],
+    );
     return KeyboardListener(
       focusNode: focusNode,
       onKeyEvent: _onKey,
@@ -302,17 +304,9 @@ class _DesktopVideoPlayerState extends ConsumerState<_VideoPlayer> {
         children: [
           if (_seekBurst case final burst?)
             Positioned.fill(
-              child: Align(
-                alignment: burst.forward
-                    ? Alignment(0.62, 0)
-                    : Alignment(-0.62, 0),
-                child: PlayerSeekBurst(
-                  key: ValueKey('keyboard-seek-${burst.stamp}'),
-                  forward: burst.forward,
-                  seconds: MiruSettings.getSettingSync<int>(
-                    SettingKey.playerSeekStep,
-                  ),
-                ),
+              child: PlayerSeekBurst(
+                burst: burst,
+                onDone: () => setState(() => _seekBurst = null),
               ),
             ),
           if (DeviceUtil.isMobile)
@@ -337,6 +331,15 @@ class _DesktopVideoPlayerState extends ConsumerState<_VideoPlayer> {
                 close: close,
               ),
             ),
+          // over the footer card
+          Positioned(
+            left: 20,
+            bottom: 128,
+            child: ResumeOffer(
+              vidPr: widget.vidPr,
+              epProvider: widget.epProvider,
+            ),
+          ),
         ],
       ),
     );

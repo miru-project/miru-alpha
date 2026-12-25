@@ -31,6 +31,9 @@ StreamSubscription<AccelerometerEvent> listenDeviceOrientation(
   var candidate = false;
   var streak = 0;
   var started = false;
+  // A turn is told once: a phone held still must not undo the fullscreen
+  // button.
+  bool? told;
 
   return accelerometerEventStream(samplingPeriod: sampling).listen(
     (event) {
@@ -49,7 +52,8 @@ StreamSubscription<AccelerometerEvent> listenDeviceOrientation(
         return;
       }
       streak++;
-      if (streak >= samplesToConfirm) {
+      if (streak >= samplesToConfirm && candidate != told) {
+        told = candidate;
         onChanged(candidate);
       }
     },

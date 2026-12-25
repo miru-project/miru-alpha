@@ -1,42 +1,29 @@
-/// Mirrors test/ui/features/watch/player_seek_burst_test.dart states for the
-/// catalog.
-///
-/// The burst is self-ticking: it fades in, jogs its glyph, and settles (and
-/// unmounts) by 700ms — exactly one play per mount, like the gesture
-/// overlay's re-keyed burst. Tap the canvas to replay.
-///
-/// Skipped states:
-/// - skipped: 'settles by 700ms' timing assertions — behaviour of the same
-///   self-ticking animation the use-cases render.
-
+/// Skip feedback over a picture. Tap to skip; quick taps add up.
 library;
 
-import 'package:forui/forui.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:miru_alpha/ui/features/watch/video_player/widget/player_overlay_atoms.dart';
+import 'package:miru_alpha/ui/features/watch/video_player/widget/player_seek_burst.dart';
 import 'package:widgetbook/widgetbook.dart';
 
 import '../use_case_harness.dart';
 
-/// The mirrored-from-tests components of the seek burst test.
+/// The skip feedback, both directions.
 List<WidgetbookComponent> buildPlayerSeekBurstComponents() => [
   WidgetbookComponent(
     name: 'PlayerSeekBurst',
     useCases: [
       WidgetbookUseCase(
-        name: 'Forward burst · +10s (tap to replay)',
+        name: 'Forward (tap, tap again to add)',
         builder: (context) => catalogFrame(_BurstHost(forward: true)),
       ),
       WidgetbookUseCase(
-        name: 'Rewind burst · -10s (tap to replay)',
+        name: 'Rewind (tap, tap again to add)',
         builder: (context) => catalogFrame(_BurstHost(forward: false)),
       ),
     ],
   ),
 ];
 
-/// Re-keys the burst on tap so the one-shot animation replays — the same
-/// re-key the gesture overlay does on every double-tap.
 class _BurstHost extends StatefulWidget {
   const _BurstHost({required this.forward});
 
@@ -47,26 +34,30 @@ class _BurstHost extends StatefulWidget {
 }
 
 class _BurstHostState extends State<_BurstHost> {
-  int _stamp = 0;
+  late SeekBurst? _burst = SeekBurst(forward: widget.forward, seconds: 10);
 
   @override
-  Widget build(BuildContext context) {
-    return GestureDetector(
-      behavior: HitTestBehavior.opaque,
-      onTap: () => setState(() => _stamp++),
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
+  Widget build(BuildContext context) => GestureDetector(
+    behavior: HitTestBehavior.opaque,
+    onTapDown: (_) => setState(
+      () => _burst = SeekBurst.after(_burst, forward: widget.forward, step: 10),
+    ),
+    child: AspectRatio(
+      aspectRatio: 16 / 9,
+      child: Stack(
+        fit: StackFit.expand,
         children: [
-          PlayerSeekBurst(key: ValueKey(_stamp), forward: widget.forward),
-          const SizedBox(height: 16),
-          Text(
-            'tap to replay',
-            style: context.theme.typography.body.xs.copyWith(
-              color: context.theme.colors.mutedForeground,
-            ),
+          Image.network(
+            'https://picsum.photos/id/1039/1280/720',
+            fit: BoxFit.cover,
           ),
+          if (_burst case final burst?)
+            PlayerSeekBurst(
+              burst: burst,
+              onDone: () => setState(() => _burst = null),
+            ),
         ],
       ),
-    );
-  }
+    ),
+  );
 }

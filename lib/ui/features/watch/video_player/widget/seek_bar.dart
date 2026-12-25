@@ -40,6 +40,7 @@ class SeekBar extends HookConsumerWidget {
       child: SliderTheme(
         data: SliderThemeData(
           padding: .zero,
+          trackShape: const _EvenTrack(),
           thumbShape: active
               ? SliderThumb(mainColor: context.theme.colors.primary)
               // Both radii 0: the thumb shape lerps min→max with the
@@ -49,9 +50,9 @@ class SeekBar extends HookConsumerWidget {
                   maxRadius: 0,
                   mainColor: Colors.transparent,
                 ),
-          trackHeight: active ? (DeviceUtil.isMobile ? 5.0 : 7.0) : 3.0,
+          trackHeight: active ? (DeviceUtil.isMobile ? 6.0 : 7.0) : 4.0,
           activeTrackColor: context.theme.colors.primary,
-          inactiveTrackColor: context.theme.colors.muted,
+          inactiveTrackColor: const Color(0x4DFFFFFF),
           overlayColor: Colors.transparent,
         ),
         child: Theme(
@@ -61,7 +62,7 @@ class SeekBar extends HookConsumerWidget {
             highlightColor: Colors.transparent,
           ),
           child: Slider(
-            secondaryActiveColor: context.theme.colors.primary.withAlpha(80),
+            secondaryActiveColor: const Color(0x66FFFFFF),
             // mdk's buffer end can overshoot the reported duration by a few
             // ms (HLS segment rounding) — unclamped it trips the slider's
             // secondaryTrackValue assertion right as playback reaches the
@@ -95,4 +96,36 @@ class SeekBar extends HookConsumerWidget {
       ),
     );
   }
+}
+
+/// Material draws the played part thicker; one line reads calmer.
+class _EvenTrack extends RoundedRectSliderTrackShape {
+  const _EvenTrack();
+
+  @override
+  void paint(
+    PaintingContext context,
+    Offset offset, {
+    required RenderBox parentBox,
+    required SliderThemeData sliderTheme,
+    required Animation<double> enableAnimation,
+    required TextDirection textDirection,
+    required Offset thumbCenter,
+    Offset? secondaryOffset,
+    bool isDiscrete = false,
+    bool isEnabled = false,
+    double additionalActiveTrackHeight = 0,
+  }) => super.paint(
+    context,
+    offset,
+    parentBox: parentBox,
+    sliderTheme: sliderTheme,
+    enableAnimation: enableAnimation,
+    textDirection: textDirection,
+    thumbCenter: thumbCenter,
+    secondaryOffset: secondaryOffset,
+    isDiscrete: isDiscrete,
+    isEnabled: isEnabled,
+    additionalActiveTrackHeight: 0,
+  );
 }

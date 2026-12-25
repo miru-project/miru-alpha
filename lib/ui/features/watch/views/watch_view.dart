@@ -1,5 +1,7 @@
 import 'package:material_ui/material_ui.dart';
+import 'package:flutter_hooks/flutter_hooks.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
+import 'package:miru_alpha/provider/watch/watch_pip_provider.dart';
 import 'package:miru_alpha/model/index.dart';
 import 'package:miru_alpha/ui/features/watch/view_models/watch_view_model.dart';
 import 'package:miru_alpha/ui/features/watch/mobile_watch_page.dart';
@@ -17,6 +19,23 @@ class WatchView extends HookConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
+    // The floating video itself: straight back to it. Anything else opened
+    // to watch or read replaces it.
+    final resumed = useMemoized(() {
+      final floating = ref.read(watchPipProvider);
+      return floating != null && floating.matches(param) ? floating : null;
+    });
+    useEffect(() {
+      if (resumed == null) {
+        final pip = ref.read(watchPipProvider.notifier);
+        Future.microtask(pip.close);
+      }
+      return null;
+    }, const []);
+    if (resumed != null) {
+      return MobileWatchPage(param: resumed.param, resumed: resumed);
+    }
+
     final viewModelAsync = ref.watch(
       watchViewModelProvider(param.meta.packageName, param.detailUrl),
     );

@@ -10,6 +10,7 @@ import 'package:miru_alpha/ui/core/widget/pulsing_dot.dart';
 import 'package:miru_alpha/ui/features/detail/widget/episode/mobile_detail_tile.dart';
 import 'package:miru_alpha/ui/features/watch/widget/watch_content_body.dart';
 import 'package:miru_alpha/ui/features/watch/widget/watch_loading_viewport.dart';
+import 'package:miru_alpha/utils/watch/episode_story.dart';
 import 'package:miru_alpha/utils/core/i18n.dart';
 import 'package:miru_alpha/utils/router/page_entry.dart';
 
@@ -37,7 +38,8 @@ class WatchLoadingState extends HookConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final ep = ref.watch(epProvider);
-    final episodeNumber = ep.selectedEpisodeIndex + 1;
+    final urls = ep.epGroup[ep.selectedGroupIndex].urls;
+    final episodeNumber = episodeNumberAt(urls, ep.selectedEpisodeIndex);
     final accent = context.theme.colors.primary;
 
     final elapsed = useState(Duration.zero);
@@ -62,6 +64,7 @@ class WatchLoadingState extends HookConsumerWidget {
             color: context.theme.colors.background,
             child: WatchLoadingViewport(
               title: param.name,
+              episodeName: episodeLineAt(urls, ep.selectedEpisodeIndex),
               onBack: onBack,
               extensionName: param.meta.name,
               extensionIcon: param.meta.icon,

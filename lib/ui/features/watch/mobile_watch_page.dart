@@ -1,6 +1,7 @@
-import 'dart:math';
+import 'dart:async';
 
 import 'package:collection/collection.dart';
+import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:forui/forui.dart';
@@ -10,18 +11,24 @@ import 'package:miru_alpha/model/watch_result.dart';
 import 'package:miru_alpha/provider/cast/dlna_cast_provider.dart';
 import 'package:miru_alpha/provider/watch/epidsode_provider.dart';
 import 'package:miru_alpha/provider/watch/video_player_provider.dart';
+import 'package:miru_alpha/provider/watch/watch_pip_provider.dart';
 import 'package:miru_alpha/provider/extension_provider.dart';
 import 'package:miru_alpha/ui/features/watch/video_player/widget/resolved_playback.dart';
+import 'package:miru_alpha/ui/core/widget/eq_bars.dart';
+import 'package:miru_alpha/ui/features/watch/widget/rotation_notice.dart';
+import 'package:miru_alpha/ui/features/watch/widget/watch_canvas_frame.dart';
 import 'package:miru_alpha/ui/features/watch/widget/watch_content_body.dart';
 import 'package:miru_alpha/ui/features/watch/widget/watch_error_state.dart';
 import 'package:miru_alpha/ui/features/watch/widget/watch_loading_state.dart';
 import 'package:miru_alpha/ui/features/watch/widget/watch_video_viewport.dart';
 import 'package:miru_alpha/ui/features/watch/watch_data.dart' as watch_data;
 import 'package:miru_alpha/utils/core/device_util.dart';
-import 'package:miru_alpha/utils/core/episode_label.dart';
+import 'package:miru_alpha/utils/watch/episode_story.dart';
 import 'package:miru_alpha/utils/core/i18n.dart';
 import 'package:miru_alpha/utils/core/system_ui.dart';
 import 'package:miru_alpha/utils/router/page_entry.dart';
+import 'package:miru_alpha/utils/store/miru_settings.dart';
+import 'package:miru_alpha/utils/store/settings_revision_provider.dart';
 import 'package:miru_alpha/utils/watch/device_orientation.dart';
 import 'package:miru_alpha/miru_core/proto/proto.dart' as proto;
 import 'package:wakelock_plus/wakelock_plus.dart';
@@ -31,9 +38,12 @@ import 'package:wakelock_plus/wakelock_plus.dart';
 /// next episode, tracker status, the episode list ([MobileDetailTile]) and
 /// the metadata card. The desktop / reader paths keep using [WatchLoadEntry].
 class MobileWatchPage extends StatefulHookConsumerWidget {
-  const MobileWatchPage({super.key, required this.param});
+  const MobileWatchPage({super.key, required this.param, this.resumed});
 
   final WatchParams param;
+
+  /// Set when the page takes its video back from the floating window.
+  final WatchPipSession? resumed;
 
   @override
   ConsumerState<MobileWatchPage> createState() => _MobileWatchPageState();
@@ -44,12 +54,26 @@ class _MobileWatchPageState extends ConsumerState<MobileWatchPage> {
 
   /// Kept for [dispose], where `ref` can no longer be used.
   late final DlnaCast _cast;
+  late final WatchPip _pip;
+
+  /// The player taken back; dropped with the episode it plays.
+  WatchPipSession? _resumed;
 
   @override
   void initState() {
     super.initState();
     epProvider = episodeProvider(widget.param);
     _cast = ref.read(dlnaCastProvider.notifier);
+    _pip = ref.read(watchPipProvider.notifier);
+    _resumed = widget.resumed;
+    if (_resumed case final resumed?) {
+      // after the first build: this page holds the player by then
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (!mounted) return;
+        _cast.attachPlayer(ref.read(resumed.vidPr.notifier));
+        _pip.giveBack();
+      });
+    }
     // The page is portrait-first like its loaded state: lock upright for
     // the whole session (loading included), fullscreen re-locks to the
     // landscape pair, dispose restores.
@@ -59,7 +83,8 @@ class _MobileWatchPageState extends ConsumerState<MobileWatchPage> {
 
   @override
   void dispose() {
-    WakelockPlus.disable();
+    // the floating window keeps the screen on by itself
+    if (!_pip.active) WakelockPlus.disable();
     AppSystemUi.surfaceOwned = false;
     SystemChrome.setPreferredOrientations([DeviceOrientation.portraitUp]);
     // Restore the app-wide mode: status bar hidden, bottom bar kept
@@ -108,103 +133,14 @@ class _MobileWatchPageState extends ConsumerState<MobileWatchPage> {
       watchedUrl.value = url;
       mirrorOverride.value = null;
     }
-    // Session injection: the single watch session loads on entry and on
-    // every episode / mirror change — the family re-key it replaces.
-    useEffect(() {
-      final session = ref.read(watchSessionProvider.notifier);
-      Future.microtask(
-        () => session.load(
-          watchUrl: url,
-          detailUrl: widget.param.detailUrl,
-          meta: meta,
-          mirrorUrl: mirrorOverride.value,
-        ),
-      );
-      return null;
-    }, [url, mirrorOverride.value]);
-    final snapshot = ref.watch(watchSessionProvider);
-
-    return snapshot.when(
-      loading: () => WatchLoadingState(
-        param: widget.param,
-        epProvider: epProvider,
-        onBack: () => Navigator.of(context).maybePop(),
-      ),
-      error: (error, trace) => WatchErrorState(
-        param: widget.param,
-        epProvider: epProvider,
-        error: error,
-        trace: trace,
-        onBack: () => Navigator.of(context).maybePop(),
-        onRetry: () => ref.read(watchSessionProvider.notifier).retry(),
-        onSelectMirror: (mirrorUrl) => mirrorOverride.value = mirrorUrl,
-      ),
-      data: (value) => _MobileWatchLoaded(param: widget.param, result: value),
-    );
-  }
-}
-
-class _MobileWatchLoaded extends HookConsumerWidget {
-  const _MobileWatchLoaded({required this.param, required this.result});
-
-  final WatchParams param;
-  final WatchResult result;
-
-  @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final meta = param.meta;
-    final epProvider = episodeProvider(param);
-    final isDownload = result.data is proto.Download;
-    final downloadData = isDownload ? result.data as proto.Download : null;
-    final bangumi = isDownload
-        ? null
-        : watch_data.toBangumiWatch(
-            watch_data.unwrapAll(result.data, param.type),
-          );
-
-    // Multi-variant masters collapse to one variant BEFORE the player is
-    // created (see [useResolvedPlayback]); torrent/local skips the resolve.
-    final resolveUrl =
-        (downloadData?.savePath == null && bangumi?.torrent == null)
-        ? bangumi?.url
-        : null;
-    final resolved = useResolvedPlayback(
-      resolveUrl,
-      bangumi?.headers ?? const {},
-    );
-    if (resolveUrl != null && resolved == null) {
-      // One manifest round-trip (~300ms): black canvas instead of letting
-      // mdk probe every variant of the master playlist.
-      return const SizedBox.expand(child: ColoredBox(color: Colors.black));
-    }
-
-    final vidProvider = videoPlayerProvider(
-      resolved?.playbackUrl ?? bangumi?.url,
-      headers: bangumi?.headers,
-      torrent: bangumi?.torrent,
-      localPath: downloadData?.savePath,
-      qualityMap: resolved?.qualityMap ?? const {},
-    );
-
-    // Session data off-band: the family key stays scalars — the watch
-    // protobuf and the subtitle list belong to the open page, not to a keyed
-    // element (see VideoPlayerNotifier.setSession).
-    useEffect(() {
-      final notifier = ref.read(vidProvider.notifier);
-      Future.microtask(
-        () => notifier.setSession(
-          subtitlesRaw: bangumi?.subtitles,
-          v2watch: result.v2watch,
-        ),
-      );
-      return null;
-    }, [vidProvider]);
-
+    // Kept here, not with the loaded player: the next episode loads in the
+    // orientation the last one played in.
     final fullscreen = useState(false);
     final hasEnteredFullscreen = useState(false);
     // Auto-rotation is OFF by default: the sensor-driven fullscreen switch
     // only arms when the user turns the viewport's refresh toggle on.
     final autoRotate = useState(false);
+    final notice = useState<RotationNotice?>(null);
 
     // Fullscreen mode: landscape + immersive chrome; the viewport then owns
     // the whole screen and the content below is dropped from the tree.
@@ -246,6 +182,8 @@ class _MobileWatchLoaded extends HookConsumerWidget {
       final sub = listenDeviceOrientation((landscape) {
         if (fullscreen.value != landscape) {
           fullscreen.value = landscape;
+          notice.value = RotationNotice(RotationChange.turned);
+          if (context.mounted) context.theme.hapticFeedback.selectionClick();
         }
       });
       return () => sub.cancel();
@@ -265,91 +203,347 @@ class _MobileWatchLoaded extends HookConsumerWidget {
       return null;
     }, [landscapeNow]);
 
+    // Tells what auto rotation did, for a moment.
+    useEffect(() {
+      if (notice.value == null) return null;
+      final timer = Timer(RotationNotice.stay, () => notice.value = null);
+      return timer.cancel;
+    }, [notice.value]);
+    final screen = _WatchScreen(
+      fullscreen: fullscreen,
+      autoRotate: autoRotate.value,
+      notice: notice.value,
+      onToggleAutoRotate: () {
+        autoRotate.value = !autoRotate.value;
+        notice.value = RotationNotice(
+          autoRotate.value ? RotationChange.on : RotationChange.off,
+        );
+      },
+    );
+
+    if (_resumed?.url != url || mirrorOverride.value != null) _resumed = null;
+    final resumed = _resumed;
+    // Session injection: the single watch session loads on entry and on
+    // every episode / mirror change — the family re-key it replaces.
+    useEffect(() {
+      if (resumed != null) return null;
+      final session = ref.read(watchSessionProvider.notifier);
+      Future.microtask(
+        () => session.load(
+          watchUrl: url,
+          detailUrl: widget.param.detailUrl,
+          meta: meta,
+          mirrorUrl: mirrorOverride.value,
+        ),
+      );
+      return null;
+    }, [url, mirrorOverride.value]);
+    final snapshot = ref.watch(watchSessionProvider);
+    if (resumed != null) {
+      return _MobileWatchLoaded(
+        key: ObjectKey(resumed),
+        param: widget.param,
+        result: resumed.result,
+        vidPr: resumed.vidPr,
+        url: url,
+        screen: screen,
+      );
+    }
+
+    // Back leaves fullscreen first here too, like over a loaded video.
+    Widget waiting(Widget child) => PopScope(
+      canPop: !(fullscreen.value && DeviceUtil.isMobile),
+      onPopInvokedWithResult: (didPop, _) {
+        if (!didPop) fullscreen.value = false;
+      },
+      child: child,
+    );
+    return snapshot.when(
+      loading: () => waiting(
+        WatchLoadingState(
+          param: widget.param,
+          epProvider: epProvider,
+          onBack: () => Navigator.of(context).maybePop(),
+        ),
+      ),
+      error: (error, trace) => waiting(
+        WatchErrorState(
+          param: widget.param,
+          epProvider: epProvider,
+          error: error,
+          trace: trace,
+          onBack: () => Navigator.of(context).maybePop(),
+          onRetry: () => ref.read(watchSessionProvider.notifier).retry(),
+          onSelectMirror: (mirrorUrl) => mirrorOverride.value = mirrorUrl,
+        ),
+      ),
+      data: (value) => _MobileWatchLoaded(
+        param: widget.param,
+        result: value,
+        url: url,
+        screen: screen,
+      ),
+    );
+  }
+}
+
+/// How the page shows its video, whichever episode that is.
+class _WatchScreen {
+  const _WatchScreen({
+    required this.fullscreen,
+    required this.autoRotate,
+    required this.notice,
+    required this.onToggleAutoRotate,
+  });
+
+  final ValueNotifier<bool> fullscreen;
+  final bool autoRotate;
+  final RotationNotice? notice;
+  final VoidCallback onToggleAutoRotate;
+}
+
+class _MobileWatchLoaded extends HookConsumerWidget {
+  const _MobileWatchLoaded({
+    super.key,
+    required this.param,
+    required this.result,
+    required this.url,
+    required this.screen,
+    this.vidPr,
+  });
+
+  final WatchParams param;
+  final WatchResult result;
+  final String url;
+  final _WatchScreen screen;
+
+  /// The running player, when there is one already.
+  final VideoPlayerNotifierProvider? vidPr;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final meta = param.meta;
+    final epProvider = episodeProvider(param);
+    final isDownload = result.data is proto.Download;
+    final downloadData = isDownload ? result.data as proto.Download : null;
+    final bangumi = isDownload
+        ? null
+        : watch_data.toBangumiWatch(
+            watch_data.unwrapAll(result.data, param.type),
+          );
+
+    // Multi-variant masters collapse to one variant BEFORE the player is
+    // created (see [useResolvedPlayback]); torrent/local skips the resolve.
+    final resolveUrl =
+        (vidPr == null &&
+            downloadData?.savePath == null &&
+            bangumi?.torrent == null)
+        ? bangumi?.url
+        : null;
+    final resolved = useResolvedPlayback(
+      resolveUrl,
+      bangumi?.headers ?? const {},
+    );
+    if (resolveUrl != null && resolved == null) {
+      // One manifest round-trip (~300ms): black canvas instead of letting
+      // mdk probe every variant of the master playlist.
+      return const SizedBox.expand(child: ColoredBox(color: Colors.black));
+    }
+
+    final vidProvider =
+        vidPr ??
+        videoPlayerProvider(
+          resolved?.playbackUrl ?? bangumi?.url,
+          headers: bangumi?.headers,
+          torrent: bangumi?.torrent,
+          localPath: downloadData?.savePath,
+          qualityMap: resolved?.qualityMap ?? const {},
+        );
+
+    // Session data off-band: the family key stays scalars — the watch
+    // protobuf and the subtitle list belong to the open page, not to a keyed
+    // element (see VideoPlayerNotifier.setSession).
+    useEffect(() {
+      final notifier = ref.read(vidProvider.notifier);
+      Future.microtask(
+        () => notifier.setSession(
+          subtitlesRaw: bangumi?.subtitles,
+          v2watch: result.v2watch,
+        ),
+      );
+      return null;
+    }, [vidProvider]);
+
+    useEffect(
+      () => ref
+          .read(epProvider.notifier)
+          .onBeforeSwitch(() => _saveProgress(ref, vidProvider)),
+      [vidProvider],
+    );
+
+    final fullscreen = screen.fullscreen;
     final videoType = (bangumi?.type ?? '').toUpperCase();
     final epState = ref.watch(epProvider);
-
-    return ColoredBox(
-      color: context.theme.colors.background,
-      child: fullscreen.value
-          ? WatchVideoViewport(
-              vidPr: vidProvider,
-              epProvider: epProvider,
-              meta: meta,
-              title: param.name,
-              episodeName: _episodeLabel(epState),
-              videoType: videoType,
-              fullscreen: true,
-              onToggleFullscreen: () => fullscreen.value = false,
-              onClose: () => _close(context, ref, vidProvider),
-              autoRotate: autoRotate.value,
-              onToggleAutoRotate: () => autoRotate.value = !autoRotate.value,
-            )
-          : Column(
-              children: [
-                // No page app bar: the reference mock keeps all chrome inside
-                // the video canvas — the viewport's own top row (back ·
-                // "Now Playing" + show name · cast) IS the header. A page bar
-                // above it duplicated the title stack.
-                // 16:9 canvas — but in a landscape window (wide + short) the
-                // pure width ratio is TALLER than the window, pushing the
-                // whole body off-screen. Cap at 72% of the window height;
-                // the inner AspectRatio letterboxes the video.
-                SizedBox(
-                  width: MediaQuery.widthOf(context),
-                  height: min(
-                    MediaQuery.widthOf(context) * 9 / 16,
-                    MediaQuery.heightOf(context) * 0.72,
+    // on a TV the picture is there, not here
+    final casting = ref.watch(
+      dlnaCastProvider.select((s) => s.castUrl != null),
+    );
+    final healthy = ref.watch(
+      vidProvider.select(
+        (s) => s.duration > Duration.zero && s.playerError == null,
+      ),
+    );
+    ref.watch(settingsRevisionProvider);
+    final canFloat =
+        MiruSettings.getSettingSync<bool>(SettingKey.playerPip) &&
+        healthy &&
+        !casting &&
+        !fullscreen.value;
+    final pip = ref.read(watchPipProvider.notifier);
+    WatchPipSession floating() => WatchPipSession(
+      param: param,
+      result: result,
+      vidPr: vidProvider,
+      url: url,
+    );
+    // The window has the picture: pulled off, or on its way back.
+    final lent = ref.watch(
+      watchPipProvider.select((s) => s?.vidPr == vidProvider),
+    );
+    // A pull cannot outlive what allowed it: an error, a cast, a rotation or
+    // the page going takes the finger's drag away without its end.
+    useEffect(() {
+      if (!canFloat) Future.microtask(() => pip.dropPull(vidProvider));
+      return null;
+    }, [canFloat, vidProvider]);
+    useEffect(
+      () =>
+          () => Future.microtask(() => pip.dropPull(vidProvider)),
+      [vidProvider],
+    );
+    // Back, system or chevron, goes up one level: panel, fullscreen, page. A
+    // desktop window is fullscreen by its shape, there back leaves the page.
+    return PopScope(
+      canPop: !(fullscreen.value && DeviceUtil.isMobile),
+      onPopInvokedWithResult: (didPop, _) {
+        if (didPop) {
+          _saveProgress(ref, vidProvider);
+          if (canFloat) pip.float(floating());
+          return;
+        }
+        final player = ref.read(vidProvider);
+        final notifier = ref.read(vidProvider.notifier);
+        if (player.locked) {
+          notifier.setShowControls(true);
+        } else if (player.showSettings) {
+          notifier.toggleSettings();
+        } else {
+          fullscreen.value = false;
+        }
+      },
+      child: ColoredBox(
+        color: context.theme.colors.background,
+        child: fullscreen.value
+            ? WatchVideoViewport(
+                vidPr: vidProvider,
+                epProvider: epProvider,
+                meta: meta,
+                title: param.name,
+                episodeName: _episodeLabel(epState),
+                videoType: videoType,
+                fullscreen: true,
+                onToggleFullscreen: () => fullscreen.value = false,
+                onClose: () => Navigator.of(context).maybePop(),
+                autoRotate: screen.autoRotate,
+                onToggleAutoRotate: screen.onToggleAutoRotate,
+                rotationNotice: screen.notice,
+              )
+            : Column(
+                children: [
+                  // No page app bar: the canvas' own top row is the header.
+                  WatchCanvasFrame(
+                    child: Opacity(
+                      opacity: lent ? 0 : 1,
+                      child: WatchVideoViewport(
+                        vidPr: vidProvider,
+                        epProvider: epProvider,
+                        meta: meta,
+                        title: param.name,
+                        episodeName: _episodeLabel(epState),
+                        videoType: videoType,
+                        fullscreen: false,
+                        onToggleFullscreen: () => fullscreen.value = true,
+                        onPullDown: canFloat
+                            ? (
+                                start: (at) => pip.pullStart(floating(), at),
+                                move: pip.pullTo,
+                                end: (velocity) {
+                                  if (pip.pullEnd(velocity)) {
+                                    Navigator.of(context).maybePop();
+                                  }
+                                },
+                              )
+                            : null,
+                        onClose: () => Navigator.of(context).maybePop(),
+                        autoRotate: screen.autoRotate,
+                        onToggleAutoRotate: screen.onToggleAutoRotate,
+                        rotationNotice: screen.notice,
+                      ),
+                    ),
                   ),
-                  child: WatchVideoViewport(
-                    vidPr: vidProvider,
-                    epProvider: epProvider,
-                    meta: meta,
-                    title: param.name,
-                    episodeName: _episodeLabel(epState),
-                    videoType: videoType,
-                    fullscreen: false,
-                    onToggleFullscreen: () => fullscreen.value = true,
-                    onClose: () => _close(context, ref, vidProvider),
-                    autoRotate: autoRotate.value,
-                    onToggleAutoRotate: () =>
-                        autoRotate.value = !autoRotate.value,
+                  Expanded(
+                    child: _PullFade(
+                      pull: pip.pull,
+                      child: EqBarsPlayback(
+                        playing: ref.watch(
+                          vidProvider.select((s) => s.isPlaying),
+                        ),
+                        child: WatchContentBody(
+                          param: param,
+                          epProvider: epProvider,
+                        ),
+                      ),
+                    ),
                   ),
-                ),
-                Expanded(
-                  child: WatchContentBody(param: param, epProvider: epProvider),
-                ),
-              ],
-            ),
+                ],
+              ),
+      ),
     );
   }
 
-  /// "Ep N · name" style second line for the viewport header. Bare backend
-  /// names ("0", "") drop the "· name" half — the same rule the episode
-  /// tiles follow ([isBareEpisodeName]), so the pill never reads "Ep 1 · 0"
-  /// next to a tile that says "Episode 1".
-  String _episodeLabel(EpisodeNotifierState ep) {
-    final group = ep.epGroup.elementAtOrNull(ep.selectedGroupIndex);
-    final episode = group?.urls.elementAtOrNull(ep.selectedEpisodeIndex);
-    if (episode == null) return '';
-    final n = ep.selectedEpisodeIndex + 1;
-    final name = stripEpisodePrefix(episode.name);
-    return isBareEpisodeName(episode.name) ? 'Ep $n' : 'Ep $n · $name';
-  }
+  String _episodeLabel(EpisodeNotifierState ep) => episodeLineAt(
+    ep.epGroup.elementAtOrNull(ep.selectedGroupIndex)?.urls,
+    ep.selectedEpisodeIndex,
+  );
 
-  /// Saves playback progress into history before leaving, mirroring the
-  /// fullscreen player's close path.
-  void _close(
-    BuildContext context,
-    WidgetRef ref,
-    VideoPlayerNotifierProvider vidPr,
-  ) {
+  void _saveProgress(WidgetRef ref, VideoPlayerNotifierProvider vidPr) {
     final playback = ref.read(vidPr);
     ref
         .read(episodeProvider(param).notifier)
-        .saveHistory(
-          progress: playback.position.inSeconds,
-          totalProgress: playback.duration.inSeconds,
-        );
-    Navigator.of(context).maybePop();
+        .saveWatched(playback.position, playback.duration);
   }
+}
+
+/// The page gives way as its picture is pulled off.
+class _PullFade extends StatelessWidget {
+  const _PullFade({required this.pull, required this.child});
+
+  final ValueListenable<WatchPipPull?> pull;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) => ValueListenableBuilder(
+    valueListenable: pull,
+    builder: (context, now, child) {
+      final gone = now == null
+          ? 0.0
+          : (now.to.dy - now.from.dy) / (MediaQuery.heightOf(context) * .35);
+      return AnimatedOpacity(
+        opacity: 1 - gone.clamp(0.0, .85),
+        duration: Duration(milliseconds: now == null ? 250 : 0),
+        child: child,
+      );
+    },
+    child: child,
+  );
 }

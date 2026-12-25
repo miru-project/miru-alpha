@@ -8,6 +8,7 @@ import 'package:miru_alpha/miru_core/grpc_client.dart';
 import 'package:miru_alpha/miru_core/proto/proto.dart' as proto;
 import 'package:miru_alpha/utils/router/page_entry.dart';
 import 'package:miru_alpha/utils/tracking/anilist_provider.dart';
+import 'package:miru_alpha/utils/watch/saved_place.dart';
 import 'package:riverpod_annotation/riverpod_annotation.dart';
 part 'epidsode_provider.g.dart';
 
@@ -73,6 +74,30 @@ class EpisodeNotifier extends _$EpisodeNotifier {
     _capturedState = initialState;
 
     return initialState;
+  }
+
+  /// The history row of the episode selected now.
+  History? get savedRow {
+    final s = _capturedState;
+    final url = s.epGroup
+        .elementAtOrNull(s.selectedGroupIndex)
+        ?.urls
+        .elementAtOrNull(s.selectedEpisodeIndex)
+        ?.url;
+    for (final row in ref.read(historyPageProvider).history) {
+      if (row.package == package && row.url == url) return row;
+    }
+    return null;
+  }
+
+  /// Saves where a video was left. A short look from the start leaves the
+  /// saved place alone.
+  void saveWatched(Duration position, Duration duration) {
+    if (keepsSavedPlace(savedRow, position)) return;
+    saveHistory(
+      progress: position.inSeconds,
+      totalProgress: duration.inSeconds,
+    );
   }
 
   /// Saves an explicit snapshot; no shared progress between watch sessions.
@@ -219,7 +244,26 @@ class EpisodeNotifier extends _$EpisodeNotifier {
     };
   }
 
+  /// Set by an open video: saves its place while the episode it plays is
+  /// still the selected one.
+  void Function()? _beforeSwitch;
+
+  /// Registers [save] for the episode switches to come; returns its removal.
+  void Function() onBeforeSwitch(void Function() save) {
+    _beforeSwitch = save;
+    return () {
+      if (_beforeSwitch == save) _beforeSwitch = null;
+    };
+  }
+
   void selectEpisode(int groupIndex, int episodeIndex) {
+    if (groupIndex != _capturedState.selectedGroupIndex ||
+        episodeIndex != _capturedState.selectedEpisodeIndex) {
+      // once: a second switch before the next video is up has nothing to save
+      final save = _beforeSwitch;
+      _beforeSwitch = null;
+      save?.call();
+    }
     state = state.copyWith(
       selectedGroupIndex: groupIndex,
       selectedEpisodeIndex: episodeIndex,

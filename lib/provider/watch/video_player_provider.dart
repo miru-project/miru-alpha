@@ -375,16 +375,12 @@ class VideoPlayerNotifier extends _$VideoPlayerNotifier
     }
   }
 
-  /// Screen lock (landscape mobile): a locked surface hides all chrome and
-  /// swallows playback gestures until the unlock pill is tapped.
+  /// Screen lock (landscape mobile): a locked surface swallows playback
+  /// gestures. The chrome becomes the unlock pill, shown at once so the way
+  /// back is seen before it fades.
   void setLocked(bool v) {
-    _hideTimer?.cancel();
-    state = state.copyWith(locked: v, showControls: !v);
-    if (!v) {
-      _hideTimer = Timer(const Duration(seconds: 3), () {
-        if (!_scrubbing) state = state.copyWith(showControls: false);
-      });
-    }
+    state = state.copyWith(locked: v);
+    setShowControls(true);
   }
 
   void _init(

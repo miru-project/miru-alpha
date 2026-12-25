@@ -1,5 +1,3 @@
-import 'dart:ui';
-
 import 'package:collection/collection.dart';
 import 'package:flutter_hooks/flutter_hooks.dart';
 import 'package:material_ui/material_ui.dart';
@@ -11,13 +9,16 @@ import 'package:miru_alpha/provider/home/history_page_provider.dart';
 import 'package:miru_alpha/provider/watch/epidsode_provider.dart';
 import 'package:miru_alpha/provider/watch/video_player_provider.dart';
 import 'package:miru_alpha/ui/core/core/miru_expandable_tabs.dart';
+import 'package:miru_alpha/ui/core/widget/eq_bars.dart';
 import 'package:miru_alpha/ui/features/detail/widget/episode/mobile_detail_tile.dart';
 import 'package:miru_alpha/ui/features/setting/setting_player.dart';
 import 'package:miru_alpha/utils/store/miru_settings.dart';
 import 'package:miru_alpha/ui/features/watch/video_player/widget/player_overlay_atoms.dart';
 import 'package:miru_alpha/miru_core/proto/generate/proto/extension_model.pb.dart'
     as pb_extension;
+import 'package:miru_alpha/utils/core/device_util.dart';
 import 'package:miru_alpha/utils/core/i18n.dart';
+import 'package:miru_alpha/utils/theme/primary_ink.dart';
 
 /// The player's settings content: episodes / mirrors (v2 only) / resolution
 /// / subtitles as tabs with real selected states. One content model for
@@ -46,6 +47,7 @@ class PlayerSettingsTabs extends HookConsumerWidget {
     this.showEpisodes = true,
     this.expandable = true,
     this.leading,
+    this.onTab,
   });
 
   final VideoPlayerNotifierProvider vidPr;
@@ -72,6 +74,9 @@ class PlayerSettingsTabs extends HookConsumerWidget {
   /// panel's close X); the sheet passes nothing.
   final Widget? leading;
 
+  /// Told about every tab the viewer picks.
+  final ValueChanged<int>? onTab;
+
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final qualityMap = ref.watch(vidPr.select((s) => s.qualityMap));
@@ -85,10 +90,13 @@ class PlayerSettingsTabs extends HookConsumerWidget {
         (
           icon: FLucideIcons.tv,
           label: 'media.episodes'.i18n,
-          child: _EpisodeSection(
-            epProvider: epProvider,
-            meta: meta,
-            onClose: onClose,
+          child: EqBarsPlayback(
+            playing: ref.watch(vidPr.select((s) => s.isPlaying)),
+            child: _EpisodeSection(
+              epProvider: epProvider,
+              meta: meta,
+              onClose: onClose,
+            ),
           ),
         ),
       if (v2watch != null && v2watch.groups.isNotEmpty)
@@ -137,26 +145,39 @@ class PlayerSettingsTabs extends HookConsumerWidget {
         ? 0
         : initialTab.clamp(0, entries.length - 1);
     final selectedIndex = useState(safeInitial);
+    useEffect(() {
+      selectedIndex.value = safeInitial;
+      return null;
+    }, [initialTab]);
 
     // The portrait sheet's normal tab bar — the icon-labelled bar the sheet
     // had before the space-saving docked variant: every item stays visible,
     // selection managed by FTabs itself (deep-linked via `initial`).
     if (!expandable) {
-      return FTabs(
-        // Lifted control: parent-owned index survives the rebuilds the tap's
-        // setState triggers (a fresh `.managed(initial:)` each build would
-        // reset the selection back to the deep-linked pane).
-        control: .lifted(
-          index: selectedIndex.value,
-          onChange: (i) => selectedIndex.value = i,
+      return Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 16),
+        child: FTabs(
+          // Lifted control: parent-owned index survives the rebuilds the tap's
+          // setState triggers (a fresh `.managed(initial:)` each build would
+          // reset the selection back to the deep-linked pane).
+          control: .lifted(
+            index: selectedIndex.value,
+            onChange: (i) => selectedIndex.value = i,
+          ),
+          // The panes are scrollables — they need the sheet's bounded height,
+          // not FTabs' hug-content sizing.
+          expands: true,
+          children: [
+            for (final entry in entries)
+              FTabEntry(
+                // four names don't fit a phone; each pane is titled anyway
+                label: entries.length > 3
+                    ? Icon(entry.icon, semanticLabel: entry.label)
+                    : Text(entry.label),
+                child: entry.child,
+              ),
+          ],
         ),
-        // The panes are scrollables — they need the sheet's bounded height,
-        // not FTabs' hug-content sizing.
-        expands: true,
-        children: [
-          for (final entry in entries)
-            FTabEntry(label: Icon(entry.icon), child: entry.child),
-        ],
       );
     }
 
@@ -165,40 +186,64 @@ class PlayerSettingsTabs extends HookConsumerWidget {
       // remaining width — no empty slab wings in the ~300px panel. The
       // panes still fill the width via the Expanded stack below.
       children: [
-        Row(
-          children: [
-            if (leading != null) ...[leading!, const SizedBox(width: 6)],
-            Expanded(
-              child: Center(
-                // Tuned down from the download page's defaults so up to five tabs
-                // fit the ~300px panel on one row, with the tight inter-thumb
-                // rhythm a segmented control normally has (thumb 30 = 18px icon + 6
-                // side padding, gap 2 → 14px icon-to-icon; 5 tabs: 4*30 + 128 +
-                // 4*2 = 252).
-                child: MiruExpandableTabs(
-                  selectedIndex: selectedIndex.value,
-                  onIndexChanged: (i) => selectedIndex.value = i,
-                  collapsedWidth: 30,
-                  expandedWidth: 128,
-                  gap: 2,
-                  children: [
-                    for (final entry in entries)
-                      MiruExpandableTabEntry(
-                        icon: Icon(entry.icon),
-                        label: Text(entry.label),
-                      ),
-                  ],
+        Padding(
+          padding: const EdgeInsets.fromLTRB(4, 8, 16, 0),
+          child: Row(
+            children: [
+              if (leading != null) ...[leading!, const SizedBox(width: 4)],
+              Expanded(
+                child: Align(
+                  alignment: Alignment.centerRight,
+                  child: LayoutBuilder(
+                    builder: (context, box) {
+                      // finger-sized where the panel is wide enough, always
+                      // one row; the open tab takes what the icons leave
+                      final others = entries.length - 1;
+                      final icon = ((box.maxWidth - 10 - 116) / others - 2)
+                          .clamp(30.0, 44.0);
+                      return MiruExpandableTabs(
+                        selectedIndex: selectedIndex.value,
+                        onIndexChanged: (i) {
+                          selectedIndex.value = i;
+                          onTab?.call(i);
+                        },
+                        height: 38,
+                        iconSize: 20,
+                        collapsedWidth: icon,
+                        expandedWidth: (box.maxWidth - (icon + 2) * others - 10)
+                            .clamp(30.0, 150.0),
+                        gap: 2,
+                        children: [
+                          for (final entry in entries)
+                            MiruExpandableTabEntry(
+                              icon: Icon(entry.icon),
+                              label: Text(entry.label),
+                            ),
+                        ],
+                      );
+                    },
+                  ),
                 ),
               ),
-            ),
-          ],
+            ],
+          ),
         ),
         Expanded(
           // IndexedStack keeps each pane's scroll position alive across tab
           // switches (what FTabs' kept-alive children did).
-          child: IndexedStack(
-            index: selectedIndex.value,
-            children: [for (final entry in entries) entry.child],
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 16),
+            child: IndexedStack(
+              index: selectedIndex.value,
+              children: [
+                // hidden panes rest
+                for (final (i, entry) in entries.indexed)
+                  TickerMode(
+                    enabled: i == selectedIndex.value,
+                    child: entry.child,
+                  ),
+              ],
+            ),
           ),
         ),
       ],
@@ -211,9 +256,10 @@ class PlayerSettingsTabs extends HookConsumerWidget {
 /// The tiles share the title's 14px inset: a full-bleed [FTileGroup] under
 /// an inset title read as two misaligned layers in the sheet.
 class _OptionGroup extends StatelessWidget {
-  const _OptionGroup({required this.title, required this.children});
+  const _OptionGroup({this.title, required this.children});
 
-  final String title;
+  /// Null where the open tab already says it.
+  final String? title;
   final List<Widget> children;
 
   @override
@@ -222,25 +268,29 @@ class _OptionGroup extends StatelessWidget {
       crossAxisAlignment: CrossAxisAlignment.start,
       mainAxisSize: MainAxisSize.min,
       children: [
-        Padding(
-          padding: const EdgeInsets.fromLTRB(14, 12, 14, 6),
-          child: Text(
-            title,
-            style: context.theme.typography.body.xs2.copyWith(
-              fontWeight: FontWeight.w600,
-              color: context.theme.colors.mutedForeground,
+        if (title == null)
+          const SizedBox(height: 16)
+        else
+          Padding(
+            padding: const EdgeInsets.only(top: 16, bottom: 8),
+            child: Text(
+              title!,
+              style: context.theme.typography.body.xs.copyWith(
+                fontWeight: FontWeight.w500,
+                color: context.theme.colors.mutedForeground,
+              ),
             ),
           ),
-        ),
-        for (final child in children)
-          Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 14),
-            child: child,
-          ),
+        ...children,
       ],
     );
   }
 }
+
+/// The picked row's check: forui paints no `selected` state inside a group.
+Widget? _mark(BuildContext context, bool picked) => picked
+    ? Icon(FLucideIcons.check, size: 16, color: context.theme.colors.primaryInk)
+    : null;
 
 /// The localized empty row a tab shows when its data is absent.
 class _EmptyOptionList extends StatelessWidget {
@@ -251,7 +301,7 @@ class _EmptyOptionList extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Padding(
-      padding: const EdgeInsets.fromLTRB(14, 16, 14, 8),
+      padding: const EdgeInsets.symmetric(vertical: 16),
       child: Text(
         message,
         style: context.theme.typography.body.xs.copyWith(
@@ -290,6 +340,7 @@ class _SpeedSection extends ConsumerWidget {
               count: speeds.length,
               tileBuilder: (context, i) => FTile(
                 selected: speeds[i] == current,
+                suffix: _mark(context, speeds[i] == current),
                 title: Text(label(speeds[i])),
                 onPress: () {
                   notifier.setSpeed(speeds[i]);
@@ -355,52 +406,56 @@ class _EpisodeSection extends HookConsumerWidget {
     return ListView(
       padding: const EdgeInsets.only(bottom: 12),
       children: [
-        _OptionGroup(
-          title: 'watch.source'.i18n,
-          children: [
-            FTileGroup.builder(
-              count: ep.epGroup.length,
-              tileBuilder: (context, g) => FTile(
-                selected: g == displayGroup.value,
-                // Same selected-card treatment as the episode rows below
-                // (Forui 0.27.6's FItem never paints `selected` variants —
-                // the delta is emitted unconditionally, the condition lives
-                // in this build).
-                style: .delta(
-                  contentDecoration: .delta([
-                    if (g == displayGroup.value)
-                      .base(
-                        DecorationDelta.boxDelta(
-                          color: context.theme.colors.primary.withAlpha(26),
-                          border: Border.all(
-                            color: context.theme.colors.primary.withAlpha(128),
+        // one group is no choice
+        if (ep.epGroup.length > 1)
+          _OptionGroup(
+            title: 'watch.source'.i18n,
+            children: [
+              FTileGroup.builder(
+                count: ep.epGroup.length,
+                tileBuilder: (context, g) => FTile(
+                  selected: g == displayGroup.value,
+                  // Same selected-card treatment as the episode rows below
+                  // (Forui 0.27.6's FItem never paints `selected` variants —
+                  // the delta is emitted unconditionally, the condition lives
+                  // in this build).
+                  style: .delta(
+                    contentDecoration: .delta([
+                      if (g == displayGroup.value)
+                        .base(
+                          DecorationDelta.boxDelta(
+                            color: context.theme.colors.primary.withAlpha(26),
+                            border: Border.all(
+                              color: context.theme.colors.primary.withAlpha(
+                                128,
+                              ),
+                            ),
+                            borderRadius: BorderRadius.circular(10),
                           ),
-                          borderRadius: BorderRadius.circular(10),
                         ),
-                      ),
-                  ]),
-                ),
-                title: Text(
-                  ep.epGroup[g].title,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                ),
-                suffix: Text(
-                  'media.episodes_count'.i18n.fill({
-                    'count': '${ep.epGroup[g].urls.length}',
-                  }),
-                  maxLines: 1,
-                  style: context.theme.typography.body.xs.copyWith(
-                    color: context.theme.colors.mutedForeground,
+                    ]),
                   ),
+                  title: Text(
+                    ep.epGroup[g].title,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                  ),
+                  suffix: Text(
+                    'media.episodes_count'.i18n.fill({
+                      'count': '${ep.epGroup[g].urls.length}',
+                    }),
+                    maxLines: 1,
+                    style: context.theme.typography.body.xs.copyWith(
+                      color: context.theme.colors.mutedForeground,
+                    ),
+                  ),
+                  onPress: () => displayGroup.value = g,
                 ),
-                onPress: () => displayGroup.value = g,
               ),
-            ),
-          ],
-        ),
+            ],
+          ),
         _OptionGroup(
-          title: 'media.episodes'.i18n,
+          title: ep.epGroup.length > 1 ? 'media.episodes'.i18n : null,
           children: [
             FTileGroup.builder(
               count: listed.urls.length,
@@ -466,6 +521,7 @@ class _MirrorSection extends ConsumerWidget {
               count: group.mirrors.length,
               tileBuilder: (context, i) => FTile(
                 selected: group.mirrors[i].url == playingUrl,
+                suffix: _mark(context, group.mirrors[i].url == playingUrl),
                 title: Text(
                   group.mirrors[i].name,
                   maxLines: 1,
@@ -540,6 +596,7 @@ class _ResolutionSection extends ConsumerWidget {
                 final label = qualityMap.keys.elementAt(i);
                 return FTile(
                   selected: qualityMap[label] == playingUrl,
+                  suffix: _mark(context, qualityMap[label] == playingUrl),
                   title: Text(label),
                   onPress: () {
                     notifier.changeVideoQuality(qualityMap[label]!);
@@ -609,7 +666,6 @@ class _SubtitleTrackPage extends ConsumerWidget {
       padding: const EdgeInsets.only(bottom: 12),
       children: [
         _OptionGroup(
-          title: 'settings.player.subtitle.name'.i18n,
           children: [
             FTile(
               title: Text('settings.player.subtitle_appearance.name'.i18n),
@@ -635,6 +691,7 @@ class _SubtitleTrackPage extends ConsumerWidget {
                 count: subtitles.length,
                 tileBuilder: (context, i) => FTile(
                   selected: i == selected,
+                  suffix: _mark(context, i == selected),
                   enabled:
                       kind != SubtitleTrackKind.ass ||
                       customize == true ||
@@ -644,7 +701,9 @@ class _SubtitleTrackPage extends ConsumerWidget {
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                   ),
-                  subtitle: Text(subtitles[i].language),
+                  subtitle: subtitles[i].language.trim().isEmpty
+                      ? null
+                      : Text(subtitles[i].language),
                   onPress: () {
                     notifier.setSubSelectedIndex(i);
                     onClose();
@@ -674,137 +733,103 @@ class _SubtitleStylingPage extends ConsumerWidget {
       ),
     );
     final notifier = ref.read(vidPr.notifier);
-    // ASS is the only format whose own styling mdk refuses to override, so the
-    // Customize row is ASS-only: on a text track there is nothing to convert
-    // and the row would just be another switch that does nothing. Before a
-    // track is picked the kind is unknown, and the row stays as a disabled
-    // placeholder so the page does not change shape mid-session.
-    final showCustomize = kind != SubtitleTrackKind.text;
-    final customizeEnabled = kind == SubtitleTrackKind.ass;
-    final styleEnabled =
-        kind == SubtitleTrackKind.text ||
-        (kind == SubtitleTrackKind.ass && customize == true);
+    // Only ASS carries its own look, so only there is a switch to override it.
+    final isAss = kind == SubtitleTrackKind.ass;
+    final touch = DeviceUtil.isMobile;
+    // no track yet: the look is saved for the next one
+    final styleEnabled = !isAss || customize == true;
 
     return ListView(
       padding: const EdgeInsets.only(bottom: 12),
       children: [
-        _OptionGroup(
-          title: 'settings.player.subtitle_appearance.name'.i18n,
-          children: [
-            FTile(
-              title: Text('common.back'.i18n),
-              prefix: const Icon(FLucideIcons.chevronLeft, size: 16),
+        Padding(
+          padding: const EdgeInsets.only(top: 8),
+          child: Align(
+            alignment: Alignment.centerLeft,
+            child: FButton(
+              variant: .ghost,
+              size: .sm,
+              mainAxisSize: .min,
               onPress: onBack,
+              prefix: const Icon(FLucideIcons.chevronLeft),
+              child: Text('settings.player.subtitle_appearance.name'.i18n),
             ),
-            if (showCustomize)
-              FTile(
-                enabled: customizeEnabled,
-                title: Text('settings.player.subtitle_customize.name'.i18n),
-                subtitle: Text(
-                  'settings.player.subtitle_customize.information'.i18n,
-                ),
-                suffix: FSwitch(
-                  value: customize ?? false,
-                  enabled: customizeEnabled,
-                  onChange: (v) {
-                    MiruSettings.setSettingSync(
-                      SettingKey.subtitleCustomized,
-                      v.toString(),
-                    );
-                    notifier.reloadSubtitleTrack();
-                  },
-                ),
-              ),
-          ],
+          ),
         ),
+        if (isAss)
+          FTile(
+            title: Text('settings.player.subtitle_customize.name'.i18n),
+            subtitle: Text(
+              'settings.player.subtitle_customize.information'.i18n,
+              maxLines: 3,
+            ),
+            suffix: FSwitch(
+              value: customize ?? false,
+              onChange: (v) {
+                MiruSettings.setSettingSync(
+                  SettingKey.subtitleCustomized,
+                  v.toString(),
+                );
+                notifier.reloadSubtitleTrack();
+              },
+            ),
+          ),
         // Timing is separate: `subtitle.delay` is honoured on every track
         // type, including an unconverted ASS, so it stays live when the
         // styling groups below are gated.
-        _SubtitleGroup(
-          title: 'settings.player.subtitle_timing.name',
-          initiallyExpanded: true,
-          children: buildSubtitleTimingTiles(ref, vidPr: vidPr),
+        _OptionGroup(
+          title: 'settings.player.subtitle_timing.name'.i18n,
+          children: [
+            FTileGroup(
+              children: buildSubtitleTimingTiles(
+                ref,
+                vidPr: vidPr,
+                isMobileLayout: touch,
+              ),
+            ),
+          ],
         ),
-        _SubtitleGroup(
-          title: 'settings.player.subtitle_typography.name',
-          initiallyExpanded: true,
-          dimmed: !styleEnabled,
-          children: buildSubtitleTypographyTiles(
-            ref,
-            vidPr: vidPr,
-            enabled: styleEnabled,
-          ),
+        _OptionGroup(
+          title: 'settings.player.subtitle_typography.name'.i18n,
+          children: [
+            FTileGroup(
+              children: buildSubtitleTypographyTiles(
+                ref,
+                vidPr: vidPr,
+                isMobileLayout: touch,
+                enabled: styleEnabled,
+              ),
+            ),
+          ],
         ),
-        _SubtitleGroup(
-          title: 'settings.player.subtitle_colors.name',
-          dimmed: !styleEnabled,
-          children: buildSubtitleColorTiles(
-            ref,
-            vidPr: vidPr,
-            enabled: styleEnabled,
-          ),
+        _OptionGroup(
+          title: 'settings.player.subtitle_colors.name'.i18n,
+          children: [
+            FTileGroup(
+              children: buildSubtitleColorTiles(
+                ref,
+                vidPr: vidPr,
+                isMobileLayout: touch,
+                enabled: styleEnabled,
+              ),
+            ),
+          ],
         ),
-        _SubtitleGroup(
-          title: 'settings.player.subtitle_layout_section.name',
-          dimmed: !styleEnabled,
-          children: buildSubtitleLayoutTiles(
-            ref,
-            vidPr: vidPr,
-            enabled: styleEnabled,
-          ),
+        _OptionGroup(
+          title: 'settings.player.subtitle_layout_section.name'.i18n,
+          children: [
+            FTileGroup(
+              children: buildSubtitleLayoutTiles(
+                ref,
+                vidPr: vidPr,
+                isMobileLayout: touch,
+                enabled: styleEnabled,
+              ),
+            ),
+          ],
         ),
       ],
     );
-  }
-}
-
-/// One collapsible band of the styling page.
-///
-/// The page holds four groups of rows; a flat stack made every control look
-/// equally important and pushed the common ones (size, colour) far apart.
-/// Collapsing the secondary groups keeps the page short without hiding
-/// anything — every row is still one tap away.
-class _SubtitleGroup extends StatelessWidget {
-  const _SubtitleGroup({
-    required this.title,
-    required this.children,
-    this.initiallyExpanded = false,
-    this.dimmed = false,
-  });
-
-  final String title;
-  final List<FTileMixin> children;
-  final bool initiallyExpanded;
-
-  /// True when the engine will ignore these rows (an ASS track with Customize
-  /// off). Dimming them keeps the values editable-looking without pretending
-  /// a change takes effect, and the reason is stated once above the groups.
-  final bool dimmed;
-
-  @override
-  Widget build(BuildContext context) {
-    final body = Padding(
-      padding: const EdgeInsets.fromLTRB(14, 2, 14, 2),
-      child: FAccordion(
-        children: [
-          FAccordionItem(
-            initiallyExpanded: initiallyExpanded,
-            title: Text(
-              title.i18n,
-              style: context.theme.typography.body.sm.copyWith(
-                fontWeight: FontWeight.w600,
-              ),
-            ),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              mainAxisSize: MainAxisSize.min,
-              children: children.cast<Widget>(),
-            ),
-          ),
-        ],
-      ),
-    );
-    return dimmed ? Opacity(opacity: 0.45, child: body) : body;
   }
 }
 
@@ -822,23 +847,17 @@ Future<void> showPlayerSettingsSheet(
   return showFSheet<void>(
     context: context,
     side: .btt,
-    // Frosted-glass backdrop: the page behind blurs out instead of a flat
-    // dark tint, so the translucent surface reads as depth, not a hole.
-    style: FModalSheetStyleDelta.delta(
-      barrierFilter: (context, animation) =>
-          ImageFilter.blur(sigmaX: 10.0 * animation, sigmaY: 10.0 * animation),
-    ),
-    builder: (sheetContext) => SafeArea(
-      top: false,
-      child: SizedBox(
-        height: MediaQuery.heightOf(context) * 0.62,
-        // Translucent surface with rounded top corners — the whole sheet is
-        // one clipped layer, so the full-bleed tab bar cannot paint past
-        // the radius.
-        child: ClipRRect(
-          borderRadius: const BorderRadius.vertical(top: Radius.circular(16)),
-          child: ColoredBox(
-            color: sheetContext.theme.colors.background.withAlpha(216),
+    builder: (sheetContext) => SizedBox(
+      height: MediaQuery.heightOf(context) * 0.62,
+      child: ClipRRect(
+        borderRadius: BorderRadius.vertical(
+          top: sheetContext.theme.style.borderRadius.xl.topLeft,
+        ),
+        child: ColoredBox(
+          color: sheetContext.theme.colors.background,
+          // inside the fill: it reaches the screen's end
+          child: SafeArea(
+            top: false,
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
@@ -904,32 +923,33 @@ class SideSettingsMenu extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    // The chip deep-link: the panel stays mounted while hidden, so the tabs
-    // are keyed on the requested pane — a new key re-selects it on open.
+    // The panel stays mounted while hidden: chips and tabs share this index,
+    // so a chip always lands on its own pane.
     final settingsTab = ref.watch(vidPr.select((s) => s.settingsTab));
     return Container(
       width: width,
+      // a cutout on this side
+      padding: EdgeInsets.only(right: MediaQuery.paddingOf(context).right),
       decoration: BoxDecoration(
-        color: context.theme.colors.background.withAlpha(240),
+        color: context.theme.colors.background,
         border: Border(
           left: BorderSide(color: context.theme.colors.border, width: 1),
         ),
       ),
       child: PlayerSettingsTabs(
-        key: ValueKey('side-settings-$settingsTab'),
         vidPr: vidPr,
         epProvider: epProvdier,
         meta: meta,
         initialTab: settingsTab,
+        onTab: ref.read(vidPr.notifier).openSettings,
         onClose: ref.read(vidPr.notifier).toggleSettings,
         // Close affordance riding the tab bar's leading edge: without it
         // the panel is a dead end until an episode is picked (the portrait
         // sheet keeps no X — it drags/backs away).
         leading: PlayerCircleButton(
-          small: true,
           onPress: ref.read(vidPr.notifier).toggleSettings,
           semanticLabel: 'common.close'.i18n,
-          icon: const Icon(FLucideIcons.x, size: 16),
+          icon: const Icon(FLucideIcons.x, size: 20),
         ),
       ),
     );

@@ -10,6 +10,7 @@ import 'package:miru_alpha/ui/features/watch/widget/watch_error_kind.dart';
 import 'package:miru_alpha/ui/features/watch/widget/watch_error_viewport.dart';
 import 'package:miru_alpha/utils/core/i18n.dart';
 import 'package:miru_alpha/utils/router/page_entry.dart';
+import 'package:miru_alpha/utils/watch/episode_story.dart';
 
 /// The mobile watch page's error state (the mock's "playback interrupted"
 /// screen): the error viewport on top and the page's real content below —
@@ -38,7 +39,8 @@ class WatchErrorState extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final ep = ref.watch(epProvider);
-    final episodeNumber = ep.selectedEpisodeIndex + 1;
+    final urls = ep.epGroup[ep.selectedGroupIndex].urls;
+    final episodeNumber = episodeNumberAt(urls, ep.selectedEpisodeIndex);
     final errorColor = context.theme.colors.error;
 
     // Taxonomy: mirror failures keep the fallback mirror list; every other

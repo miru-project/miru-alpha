@@ -7,8 +7,6 @@ import 'package:miru_alpha/provider/watch/video_player_provider.dart';
 import 'package:miru_alpha/ui/core/core/toast.dart';
 import 'package:miru_alpha/utils/core/i18n.dart';
 
-import 'dart:ui';
-
 /// DLNA cast flow for the portrait player: the Cast button opens this sheet,
 /// the SSDP search runs while it is open, and picking a renderer pushes the
 /// currently playing URL to it (SetAVTransportURI + Play) and pauses the
@@ -21,19 +19,17 @@ Future<void> showDlnaCastSheet(
   return showFSheet<void>(
     context: context,
     side: .btt,
-    // Frosted-glass backdrop — same treatment as the settings sheet.
-    style: FModalSheetStyleDelta.delta(
-      barrierFilter: (context, animation) =>
-          ImageFilter.blur(sigmaX: 10.0 * animation, sigmaY: 10.0 * animation),
-    ),
-    builder: (sheetContext) => SafeArea(
-      top: false,
-      child: SizedBox(
-        height: MediaQuery.heightOf(context) * 0.55,
-        child: ClipRRect(
-          borderRadius: const BorderRadius.vertical(top: Radius.circular(16)),
-          child: ColoredBox(
-            color: sheetContext.theme.colors.background.withAlpha(216),
+    builder: (sheetContext) => SizedBox(
+      height: MediaQuery.heightOf(context) * 0.55,
+      child: ClipRRect(
+        borderRadius: BorderRadius.vertical(
+          top: sheetContext.theme.style.borderRadius.xl.topLeft,
+        ),
+        child: ColoredBox(
+          color: sheetContext.theme.colors.background,
+          // inside the fill: it reaches the screen's end
+          child: SafeArea(
+            top: false,
             child: DlnaCastPanel(vidPr: vidPr, title: title),
           ),
         ),
@@ -99,7 +95,8 @@ class _DlnaCastPanelState extends ConsumerState<DlnaCastPanel> {
           ),
         ),
         Padding(
-          padding: const EdgeInsets.fromLTRB(16, 4, 16, 8),
+          // the X stands on the 16 margin
+          padding: const EdgeInsets.fromLTRB(16, 4, 4, 8),
           child: Row(
             children: [
               Text(
@@ -114,7 +111,7 @@ class _DlnaCastPanelState extends ConsumerState<DlnaCastPanel> {
               FButton.icon(
                 variant: .ghost,
                 onPress: () => Navigator.of(context).pop(),
-                child: const Icon(FLucideIcons.x, size: 18),
+                child: const Icon(FLucideIcons.x, size: 20),
               ),
             ],
           ),
@@ -123,27 +120,16 @@ class _DlnaCastPanelState extends ConsumerState<DlnaCastPanel> {
         if (connected != null)
           Padding(
             padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
-            child: Container(
-              padding: const EdgeInsets.fromLTRB(12, 10, 12, 10),
-              decoration: BoxDecoration(
-                color: colors.primary.withAlpha(26),
-                border: Border.all(color: colors.primary.withAlpha(128)),
-                borderRadius: BorderRadius.circular(10),
+            child: FTile(
+              prefix: const Icon(FLucideIcons.cast),
+              title: Text(
+                connected.name,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
               ),
-              child: Row(
+              suffix: Row(
+                mainAxisSize: MainAxisSize.min,
                 children: [
-                  const Icon(FLucideIcons.cast, size: 18),
-                  const SizedBox(width: 8),
-                  Expanded(
-                    child: Text(
-                      connected.name,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: context.theme.typography.body.sm.copyWith(
-                        fontWeight: FontWeight.w600,
-                      ),
-                    ),
-                  ),
                   FButton.icon(
                     variant: .ghost,
                     onPress: _cast.play,
@@ -168,17 +154,19 @@ class _DlnaCastPanelState extends ConsumerState<DlnaCastPanel> {
               ),
             ),
           ),
-        Padding(
-          padding: const EdgeInsets.fromLTRB(16, 0, 16, 6),
-          child: Text(
-            castState.searching
-                ? 'watch.cast_searching'.i18n
-                : 'watch.cast_devices'.i18n,
-            style: context.theme.typography.body.xs.copyWith(
-              color: colors.mutedForeground,
+        // empty: the middle of the sheet says it
+        if (castState.devices.isNotEmpty)
+          Padding(
+            padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
+            child: Text(
+              castState.searching
+                  ? 'watch.cast_searching'.i18n
+                  : 'watch.cast_devices'.i18n,
+              style: context.theme.typography.body.xs.copyWith(
+                color: colors.mutedForeground,
+              ),
             ),
           ),
-        ),
         Expanded(
           child: castState.devices.isEmpty
               ? Center(
