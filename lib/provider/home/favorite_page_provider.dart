@@ -371,11 +371,13 @@ class FavoritePageNotifier extends _$FavoritePageNotifier {
 
   /// Puts a pending-delete favorite back where it was.
   void undoFavoriteDelete(Favorite favorite) {
+    // The hidden row, not the caller's copy: that may be a draft without id.
+    final hidden = _pendingDeletes.keys.where((f) => f == favorite).firstOrNull;
     final pending = _pendingDeletes.remove(favorite);
-    if (pending == null) return;
+    if (hidden == null || pending == null) return;
     pending.timer.cancel();
     final favorites = [...state.favorites];
-    favorites.insert(pending.index.clamp(0, favorites.length), favorite);
+    favorites.insert(pending.index.clamp(0, favorites.length), hidden);
     state = state.copyWith(favorites: favorites);
     _refilter();
   }
@@ -442,7 +444,70 @@ class FavoritePageNotifier extends _$FavoritePageNotifier {
   void addFavorite(Favorite favorite) {
     // Favorited again inside the undo window: that delete must not land.
     _pendingDeletes.remove(favorite)?.timer.cancel();
-    state = state.copyWith(favorites: [favorite, ...state.favorites]);
+    state = state.copyWith(
+      favorites: [
+        favorite,
+        for (final f in state.favorites)
+          if (f != favorite) f,
+      ],
+    );
+    _refilter();
+  }
+
+  /// The DB write behind [saveFavorite]; the seam tests stub.
+  @visibleForOverriding
+  Future<Favorite> persistFavorite(Favorite draft) =>
+      DatabaseService.putFavorite(
+        draft.url,
+        Detail(
+          title: draft.title,
+          cover: draft.cover,
+          detailUrl: draft.url,
+          package: draft.package,
+        ),
+        draft.package,
+        stringToExtensionType(draft.type),
+      );
+
+  final _saving = <Favorite, Future<Favorite?>>{};
+
+  /// Favorites [draft]: shown at once, taken back when the write fails (null).
+  /// Inside its undo window the removed row returns instead, tags and all.
+  Future<Favorite?> saveFavorite(Favorite draft) {
+    undoFavoriteDelete(draft);
+    if (_saving[draft] case final saving?) return saving;
+    final present = state.favorites.where((f) => f == draft).firstOrNull;
+    if (present != null) return Future.value(present);
+    addFavorite(draft);
+    return _saving[draft] = _persistDraft(draft);
+  }
+
+  Future<Favorite?> _persistDraft(Favorite draft) async {
+    Favorite? stored;
+    try {
+      stored = await persistFavorite(draft);
+    } catch (e, st) {
+      _log.severe('saveFavorite failed', e, st);
+    }
+    _saving.remove(draft);
+    if (!ref.mounted) return stored;
+    // Removed again meanwhile: undo must bring back the row with its id.
+    final pending = _pendingDeletes.remove(draft);
+    if (pending != null) {
+      if (stored == null) {
+        pending.timer.cancel();
+      } else {
+        _pendingDeletes[stored] = pending;
+      }
+    }
+    state = state.copyWith(
+      favorites: [
+        for (final f in state.favorites)
+          if (f != draft) f else ?stored,
+      ],
+    );
+    _refilter();
+    return stored;
   }
 
   /// Single derivation: `filteredFavorites` is computed from the CURRENT
@@ -650,13 +715,35 @@ class FavoritePageNotifier extends _$FavoritePageNotifier {
   /// Adds [favorites] to the groups in [add] and takes them out of those in
   /// [remove] (both [favoriteGroupKey]s); other groups are left alone. Only
   /// groups whose membership changes are written; state updates in place (no
-  /// reload), so open filters stay put.
+  /// reload), so open filters stay put. A title that isn't a favorite yet
+  /// becomes one: only favorites can hold tags. Throws when a write fails.
+  ///
+  /// One edit at a time: each starts from the memberships the last one left,
+  /// or two quick taps would overwrite each other.
   Future<void> editFavoriteTags(
     Iterable<Favorite> favorites, {
     Set<String> add = const {},
     Set<String> remove = const {},
-  }) async {
-    final edited = favorites.toSet();
+  }) {
+    final edit = _lastTagEdit.then((_) => _editTags(favorites, add, remove));
+    _lastTagEdit = edit.then((_) {}, onError: (_) {});
+    return edit;
+  }
+
+  Future<void> _lastTagEdit = Future.value();
+
+  Future<void> _editTags(
+    Iterable<Favorite> favorites,
+    Set<String> add,
+    Set<String> remove,
+  ) async {
+    final edited = <Favorite>{};
+    for (final f in favorites) {
+      final stored = await saveFavorite(f);
+      if (stored == null) throw StateError('favorite not saved: ${f.url}');
+      edited.add(stored);
+    }
+    if (!ref.mounted) return;
     FavoriteGroup members(FavoriteGroup g, List<Favorite> favorites) =>
         FavoriteGroup(
           id: g.id,

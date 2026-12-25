@@ -1279,6 +1279,15 @@
     "batch_result": "已添加 {count} 个，{failed} 个失败"
   },
   "favorite": {
+    "manage_tags": "管理标签",
+    "manage_hint": "拖动手柄可重新排序，拖到红色区域可删除",
+    "tags_live": "点按即可添加或移除",
+    "tags_live_unsaved": "添加标签会同时收藏此作品",
+    "add_tag": "添加标签",
+    "added": "已加入收藏",
+    "add_failed": "无法加入收藏",
+    "finished_of": "已看完 {done}/{total}",
+    "episode_at": "当前进度 {percent}",
     "select_titles": "选择作品",
     "remove_favorite_failed": "无法从收藏中移除",
     "no_tags": "还没有标签",

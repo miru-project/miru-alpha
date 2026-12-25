@@ -108,6 +108,15 @@
     "episode_unavailable": "That episode is no longer available from this extension"
   },
   "favorite": {
+    "manage_tags": "Manage tags",
+    "manage_hint": "Drag the handle to reorder, or onto the red zone to delete",
+    "tags_live": "Tap to add or remove",
+    "tags_live_unsaved": "Adding a tag also saves it to your favorites",
+    "add_tag": "Add tag",
+    "added": "Added to favorites",
+    "add_failed": "Couldn't add it to favorites",
+    "finished_of": "{done} of {total} finished",
+    "episode_at": "current one {percent} in",
     "select_titles": "Select titles",
     "remove_favorite_failed": "Couldn't remove it from favorites",
     "no_tags": "No tags yet",

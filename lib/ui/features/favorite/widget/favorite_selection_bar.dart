@@ -30,7 +30,11 @@ class FavoriteSelectionBar extends HookConsumerWidget {
     final idle = ticked.isNotEmpty && !busy.value;
 
     Future<void> tags() async {
-      final saved = await showFavoriteTagsSheet(context, ticked.toList());
+      final saved = await showFavoriteTagsSheet(
+        context,
+        ticked.toList(),
+        confirm: true,
+      );
       if (saved ?? false) selection.stop();
     }
 

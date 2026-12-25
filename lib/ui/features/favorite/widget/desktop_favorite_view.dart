@@ -17,6 +17,7 @@ import 'package:miru_alpha/ui/features/extension/widget/extension_icon.dart';
 import 'package:miru_alpha/ui/features/favorite/widget/desktop_favorite_search_bar.dart';
 import 'package:miru_alpha/ui/features/search/widget/desktop_filter_panel.dart'
     show FilterToggleButton;
+import 'package:miru_alpha/ui/features/favorite/widget/favorite_new_tag_field.dart';
 import 'package:miru_alpha/utils/core/i18n.dart';
 import 'package:miru_alpha/utils/router/page_entry.dart';
 
@@ -477,80 +478,6 @@ class _NewTagButton extends HookConsumerWidget {
         prefix: const Icon(FLucideIcons.plus),
         onPress: popover.toggle,
         child: Text('favorite.new_tag'.i18n),
-      ),
-    );
-  }
-}
-
-/// Tag-name field: creates on Enter, says why when it can't.
-/// Inline "New tag": creates on submit, reports a taken name in place.
-class FavoriteNewTagField extends HookConsumerWidget {
-  const FavoriteNewTagField({
-    super.key,
-    required this.onDone,
-    this.onCreated,
-    this.autofocus = true,
-  });
-
-  final VoidCallback onDone;
-  final ValueChanged<String>? onCreated;
-
-  /// On in the popover (it exists to type a name); off in the tags dialog,
-  /// where the checkboxes come first.
-  final bool autofocus;
-
-  @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final text = useTextEditingController();
-    final error = useState<String?>(null);
-    Future<void> create() async {
-      final name = text.text.trim();
-      final result = await ref
-          .read(favoritePageProvider.notifier)
-          .createFavoriteGroup(name);
-      switch (result) {
-        case FavoriteGroupCreate.created:
-          onCreated?.call(name);
-          text.clear();
-          error.value = null;
-          onDone();
-        case FavoriteGroupCreate.exists:
-          error.value = 'favorite.name_exists'.i18n;
-        case FavoriteGroupCreate.failed:
-          error.value = 'favorite.add_group_failed'.i18n;
-        case FavoriteGroupCreate.empty:
-          break;
-      }
-    }
-
-    return FTextField(
-      autofocus: autofocus,
-      size: .sm,
-      hint: autofocus ? 'favorite.new_tag_hint'.i18n : 'favorite.new_tag'.i18n,
-      prefixBuilder: autofocus
-          ? null
-          : (context, style, variants) => Padding(
-              padding: const EdgeInsetsDirectional.only(start: 10),
-              child: Icon(
-                FLucideIcons.plus,
-                size: 14,
-                color: context.theme.colors.mutedForeground,
-              ),
-            ),
-      control: .managed(controller: text, onChange: (_) => error.value = null),
-      error: switch (error.value) {
-        final e? => Text(e),
-        null => null,
-      },
-      onSubmit: (_) => create(),
-      suffixBuilder: (context, style, variants) => Padding(
-        padding: const EdgeInsetsDirectional.only(end: 4),
-        child: FButton.icon(
-          variant: .ghost,
-          size: .xs,
-          onPress: create,
-          child: const Icon(FLucideIcons.cornerDownLeft),
-        ),
       ),
     );
   }

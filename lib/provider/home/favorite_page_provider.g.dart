@@ -42,7 +42,7 @@ final class FavoritePageNotifierProvider
 }
 
 String _$favoritePageNotifierHash() =>
-    r'c9759f8cfb35ea7198b052143b48f1bff01050be';
+    r'ca4a28fb68aef32a1511c39fd47f798745f1391b';
 
 abstract class _$FavoritePageNotifier extends $Notifier<FavoritePageState> {
   FavoritePageState build();

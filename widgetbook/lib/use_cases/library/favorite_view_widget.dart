@@ -22,6 +22,8 @@ import 'package:miru_alpha/model/user_data.dart';
 import 'package:miru_alpha/provider/application_controller_provider.dart';
 import 'package:miru_alpha/provider/extension_page_notifier_provider.dart';
 import 'package:miru_alpha/provider/home/favorite_page_provider.dart';
+import 'package:miru_alpha/provider/home/favorite_progress_provider.dart';
+import 'package:miru_alpha/provider/home/history_page_provider.dart';
 import 'package:miru_alpha/ui/features/favorite/views/favorite_view.dart';
 import 'package:miru_alpha/ui/features/favorite/widget/favorite_group_sheet.dart';
 import 'package:miru_alpha/utils/store/miru_settings.dart';
@@ -44,6 +46,7 @@ WidgetbookComponent buildFavoriteViewComponent() {
         name: 'Grid — populated · covers + mixed types',
         builder: _populatedGrid,
       ),
+      WidgetbookUseCase(name: 'Grid — progress', builder: _progressGrid),
       WidgetbookUseCase(
         name: 'Grid — tag selected · badge + filtered',
         builder: _tagSelected,
@@ -206,6 +209,15 @@ Widget _groupSheet(List<String> names) {
   );
 }
 
+class _FakeHistory extends HistoryPageNotifier {
+  _FakeHistory(this._rows);
+  final List<History> _rows;
+
+  @override
+  HistoryPageState build() =>
+      HistoryPageState(history: _rows, filteredHistory: _rows);
+}
+
 class _FakeApplicationController extends ApplicationController {
   _FakeApplicationController(this._state);
   final ApplicationState _state;
@@ -237,11 +249,35 @@ Widget _favoriteView(
   BuildContext context, {
   required FavoritePageState state,
   List<ExtensionMeta> metaData = const [],
+  List<History> history = const [],
 }) {
   MiruSettings.seedDefaults();
   final container = ProviderContainer(
     overrides: [
       favoritePageProvider.overrideWith(() => _FakeFavoritePageNotifier(state)),
+      historyPageProvider.overrideWith(() => _FakeHistory(history)),
+      // 24 episodes each; favorite 4 has no stored list.
+      favoriteDetailProvider.overrideWith(
+        (ref, key) async => key.detailUrl.endsWith('/4')
+            ? null
+            : Detail(
+                title: '',
+                package: key.package,
+                detailUrl: key.detailUrl,
+                episodes: [
+                  ExtensionEpisodeGroup(
+                    title: '',
+                    urls: [
+                      for (var i = 1; i <= 24; i++)
+                        ExtensionEpisode(
+                          name: 'Episode $i',
+                          url: '${key.detailUrl}/$i',
+                        ),
+                    ],
+                  ),
+                ],
+              ),
+      ),
       applicationControllerProvider.overrideWith(
         () => _FakeApplicationController(_appState()),
       ),
@@ -420,6 +456,68 @@ Widget _typeFiltered(BuildContext context) {
       selectedFavoriteGroups: const [],
       selectedTypes: {ExtensionType.manga},
     ),
+    metaData: _metaData,
+  );
+}
+
+/// Episodes 1..[done] finished, the next one at [percent].
+List<History> _watched(Favorite f, int done, [int percent = 0]) => [
+  for (var i = 1; i <= done + (percent > 0 ? 1 : 0); i++)
+    History(
+      package: f.package,
+      url: '${f.url}/$i',
+      detailUrl: f.url,
+      type: f.type,
+      episodeGroupId: 0,
+      episodeId: i - 1,
+      title: f.title,
+      episodeTitle: 'Episode $i',
+      progress: i <= done ? 100 : percent,
+      totalProgress: 100,
+      date: DateTime(2026, 1, 1, 0, i),
+    ),
+];
+
+/// Running, finished, untouched, list unknown, AniList beside, just begun.
+Widget _progressGrid(BuildContext context) {
+  final f = [
+    _favorite(1, 'Daemons of the Shadow Realm', 'bangumi', 'pkg.video'),
+    _favorite(2, 'Manga Title One', 'manga', 'pkg.manga'),
+    _favorite(3, 'A Very Long Light Novel Name', 'fikushon', 'pkg.novel'),
+    _favorite(4, 'Second Manga', 'manga', 'pkg.manga'),
+    _favorite(5, 'Anime Two', 'bangumi', 'pkg.video'),
+    _favorite(6, 'Third Manga', 'manga', 'pkg.manga'),
+  ];
+  return _favoriteView(
+    context,
+    state: FavoritePageState(
+      favorites: f,
+      favoriteGroups: [
+        FavoriteGroup(
+          name: 'Seasonal',
+          date: DateTime(2026),
+          favorites: [f[0], f[2], f[4]],
+        ),
+      ],
+      filteredFavorites: f,
+      selectedFavoriteGroups: const [],
+      anilistByTitle: const {
+        'anime two': FavoriteAnilist(
+          status: 'WATCHING',
+          progress: 12,
+          total: 24,
+          score: 85,
+          unit: 'Ep',
+        ),
+      },
+    ),
+    history: [
+      ..._watched(f[0], 7, 60),
+      ..._watched(f[1], 24),
+      ..._watched(f[3], 2, 40),
+      ..._watched(f[4], 12, 25),
+      ..._watched(f[5], 0, 10),
+    ],
     metaData: _metaData,
   );
 }

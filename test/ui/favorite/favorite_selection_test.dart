@@ -122,6 +122,16 @@ void main() {
     await I18nStatic.warmUp();
   });
 
+  test('tags: most titles first, then by name', () {
+    final tags = [
+      _group('b', [_a]),
+      _group('empty', []),
+      _group('a', [_a]),
+      _group('z', [_a, _b]),
+    ]..sort(compareFavoriteTagsBySize);
+    expect([for (final t in tags) t.name], ['z', 'a', 'b', 'empty']);
+  });
+
   testWidgets('tile menu: Tags shows the current ones; Select ticks it', (
     tester,
   ) async {
@@ -130,7 +140,7 @@ void main() {
     await tester.longPress(find.text('Alpha').last);
     await tester.pumpAndSettle();
     expect(find.text('Action · Later'), findsOneWidget);
-    await tester.tap(find.text('Select'));
+    await tester.tap(find.text('Select').last);
     await tester.pumpAndSettle();
     expect(_ticked(c), {'Alpha'});
     expect(find.text('1 selected'), findsOneWidget);
@@ -141,7 +151,7 @@ void main() {
     tester,
   ) async {
     final (c, _) = await _pump(tester);
-    final select = find.bySemanticsLabel('Select');
+    final select = find.text('Select');
     await tester.tap(select);
     await tester.pumpAndSettle();
     expect(_ticked(c), isEmpty);
@@ -268,7 +278,7 @@ void main() {
     tester,
   ) async {
     await _pump(tester);
-    await tester.tap(find.bySemanticsLabel('Select'));
+    await tester.tap(find.text('Select'));
     await tester.pumpAndSettle();
     await tester.drag(find.text('Alpha').last, const Offset(0, -300));
     await tester.pumpAndSettle();

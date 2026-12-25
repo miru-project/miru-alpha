@@ -1,8 +1,6 @@
 import 'dart:math' as math;
 
 import 'package:flutter/foundation.dart' show listEquals;
-import 'package:flutter/gestures.dart' show kLongPressTimeout;
-import 'package:flutter/semantics.dart' show CustomSemanticsAction;
 import 'package:flutter/services.dart' show HapticFeedback;
 import 'package:flutter_hooks/flutter_hooks.dart';
 import 'package:forui/forui.dart';
@@ -12,8 +10,10 @@ import 'package:miru_alpha/model/user_data.dart';
 import 'package:miru_alpha/provider/home/favorite_page_provider.dart';
 import 'package:miru_alpha/ui/core/amination/flip_slide.dart';
 import 'package:miru_alpha/ui/core/core/toast.dart';
-import 'package:miru_alpha/ui/core/widget/dashed_border.dart';
 import 'package:miru_alpha/ui/core/widget/miru_segmented_control.dart';
+import 'package:miru_alpha/ui/features/favorite/widget/favorite_delete_zone.dart';
+import 'package:miru_alpha/ui/features/favorite/widget/favorite_draggable_chip.dart';
+import 'package:miru_alpha/ui/features/favorite/widget/favorite_tag_chip.dart';
 import 'package:miru_alpha/ui/features/home/widget/dashboard/home_section_header.dart';
 import 'package:miru_alpha/utils/core/i18n.dart';
 
@@ -24,7 +24,13 @@ import 'package:miru_alpha/utils/core/i18n.dart';
 /// barrier tap, back gesture or drag dismisses. The barrier is tinted lighter
 /// than forui's default so the live update stays readable behind it
 /// (real-time preview, top half of the screen visible).
-Future<void> showFavoriteGroupSheet(BuildContext context) {
+///
+/// [manageOnly]: opened away from the Favorites page, where filtering it would
+/// go unseen: chips can be moved and deleted, not picked.
+Future<void> showFavoriteGroupSheet(
+  BuildContext context, {
+  bool manageOnly = false,
+}) {
   return showFSheet<void>(
     context: context,
     side: .btt,
@@ -38,7 +44,7 @@ Future<void> showFavoriteGroupSheet(BuildContext context) {
         .srcOver,
       ),
     ),
-    builder: (context) => const FavoriteGroupSheet(),
+    builder: (context) => FavoriteGroupSheet(manageOnly: manageOnly),
   );
 }
 
@@ -50,7 +56,9 @@ Future<void> showFavoriteGroupSheet(BuildContext context) {
 /// leaves it before closing the sheet. Screen readers get move / delete as
 /// custom actions.
 class FavoriteGroupSheet extends HookConsumerWidget {
-  const FavoriteGroupSheet({super.key});
+  const FavoriteGroupSheet({super.key, this.manageOnly = false});
+
+  final bool manageOnly;
 
   /// The sheet must not pass mid-screen: the feed above stays visible for
   /// the live preview, and the delete zone needs the room above it.
@@ -72,7 +80,7 @@ class FavoriteGroupSheet extends HookConsumerWidget {
     final colors = context.theme.colors;
 
     final textController = useTextEditingController();
-    final editing = useState(false);
+    final editing = useState(manageOnly);
     // Drag mode: the dragged key + the live order while the finger is down.
     final dragging = useState<String?>(null);
     final order = useState<List<String>?>(null);
@@ -189,8 +197,8 @@ class FavoriteGroupSheet extends HookConsumerWidget {
       double gap(Rect r) => math.max(r.left - p.dx, p.dx - r.right);
       final row = [
         for (final o in others)
-          if (p.dy >= o.rect.top - _chipGap / 2 &&
-              p.dy <= o.rect.bottom + _chipGap / 2)
+          if (p.dy >= o.rect.top - kFavoriteChipGap / 2 &&
+              p.dy <= o.rect.bottom + kFavoriteChipGap / 2)
             o,
       ];
       if (row.isNotEmpty) {
@@ -316,7 +324,7 @@ class FavoriteGroupSheet extends HookConsumerWidget {
         left: 16,
         right: 16,
         bottom: zoneBottom.value + 12,
-        child: _DeleteZone(
+        child: FavoriteDeleteZone(
           onDelete: (key) {
             final group = byKey[key];
             if (group != null) delete(group);
@@ -352,9 +360,11 @@ class FavoriteGroupSheet extends HookConsumerWidget {
                 ),
               ),
               HomeSectionHeader(
-                title: 'favorite.select_groups'.i18n,
+                title: manageOnly
+                    ? 'favorite.manage_tags'.i18n
+                    : 'favorite.select_groups'.i18n,
                 // In-place mode, no glyph (same as Quick Access).
-                trailing: groups.isEmpty
+                trailing: groups.isEmpty || manageOnly
                     ? null
                     : HomeSectionAction(
                         label: editing.value
@@ -366,7 +376,9 @@ class FavoriteGroupSheet extends HookConsumerWidget {
                       ),
               ),
               Text(
-                'favorite.groups_hint'.i18n,
+                manageOnly
+                    ? 'favorite.manage_hint'.i18n
+                    : 'favorite.groups_hint'.i18n,
                 style: typography.body.xs2.copyWith(
                   color: colors.mutedForeground,
                 ),
@@ -374,54 +386,55 @@ class FavoriteGroupSheet extends HookConsumerWidget {
               const SizedBox(height: 12),
               // Match mode belongs to the selection, so it sits on the
               // chips' own label row instead of a section of its own.
-              Row(
-                mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                children: [
-                  Flexible(
-                    child: _SectionLabel('favorite.current_groups'.i18n),
-                  ),
-                  const SizedBox(width: 12),
-                  // Natural width, pinned right; long translations or large
-                  // text scale it down instead of overflowing.
-                  Flexible(
-                    child: FittedBox(
-                      fit: BoxFit.scaleDown,
-                      alignment: Alignment.centerRight,
-                      child: Row(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          Text(
-                            'favorite.match'.i18n,
-                            style: typography.body.xs2.copyWith(
-                              color: colors.mutedForeground,
+              if (!manageOnly)
+                Row(
+                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                  children: [
+                    Flexible(
+                      child: _SectionLabel('favorite.current_groups'.i18n),
+                    ),
+                    const SizedBox(width: 12),
+                    // Natural width, pinned right; long translations or large
+                    // text scale it down instead of overflowing.
+                    Flexible(
+                      child: FittedBox(
+                        fit: BoxFit.scaleDown,
+                        alignment: Alignment.centerRight,
+                        child: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Text(
+                              'favorite.match'.i18n,
+                              style: typography.body.xs2.copyWith(
+                                color: colors.mutedForeground,
+                              ),
                             ),
-                          ),
-                          const SizedBox(width: 8),
-                          MiruSegmentedControl<FavoriteFilterMode>(
-                            segments: [
-                              MiruSegment(
-                                value: .or,
-                                label: 'favorite.match_any'.i18n,
-                              ),
-                              MiruSegment(
-                                value: .and,
-                                label: 'favorite.match_all'.i18n,
-                              ),
-                            ],
-                            selected: filterMode,
-                            selectedVariant: .primary,
-                            unselectedVariant: .ghost,
-                            dense: true,
-                            intrinsicWidth: true,
-                            trackColor: colors.card,
-                            onSelected: notifier.setFilterMode,
-                          ),
-                        ],
+                            const SizedBox(width: 8),
+                            MiruSegmentedControl<FavoriteFilterMode>(
+                              segments: [
+                                MiruSegment(
+                                  value: .or,
+                                  label: 'favorite.match_any'.i18n,
+                                ),
+                                MiruSegment(
+                                  value: .and,
+                                  label: 'favorite.match_all'.i18n,
+                                ),
+                              ],
+                              selected: filterMode,
+                              selectedVariant: .primary,
+                              unselectedVariant: .ghost,
+                              dense: true,
+                              intrinsicWidth: true,
+                              trackColor: colors.card,
+                              onSelected: notifier.setFilterMode,
+                            ),
+                          ],
+                        ),
                       ),
                     ),
-                  ),
-                ],
-              ),
+                  ],
+                ),
               const SizedBox(height: 8),
               Flexible(
                 child: shown.isEmpty
@@ -441,8 +454,8 @@ class FavoriteGroupSheet extends HookConsumerWidget {
                         child: Builder(
                           key: contentKey,
                           builder: (context) => Wrap(
-                            spacing: _chipGap,
-                            runSpacing: _chipGap,
+                            spacing: kFavoriteChipGap,
+                            runSpacing: kFavoriteChipGap,
                             children: [
                               for (final (i, group) in shown.indexed)
                                 FlipSlide(
@@ -459,19 +472,24 @@ class FavoriteGroupSheet extends HookConsumerWidget {
                                           favoriteGroupKey(group.name)
                                       ? settle.value!.from
                                       : null,
-                                  child: _DraggableChip(
+                                  child: FavoriteDraggableChip(
                                     group: group,
-                                    selected: selectedKeys.contains(
-                                      favoriteGroupKey(group.name),
-                                    ),
+                                    selected:
+                                        !manageOnly &&
+                                        selectedKeys.contains(
+                                          favoriteGroupKey(group.name),
+                                        ),
                                     editing: editing.value,
                                     lifted:
                                         dragging.value ==
                                         favoriteGroupKey(group.name),
                                     isFirst: i == 0,
                                     isLast: i == shown.length - 1,
-                                    onToggle: () =>
-                                        notifier.toggleGroupName(group.name),
+                                    onToggle: manageOnly
+                                        ? () {}
+                                        : () => notifier.toggleGroupName(
+                                            group.name,
+                                          ),
                                     onDelete: () => delete(group),
                                     onMove: (delta) => move(
                                       favoriteGroupKey(group.name),
@@ -560,7 +578,7 @@ class FavoriteGroupSheet extends HookConsumerWidget {
 
     return PopScope(
       // System back leaves Edit first; barrier tap and swipe still close.
-      canPop: !inEdit,
+      canPop: manageOnly || !inEdit,
       onPopInvokedWithResult: (didPop, _) {
         if (!didPop) editing.value = false;
       },
@@ -568,9 +586,6 @@ class FavoriteGroupSheet extends HookConsumerWidget {
     );
   }
 }
-
-/// Gap between chips, both axes.
-const _chipGap = 8.0;
 
 /// Label of a BROWSING chip (the dashboard's favorite-tag strip).
 ///
@@ -584,301 +599,6 @@ String favoriteGroupLabel(FavoriteGroup group, Set<String> hidden) {
       .where((f) => !hidden.contains(f.package))
       .length;
   return count == 0 ? group.name : '${group.name} ($count)';
-}
-
-/// Short hold once Edit is on (intent is clear); the platform long-press
-/// otherwise, so scrolling the list never starts a drag.
-const _editDragDelay = Duration(milliseconds: 150);
-
-/// One chip: drag source (long-press, or the knob at once).
-class _DraggableChip extends StatelessWidget {
-  const _DraggableChip({
-    required this.group,
-    required this.selected,
-    required this.editing,
-    required this.lifted,
-    required this.isFirst,
-    required this.isLast,
-    required this.onToggle,
-    required this.onDelete,
-    required this.onMove,
-    required this.onDragStart,
-    required this.onDragUpdate,
-    required this.onDragEnd,
-  });
-
-  final FavoriteGroup group;
-  final bool selected;
-  final bool editing;
-
-  /// This chip is the one being dragged: render its landing hole.
-  final bool lifted;
-  final bool isFirst;
-  final bool isLast;
-  final VoidCallback onToggle;
-  final VoidCallback onDelete;
-  final ValueChanged<int> onMove;
-  final VoidCallback onDragStart;
-  final ValueChanged<Offset> onDragUpdate;
-  final ValueChanged<DraggableDetails> onDragEnd;
-
-  @override
-  Widget build(BuildContext context) {
-    final key = favoriteGroupKey(group.name);
-    final chip = _GroupChip(
-      name: group.name,
-      selected: selected,
-      onToggle: onToggle,
-      onDelete: editing ? onDelete : null,
-    );
-    // Lifted: the hole the chip will drop into — same size, dashed.
-    final face = lifted
-        ? CustomPaint(
-            foregroundPainter: DashedBorderPainter(
-              color: context.theme.colors.mutedForeground,
-              radius: context.theme.style.borderRadius.md,
-            ),
-            child: Opacity(opacity: 0, child: chip),
-          )
-        : chip;
-    return Semantics(
-      customSemanticsActions: {
-        if (!isFirst)
-          CustomSemanticsAction(label: 'favorite.move_earlier'.i18n): () =>
-              onMove(-1),
-        if (!isLast)
-          CustomSemanticsAction(label: 'favorite.move_later'.i18n): () =>
-              onMove(1),
-        CustomSemanticsAction(label: 'common.delete'.i18n): onDelete,
-      },
-      // Two ways to pick a chip up, one drag: the 6-dot knob grabs at
-      // once (a handle reads as "drag me"); anywhere else needs the
-      // long-press, so scrolling and tapping stay free.
-      child: Stack(
-        children: [
-          LongPressDraggable<String>(
-            data: key,
-            delay: editing ? _editDragDelay : kLongPressTimeout,
-            hapticFeedbackOnStart: true,
-            onDragStarted: onDragStart,
-            onDragUpdate: (d) => onDragUpdate(d.globalPosition),
-            onDragEnd: onDragEnd,
-            feedback: _Lifted(child: chip),
-            child: face,
-          ),
-          Positioned(
-            left: 0,
-            top: 0,
-            bottom: 0,
-            width: _knobHit,
-            child: Draggable<String>(
-              data: key,
-              // Translucent: a tap on the knob still reaches the chip.
-              hitTestBehavior: HitTestBehavior.translucent,
-              onDragStarted: () {
-                HapticFeedback.selectionClick();
-                onDragStart();
-              },
-              onDragUpdate: (d) => onDragUpdate(d.globalPosition),
-              onDragEnd: onDragEnd,
-              feedback: _Lifted(child: chip),
-              child: const SizedBox.expand(),
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-/// Knob grab area: chip's leading padding + the 16px grip + its gap, so it
-/// ends where the label begins.
-const _knobHit = 36.0;
-
-/// The dragged copy: lives in the Overlay, so it re-provides the theme,
-/// and lifts (scale + shadow) to read as picked up.
-class _Lifted extends StatelessWidget {
-  const _Lifted({required this.child});
-
-  final Widget child;
-
-  @override
-  Widget build(BuildContext context) {
-    return FTheme(
-      data: context.theme,
-      child: TweenAnimationBuilder<double>(
-        tween: Tween(begin: 1, end: 1.08),
-        duration: motionDuration(context, 160),
-        curve: Curves.easeOutBack,
-        builder: (context, scale, child) =>
-            Transform.scale(scale: scale, child: child),
-        child: DecoratedBox(
-          decoration: BoxDecoration(
-            borderRadius: context.theme.style.borderRadius.md,
-            boxShadow: [
-              BoxShadow(
-                color: context.theme.colors.foreground.withAlpha(45),
-                blurRadius: 18,
-                offset: const Offset(0, 8),
-              ),
-            ],
-          ),
-          child: child,
-        ),
-      ),
-    );
-  }
-}
-
-/// Stock forui chip: solid primary when selected, outline otherwise (fill
-/// vs outline, distinct in greyscale — U-21). The leading 6-dot knob is
-/// the drag handle; it's the same in both states, so a toggle never
-/// reflows the wrap (U-35). [onDelete] (Edit on) adds the × as its own
-/// target in the suffix.
-class _GroupChip extends StatelessWidget {
-  const _GroupChip({
-    required this.name,
-    required this.selected,
-    required this.onToggle,
-    this.onDelete,
-  });
-
-  final String name;
-  final bool selected;
-  final VoidCallback onToggle;
-  final VoidCallback? onDelete;
-
-  @override
-  Widget build(BuildContext context) {
-    final colors = context.theme.colors;
-    return FButton(
-      variant: selected ? .primary : .outline,
-      size: .sm,
-      mainAxisSize: .min,
-      onPress: onToggle,
-      prefix: Icon(
-        FLucideIcons.gripVertical,
-        // Recedes behind the label (a signifier, not content); muted is
-        // already at the 3:1 icon floor, so only the solid chip's is eased.
-        color: selected
-            ? colors.primaryForeground.withValues(alpha: 0.7)
-            : colors.mutedForeground,
-      ),
-      // Edit: the 28px × box replaces vertical padding (6 + 28 + 6 = the
-      // stock 40 touch height), so entering Edit doesn't reflow the rows.
-      style: onDelete == null
-          ? const .context()
-          : .delta(
-              contentStyle: FButtonContentStyleDelta.delta(
-                padding: EdgeInsetsGeometryDelta.value(
-                  const EdgeInsets.fromLTRB(12, 6, 4, 6),
-                ),
-              ),
-            ),
-      suffix: onDelete == null
-          ? null
-          : Semantics(
-              button: true,
-              label: 'common.delete'.i18n,
-              child: FTappable(
-                onPress: onDelete,
-                // 28×28: Apple's absolute floor, its own target beside
-                // the label's.
-                child: SizedBox(
-                  width: 28,
-                  height: 28,
-                  child: Icon(
-                    FLucideIcons.x,
-                    size: 16,
-                    color: selected
-                        ? colors.primaryForeground
-                        : colors.mutedForeground,
-                  ),
-                ),
-              ),
-            ),
-      child: Text(name),
-    );
-  }
-}
-
-/// Red dashed drop zone shown above the sheet only while a chip is dragged.
-/// Big, full width and far from the chips: easy to hit on purpose, hard to
-/// hit by accident; hover deepens it and swaps the copy to "Release".
-class _DeleteZone extends StatelessWidget {
-  const _DeleteZone({required this.onDelete});
-
-  final ValueChanged<String> onDelete;
-
-  @override
-  Widget build(BuildContext context) {
-    final colors = context.theme.colors;
-    final radius = context.theme.style.borderRadius.lg;
-    return TweenAnimationBuilder<double>(
-      tween: Tween(begin: 0, end: 1),
-      duration: motionDuration(context, 200),
-      curve: Curves.easeOutCubic,
-      builder: (context, t, child) => Opacity(
-        opacity: t,
-        child: Transform.translate(
-          offset: Offset(0, 16 * (1 - t)),
-          child: child,
-        ),
-      ),
-      child: DragTarget<String>(
-        onWillAcceptWithDetails: (_) {
-          HapticFeedback.selectionClick();
-          return true;
-        },
-        onAcceptWithDetails: (d) => onDelete(d.data),
-        builder: (context, candidates, _) {
-          final hot = candidates.isNotEmpty;
-          return AnimatedScale(
-            scale: hot ? 1.03 : 1,
-            duration: motionDuration(context, 140),
-            child: CustomPaint(
-              foregroundPainter: DashedBorderPainter(
-                color: colors.destructive,
-                radius: radius,
-              ),
-              child: AnimatedContainer(
-                duration: motionDuration(context, 140),
-                height: 64,
-                decoration: BoxDecoration(
-                  color: colors.destructive.withAlpha(hot ? 56 : 24),
-                  borderRadius: radius,
-                ),
-                child: Row(
-                  mainAxisAlignment: MainAxisAlignment.center,
-                  children: [
-                    Icon(
-                      FLucideIcons.trash2,
-                      size: 18,
-                      color: colors.destructive,
-                    ),
-                    const SizedBox(width: 8),
-                    Flexible(
-                      child: Text(
-                        hot
-                            ? 'favorite.release_to_delete'.i18n
-                            : 'favorite.drop_to_delete'.i18n,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: context.theme.typography.body.xs.copyWith(
-                          color: colors.destructive,
-                          fontWeight: FontWeight.w600,
-                        ),
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-            ),
-          );
-        },
-      ),
-    );
-  }
 }
 
 /// Section label — uppercase micro-label, same treatment as the search

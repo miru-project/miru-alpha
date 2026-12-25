@@ -5,13 +5,14 @@ import 'package:hooks_riverpod/hooks_riverpod.dart';
 import 'package:miru_alpha/model/model.dart';
 import 'package:miru_alpha/model/user_data.dart';
 import 'package:miru_alpha/provider/home/favorite_page_provider.dart';
+import 'package:miru_alpha/provider/home/favorite_progress_provider.dart';
 import 'package:miru_alpha/ui/core/index.dart';
 import 'package:miru_alpha/ui/core/widget/miru_card.dart';
+import 'package:miru_alpha/ui/features/extension/widget/extension_icon.dart';
 import 'package:miru_alpha/ui/features/favorite/widget/desktop_favorite_view.dart';
 import 'package:miru_alpha/ui/features/favorite/widget/favorite_group_sheet.dart';
 import 'package:miru_alpha/ui/features/search/widget/search_filter_controls.dart';
 import 'package:miru_alpha/ui/features/history_favorite/shared/list_helpers.dart';
-import 'package:miru_alpha/ui/features/history_favorite/shared/cover_island.dart';
 import 'package:miru_alpha/ui/features/history_favorite/shared/media_type_tabs.dart';
 import 'package:miru_alpha/ui/features/search/widget/search_field.dart';
 import 'package:miru_alpha/ui/features/search/widget/search_page_header.dart';
@@ -91,6 +92,7 @@ class _FavoriteViewState extends ConsumerState<FavoriteView> {
     final hideTypeBadge = ref
         .watch(favoritePageProvider.select((s) => s.selectedTypes))
         .isNotEmpty;
+    final progress = ref.watch(favoriteProgressProvider(favorite));
     final selecting = ref.watch(
       favoriteSelectionProvider.select((s) => s != null),
     );
@@ -139,11 +141,10 @@ class _FavoriteViewState extends ConsumerState<FavoriteView> {
         ],
         builder: (context, open) => _FavoriteCard(
           title: favorite.title,
-          // Subtitle is the AniList progress line only (e.g. "WATCHING · Ep
-          // 8/12"). The extension name is deliberately NOT shown — it's not
-          // useful at a glance on the card (the source is implied by the
-          // cover/type). When there's no AniList link, the subtitle is empty.
-          subtitle: anilist?.progressLabel ?? '',
+          // Status alone; the count sits in the corner.
+          subtitle: _sentenceCase(anilist?.status ?? ''),
+          progress: progress,
+          anilist: anilist,
           imageUrl: favorite.cover,
           type: stringToExtensionType(favorite.type),
           score: anilist?.score,
@@ -245,8 +246,8 @@ class _FavoriteMobileView extends HookConsumerWidget {
               ),
               sliver: SliverGrid(
                 gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
-                  crossAxisSpacing: 4,
-                  mainAxisSpacing: 6,
+                  crossAxisSpacing: 8,
+                  mainAxisSpacing: 8,
                   crossAxisCount: axisCnt,
                   // Cover (2/3) is the card's only content — the title/subtitle
                   // are overlaid on it, so the cell is exactly the cover's
@@ -354,6 +355,16 @@ class _FavoriteControls extends HookConsumerWidget {
                     .filterWithKeyword(value);
               },
             ),
+            // Both narrow the list, so they sit together.
+            trailing: SizedBox.square(
+              dimension: 44,
+              child: FButton.icon(
+                variant: .outline,
+                semanticsLabel: 'common.filter'.i18n,
+                onPress: () => showFavoriteGroupSheet(context),
+                child: const Icon(FLucideIcons.slidersHorizontal, size: 18),
+              ),
+            ),
           ),
           const SizedBox(height: 2),
           // Type filter now lives in the header's upper-right (see
@@ -427,11 +438,16 @@ int compareFavoriteGroupNames(String a, String b) {
   return folded != 0 ? folded : a.compareTo(b);
 }
 
+/// Most titles first; a tie falls back to the name.
+int compareFavoriteTagsBySize(FavoriteGroup a, FavoriteGroup b) {
+  final size = b.favorites.length.compareTo(a.favorites.length);
+  return size != 0 ? size : compareFavoriteGroupNames(a.name, b.name);
+}
+
 /// The tag row of the filter block: a single horizontal scroll of ALL the
-/// user's tags, with the Filter button PINNED at the end (outside the scroll
-/// — `Row([Expanded(scrolling tags), FilterButton])`). The user can have
-/// unlimited tags; they all scroll, and the Filter button opens the full
-/// filter sheet for the long tail. No '+N' chip, no 'All' chip (the header's
+/// user's tags, with Select PINNED at the end (outside the scroll). The user can have
+/// unlimited tags; they all scroll, and the filter button beside the search
+/// field opens the full sheet for the long tail. No '+N' chip, no 'All' chip (the header's
 /// 'All' type tab + the filter sheet handle clearing).
 /// (The type filter lives in the header's upper-right — see
 /// [MediaTypeTabs].)
@@ -453,13 +469,8 @@ class _FavoriteTagRow extends ConsumerWidget {
     final selectedNames = {
       for (final g in selectedGroups) favoriteGroupKey(g.name),
     };
-    // Locale-aware ordering: raw UTF-16 `compareTo` orders non-ASCII tags
-    // (kana, hangul, accented Latin) by code unit, which does not match what
-    // the user reads as alphabetical. Compare through a case-folded key with
-    // a code-point tie-break so `あ１` and its variants sort together and
-    // deterministically.
-    final sortedGroups = [...groups]
-      ..sort((a, b) => compareFavoriteGroupNames(a.name, b.name));
+    // Fullest tags first: the empty ones end up out of the way.
+    final sortedGroups = [...groups]..sort(compareFavoriteTagsBySize);
 
     return Row(
       children: [
@@ -488,108 +499,53 @@ class _FavoriteTagRow extends ConsumerWidget {
             },
           ),
         ),
-        // Vertical divider between the scrolling tag chips and the pinned
-        // filter button, at the end — separates the two facets so the filter
-        // action reads as a distinct control, not another chip.
-        Container(
-          width: 1,
-          height: 20,
-          margin: const EdgeInsets.symmetric(horizontal: 2),
-          color: context.theme.colors.border,
-        ),
-        Container(
-          decoration: BoxDecoration(
-            gradient: LinearGradient(
-              colors: [
-                context.theme.colors.background.withAlpha(0),
-                context.theme.colors.background.withAlpha(180),
-                context.theme.colors.background,
-              ],
-              stops: const [0.0, 0.5, 1.0],
-              begin: Alignment.centerLeft,
-              end: Alignment.centerRight,
-            ),
+        if (canSelect) ...[
+          // The chips scroll, this doesn't.
+          Container(
+            width: 1,
+            height: 20,
+            margin: const EdgeInsets.symmetric(horizontal: 8),
+            color: context.theme.colors.border,
           ),
-          padding: const EdgeInsets.only(left: 24),
-          child: Center(
-            child: Row(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                if (canSelect) ...[
-                  _RailButton(
-                    icon: FLucideIcons.squareCheck,
-                    semanticsLabel: 'common.select'.i18n,
-                    onTap: () {
-                      context.theme.hapticFeedback.mediumImpact();
-                      ref.read(favoriteSelectionProvider.notifier).start();
-                    },
-                  ),
-                  const SizedBox(width: 6),
-                ],
-                _RailButton(
-                  icon: FLucideIcons.slidersHorizontal,
-                  label: 'common.filter'.i18n,
-                  onTap: () => showFavoriteGroupSheet(context),
-                ),
-              ],
-            ),
+          _SelectButton(
+            onTap: () {
+              context.theme.hapticFeedback.mediumImpact();
+              ref.read(favoriteSelectionProvider.notifier).start();
+            },
           ),
-        ),
+        ],
       ],
     );
   }
 }
 
-/// Pinned button at the end of the tag rail; icon alone without [label].
-class _RailButton extends StatelessWidget {
-  const _RailButton({
-    required this.icon,
-    required this.onTap,
-    this.label,
-    this.semanticsLabel,
-  });
+/// Starts batch editing. A pill's height beside the pills, hit over the
+/// whole rail.
+class _SelectButton extends StatelessWidget {
+  const _SelectButton({required this.onTap});
 
-  final IconData icon;
-  final String? label;
-  final String? semanticsLabel;
   final VoidCallback onTap;
 
   @override
   Widget build(BuildContext context) {
-    final colors = context.theme.colors;
-    final style = context.theme.typography.body.xs.copyWith(
-      color: colors.foreground,
-      fontWeight: FontWeight.w600,
-    );
+    final color = context.theme.colors.foreground;
     return FTappable(
       onPress: onTap,
-      semanticsLabel: semanticsLabel,
-      // Drawn 28 high like the pills, hit over the whole rail height.
       child: SizedBox(
         height: 40,
-        child: Center(
-          widthFactor: 1,
-          child: Container(
-            constraints: const BoxConstraints(minWidth: 36),
-            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
-            decoration: BoxDecoration(
-              color: colors.muted.withAlpha(40),
-              borderRadius: context.theme.style.borderRadius.md,
-              border: Border.all(color: colors.border, width: 1),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          spacing: 6,
+          children: [
+            Icon(FLucideIcons.squareCheck, size: 16, color: color),
+            Text(
+              'common.select'.i18n,
+              style: context.theme.typography.body.xs.copyWith(
+                color: color,
+                fontWeight: FontWeight.w600,
+              ),
             ),
-            child: Row(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Icon(icon, size: label == null ? 14 : 12, color: style.color),
-                if (label case final label?) ...[
-                  const SizedBox(width: 4),
-                  Text(label, style: style),
-                ] else
-                  // Same height as its labelled neighbour.
-                  Text('', style: style),
-              ],
-            ),
-          ),
+          ],
         ),
       ),
     );
@@ -601,9 +557,8 @@ class _RailButton extends StatelessWidget {
 /// old `MiruMobileTile`, which drew title/source text over the cover art and
 /// failed WCAG AA contrast.
 ///
-/// History and Favorites are SEPARATE — this card renders ONLY the favorites
-/// backend's own fields (title, cover, type, source). No History progress bar
-/// or episode labels; "continue watching" belongs to Home, not here.
+/// Top corners: this episode left, the whole series right.
+/// Bottom: title, score + AniList status.
 class _FavoriteCard extends StatelessWidget {
   const _FavoriteCard({
     required this.title,
@@ -611,6 +566,8 @@ class _FavoriteCard extends StatelessWidget {
     required this.imageUrl,
     this.type,
     this.score,
+    this.progress,
+    this.anilist,
     this.hideTypeBadge = false,
     this.ticked,
     this.dimmed = false,
@@ -623,6 +580,10 @@ class _FavoriteCard extends StatelessWidget {
   final String? imageUrl;
   final ExtensionType? type;
   final double? score;
+  final FavoriteProgress? progress;
+
+  /// Series count when there is no local history.
+  final FavoriteAnilist? anilist;
   final bool hideTypeBadge;
 
   /// Null outside select mode.
@@ -637,12 +598,7 @@ class _FavoriteCard extends StatelessWidget {
   Widget build(BuildContext context) {
     final colors = context.theme.colors;
     final radius = context.theme.style.borderRadius.md;
-    // Subtitle is the AniList progress line only (e.g. "WATCHING · Ep 8/12").
-    // The "<TYPE> · Added <Mon Year>" fallback was removed —
-    // the type is already shown by the top-left badge, and the date is not
-    // useful at a glance on the cover. When there's no AniList link, the
-    // subtitle is empty and only the title shows.
-    final subtitleText = subtitle;
+    final scored = (score ?? 0) > 0;
     final card = GestureDetector(
       onTap: onTap,
       onLongPress: onLongPress,
@@ -658,8 +614,7 @@ class _FavoriteCard extends StatelessWidget {
           clipBehavior: Clip.antiAlias,
           // Single cohesive tile: the title + subtitle are overlaid on the
           // bottom of the cover with a gradient scrim (Netflix/Apple TV poster
-          // style) — one image tile instead of image + text-below. The type
-          // badge (top-left) and score badge (top-right) stay as overlays. The
+          // style) — one image tile instead of image + text-below. The
           // gradient ramps to ~92% black at the bottom edge so white text keeps
           // WCAG AA contrast over unpredictable cover art, plus a text shadow.
           child: AspectRatio(
@@ -678,31 +633,30 @@ class _FavoriteCard extends StatelessWidget {
                       gradient: LinearGradient(
                         begin: Alignment.topCenter,
                         end: Alignment.bottomCenter,
-                        stops: const [0.4, 0.6, 0.8, 1.0],
+                        stops: const [0.4, 0.7, 1.0],
                         colors: [
                           Colors.black.withAlpha(0),
-                          Colors.black.withAlpha(60),
-                          Colors.black.withAlpha(190),
-                          Colors.black.withAlpha(242),
+                          Colors.black.withAlpha(150),
+                          Colors.black.withAlpha(235),
                         ],
                       ),
                     ),
                   ),
                 ),
-                // Type badge overlay (top-left) — only when NO type filter is
-                // active. When a type is selected, every card is that type and
-                // the header already names it, so the per-card badge is
-                // redundant noise.
-                if (!hideTypeBadge)
-                  Positioned(top: 6, left: 6, child: _TypeBadge(type: type)),
-
-                // The checkbox takes its corner while selecting.
-                if (ticked == null && score != null && score! > 0)
-                  Positioned(
-                    top: 6,
-                    right: 6,
-                    child: _ScoreBadge(score: score!),
+                Positioned(
+                  // One edge with the title and the checkbox.
+                  top: 8,
+                  left: 8,
+                  right: 8,
+                  child: _Corners(
+                    type: type,
+                    showType: !hideTypeBadge,
+                    progress: progress,
+                    anilist: anilist,
+                    // The checkbox takes the right one while selecting.
+                    rightTaken: ticked != null,
                   ),
+                ),
                 Positioned(
                   left: 8,
                   right: 8,
@@ -710,6 +664,7 @@ class _FavoriteCard extends StatelessWidget {
                   child: Column(
                     mainAxisSize: MainAxisSize.min,
                     crossAxisAlignment: CrossAxisAlignment.start,
+                    spacing: 3,
                     children: [
                       Text(
                         title,
@@ -719,31 +674,31 @@ class _FavoriteCard extends StatelessWidget {
                           fontWeight: FontWeight.w600,
                           color: Colors.white,
                           height: 1.25,
-                          shadows: const [
-                            Shadow(
-                              color: Colors.black54,
-                              blurRadius: 4,
-                              offset: Offset(0, 1),
-                            ),
-                          ],
+                          shadows: _textShadow,
                         ),
                       ),
-                      const SizedBox(height: 2),
-                      if (subtitleText.isNotEmpty)
-                        Text(
-                          subtitleText,
+                      if (scored || subtitle.isNotEmpty)
+                        Text.rich(
+                          TextSpan(
+                            children: [
+                              if (scored) ...[
+                                const TextSpan(
+                                  text: '★ ',
+                                  style: TextStyle(color: Colors.amber),
+                                ),
+                                TextSpan(text: '${score!.round()}'),
+                                if (subtitle.isNotEmpty)
+                                  const TextSpan(text: '  ·  '),
+                              ],
+                              TextSpan(text: subtitle),
+                            ],
+                          ),
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
-                          style: context.theme.typography.body.xs.copyWith(
+                          style: context.theme.typography.body.xs2.copyWith(
                             color: Colors.white.withAlpha(204),
                             fontWeight: FontWeight.w500,
-                            shadows: const [
-                              Shadow(
-                                color: Colors.black45,
-                                blurRadius: 3,
-                                offset: Offset(0, 1),
-                              ),
-                            ],
+                            shadows: _textShadow,
                           ),
                         ),
                     ],
@@ -825,45 +780,149 @@ class _TickMark extends StatelessWidget {
   }
 }
 
-/// Compact media-type chip for a favorite card (VIDEO / MANGA / NOVEL).
-///
-/// [type] may be null (unknown type): the widget then renders an empty box,
-/// so the card keeps its fixed height and the grid rows still align.
-class _TypeBadge extends StatelessWidget {
-  const _TypeBadge({required this.type});
+const _textShadow = [
+  Shadow(color: Colors.black54, blurRadius: 4, offset: Offset(0, 1)),
+];
+
+/// "WATCHING" → "Watching".
+String _sentenceCase(String s) =>
+    s.isEmpty ? s : s[0].toUpperCase() + s.substring(1).toLowerCase();
+
+/// Left: ring = how far into the latest episode, type glyph (not under a type
+/// filter), its number; not started: the type's name.
+/// Right: finished / total of the series.
+class _Corners extends StatelessWidget {
+  const _Corners({
+    required this.type,
+    required this.showType,
+    required this.rightTaken,
+    this.progress,
+    this.anilist,
+  });
 
   final ExtensionType? type;
+  final bool showType;
+  final bool rightTaken;
+  final FavoriteProgress? progress;
+  final FavoriteAnilist? anilist;
 
   @override
   Widget build(BuildContext context) {
-    final resolved = type;
-    if (resolved == null) return const SizedBox(height: 16);
-    final (label, icon) = switch (resolved) {
-      ExtensionType.bangumi => ('VIDEO', FLucideIcons.clapperboard),
-      ExtensionType.manga => ('MANGA', FLucideIcons.bookOpen),
-      ExtensionType.fikushon => ('NOVEL', FLucideIcons.bookText),
-      _ => ('MIXED', FLucideIcons.library),
+    final p = progress;
+    final a = anilist;
+    final percent = p == null ? '' : '${(p.episode * 100).round()}%';
+    final (int done, int total) = switch ((p, a)) {
+      (final p?, _) => (p.done, p.total),
+      (_, final a?) when a.total > 0 && a.progress > 0 => (a.progress, a.total),
+      _ => (0, 0),
     };
-    return CoverIsland(icon: icon, label: label);
-  }
-}
-
-/// AniList score badge for the top-right of a favorite card's cover.
-/// Shows the mean score (0-100) as "★ 85". Hidden when unscored.
-class _ScoreBadge extends StatelessWidget {
-  const _ScoreBadge({required this.score});
-
-  final double score;
-
-  @override
-  Widget build(BuildContext context) {
-    return CoverIsland(
-      icon: Icons.star,
-      iconColor: Colors.amber,
-      gap: 3,
-      label: '${score.round()}',
+    final style = context.theme.typography.body.xs2.copyWith(
+      color: Colors.white,
+      fontWeight: FontWeight.w600,
+      height: 1.2,
+      // Counts keep their width as they change.
+      fontFeatures: const [FontFeature.tabularFigures()],
+    );
+    final left = [
+      if (p != null) _Ring(value: p.episodeDone ? 1 : p.episode),
+      if (showType && type != null)
+        Icon(extensionTypeIcon(type!), size: 12, color: Colors.white),
+      if (p != null) ...[
+        Text(switch (p.number) {
+          final n? => _episodeChip(n),
+          _ => percent,
+        }, style: style),
+      ] else if (showType && type != null)
+        Text(_typeLabel, style: style),
+    ];
+    final right = [
+      if (total > 0 && !rightTaken) ...[
+        if (done >= total)
+          const Icon(FLucideIcons.check, size: 12, color: Colors.white),
+        Text('$done/$total', style: style),
+      ],
+    ];
+    if (left.isEmpty && right.isEmpty) return const SizedBox();
+    return Semantics(
+      label: [
+        if (showType) _typeLabel,
+        if (p != null) ...[
+          if (p.number case final n?) _episodeChip(n),
+          if (!p.episodeDone) 'favorite.episode_at'.fill({'percent': percent}),
+        ],
+        if (total > 0)
+          'favorite.finished_of'.fill({'done': '$done', 'total': '$total'}),
+      ].join(', '),
+      excludeSemantics: true,
+      child: Row(
+        spacing: 4,
+        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+        children: [
+          if (left.isNotEmpty)
+            Flexible(child: _pill(left))
+          else
+            const SizedBox(),
+          if (rightTaken)
+            const SizedBox(width: 26)
+          else if (right.isNotEmpty)
+            Flexible(child: _pill(right)),
+        ],
+      ),
     );
   }
+
+  /// [CoverIsland]'s look, with room for a ring.
+  Widget _pill(List<Widget> children) => Container(
+    padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 3),
+    decoration: BoxDecoration(
+      color: Colors.black.withAlpha(160),
+      borderRadius: BorderRadius.circular(5),
+    ),
+    // Large text / narrow tile: shrinks, never cut.
+    child: FittedBox(
+      fit: BoxFit.scaleDown,
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        spacing: 4,
+        children: children,
+      ),
+    ),
+  );
+
+  String _episodeChip(String n) => switch (type) {
+    ExtensionType.bangumi => 'home.episode_chip',
+    ExtensionType.manga => 'home.chapter_chip',
+    _ => 'home.volume_chip',
+  }.fill({'n': n});
+
+  String get _typeLabel => switch (type) {
+    ExtensionType.bangumi => 'VIDEO',
+    ExtensionType.manga => 'MANGA',
+    ExtensionType.fikushon => 'NOVEL',
+    _ => 'MIXED',
+  };
+}
+
+/// Fills clockwise; a check once full.
+class _Ring extends StatelessWidget {
+  const _Ring({required this.value});
+
+  final double value;
+
+  @override
+  Widget build(BuildContext context) => SizedBox.square(
+    dimension: 12,
+    child: value >= 1
+        ? const Icon(FLucideIcons.check, size: 12, color: Colors.white)
+        // forui's circular progress is indeterminate only.
+        : CircularProgressIndicator(
+            value: value,
+            strokeWidth: 2.5,
+            strokeAlign: BorderSide.strokeAlignInside,
+            color: Colors.white,
+            backgroundColor: Colors.white.withValues(alpha: 0.3),
+          ),
+  );
 }
 
 /// Styled fallback for a favorite whose extension returned no cover (common
