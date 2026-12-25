@@ -399,6 +399,31 @@ class FavoritePageNotifier extends _$FavoritePageNotifier {
     return true;
   }
 
+  /// The DB write behind [deleteFavorites]; the seam tests stub.
+  @visibleForOverriding
+  Future<void> persistFavoriteDelete(Favorite favorite) =>
+      DatabaseService.deleteFavorite(favorite.url, favorite.package);
+
+  /// Batch [deleteFavorite] with one refetch. Returns those the backend
+  /// refused; they are still favorites.
+  Future<Set<Favorite>> deleteFavorites(Iterable<Favorite> favorites) async {
+    final failed = <Favorite>{};
+    await Future.wait([
+      for (final f in favorites.toSet())
+        () async {
+          try {
+            await persistFavoriteDelete(f);
+            _pendingDeletes.remove(f)?.timer.cancel();
+          } catch (e, st) {
+            _log.severe('deleteFavorites failed for ${f.url}', e, st);
+            failed.add(f);
+          }
+        }(),
+    ]);
+    await refreshFavoritesAndGroup();
+    return failed;
+  }
+
   /// Same refetch contract as [deleteFavorite]: the DB delete must land
   /// before the groups are re-read, or the deleted group reappears.
   ///
@@ -608,33 +633,51 @@ class FavoritePageNotifier extends _$FavoritePageNotifier {
       DatabaseService.putFavoriteByIndex(groups);
 
   /// Puts [favorite] in exactly the groups named [names] (matched by
-  /// [favoriteGroupKey]). Only groups whose membership changes are written;
-  /// state updates in place (no reload), so open filters stay put.
-  Future<void> setFavoriteGroups(Favorite favorite, Set<String> names) async {
+  /// [favoriteGroupKey]).
+  Future<void> setFavoriteGroups(Favorite favorite, Set<String> names) {
     final want = {for (final n in names) favoriteGroupKey(n)};
-    bool same(Favorite f) =>
-        f.package == favorite.package && f.url == favorite.url;
+    return editFavoriteTags(
+      [favorite],
+      add: want,
+      remove: {
+        for (final g in state.favoriteGroups)
+          if (!want.contains(favoriteGroupKey(g.name)))
+            favoriteGroupKey(g.name),
+      },
+    );
+  }
+
+  /// Adds [favorites] to the groups in [add] and takes them out of those in
+  /// [remove] (both [favoriteGroupKey]s); other groups are left alone. Only
+  /// groups whose membership changes are written; state updates in place (no
+  /// reload), so open filters stay put.
+  Future<void> editFavoriteTags(
+    Iterable<Favorite> favorites, {
+    Set<String> add = const {},
+    Set<String> remove = const {},
+  }) async {
+    final edited = favorites.toSet();
+    FavoriteGroup members(FavoriteGroup g, List<Favorite> favorites) =>
+        FavoriteGroup(
+          id: g.id,
+          name: g.name,
+          date: g.date,
+          favorites: favorites,
+        );
     final changed = <FavoriteGroup>[];
     final next = [
       for (final g in state.favoriteGroups)
-        switch ((
-          want.contains(favoriteGroupKey(g.name)),
-          g.favorites.any(same),
-        )) {
-          (true, false) => FavoriteGroup(
-            id: g.id,
-            name: g.name,
-            date: g.date,
-            favorites: [...g.favorites, favorite],
-          ),
-          (false, true) => FavoriteGroup(
-            id: g.id,
-            name: g.name,
-            date: g.date,
-            favorites: [...g.favorites.where((f) => !same(f))],
-          ),
-          _ => g,
-        },
+        if (add.contains(favoriteGroupKey(g.name)) &&
+            !g.favorites.toSet().containsAll(edited))
+          members(g, [
+            ...g.favorites,
+            ...edited.difference(g.favorites.toSet()),
+          ])
+        else if (remove.contains(favoriteGroupKey(g.name)) &&
+            g.favorites.any(edited.contains))
+          members(g, [...g.favorites.where((f) => !edited.contains(f))])
+        else
+          g,
     ];
     for (var i = 0; i < next.length; i++) {
       if (!identical(next[i], state.favoriteGroups[i])) changed.add(next[i]);

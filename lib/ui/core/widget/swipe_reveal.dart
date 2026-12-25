@@ -15,6 +15,7 @@ class SwipeReveal extends HookWidget {
     required this.icon,
     required this.label,
     required this.onAction,
+    this.enabled = true,
     this.actionWidth = 88,
     this.borderRadius = BorderRadius.zero,
     required this.child,
@@ -26,6 +27,9 @@ class SwipeReveal extends HookWidget {
   final IconData icon;
   final String label;
   final VoidCallback onAction;
+
+  /// Off: no swipe, and an open row closes.
+  final bool enabled;
   final double actionWidth;
 
   /// The child's corners, so the button stays inside a card's shape.
@@ -83,6 +87,11 @@ class SwipeReveal extends HookWidget {
       };
     }, [openRow, id, ...scrolling]);
 
+    useEffect(() {
+      if (!enabled && reveal.value > 0) settle(false);
+      return null;
+    }, [enabled]);
+
     final colors = context.theme.colors;
     final action = FTappable(
       // no bounce: the fill would shrink off the row's edges
@@ -120,14 +129,19 @@ class SwipeReveal extends HookWidget {
 
     return GestureDetector(
       behavior: HitTestBehavior.translucent,
-      onHorizontalDragStart: (_) => reveal.stop(),
-      onHorizontalDragUpdate: (d) =>
-          reveal.value -= (d.primaryDelta ?? 0) / actionWidth,
-      onHorizontalDragCancel: () => settle(reveal.value > 0.5),
-      onHorizontalDragEnd: (d) {
-        final v = d.primaryVelocity ?? 0;
-        settle(v.abs() > _flingVelocity ? v < 0 : reveal.value > 0.5);
-      },
+      onHorizontalDragStart: !enabled ? null : (_) => reveal.stop(),
+      onHorizontalDragUpdate: !enabled
+          ? null
+          : (d) => reveal.value -= (d.primaryDelta ?? 0) / actionWidth,
+      onHorizontalDragCancel: !enabled
+          ? null
+          : () => settle(reveal.value > 0.5),
+      onHorizontalDragEnd: !enabled
+          ? null
+          : (d) {
+              final v = d.primaryVelocity ?? 0;
+              settle(v.abs() > _flingVelocity ? v < 0 : reveal.value > 0.5);
+            },
       child: ClipRRect(
         borderRadius: borderRadius,
         child: AnimatedBuilder(

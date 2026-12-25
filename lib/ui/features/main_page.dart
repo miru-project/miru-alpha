@@ -30,6 +30,10 @@ import 'package:file_picker/file_picker.dart';
 
 import 'dev_tool/widget/dev_tool_panel.dart';
 import 'main_page/desktop_sidebar.dart';
+
+import 'package:miru_alpha/provider/home/favorite_selection_provider.dart';
+import 'package:miru_alpha/ui/features/favorite/widget/favorite_selection_bar.dart';
+
 import 'home/widget/dashboard/home_type_switch.dart';
 
 class MainPage extends StatefulHookConsumerWidget {
@@ -351,6 +355,9 @@ class _MainPageState extends ConsumerState<MainPage>
     // the right tab. `selected.value` is the tap-driven fallback before the
     // shell is mounted.
     final effectiveIndex = widget.child?.currentIndex ?? selected.value;
+    final selecting =
+        effectiveIndex == 1 &&
+        ref.watch(favoriteSelectionProvider.select((s) => s != null));
 
     useEffect(() {
       Future.microtask(() async {
@@ -476,109 +483,135 @@ class _MainPageState extends ConsumerState<MainPage>
                 // prevent its solid background from appearing as a black box
                 // above the keyboard.
                 if (MediaQuery.viewInsetsOf(context).bottom == 0)
-                  FBottomNavigationBar(
-                    // The reference nav scales each item to 95% while
-                    // pressed (`active:scale-95`); forui's default bounce
-                    // tween only goes to 97%.
-                    style: FBottomNavigationBarStyleDelta.delta(
-                      itemStyle: FBottomNavigationBarItemStyleDelta.delta(
-                        // The reference keeps the label the same color whether
-                        // or not the tab is selected; only the icon signals the
-                        // active tab. forui's default turns the selected label
-                        // primary + bold, so we replace the text style with one
-                        // that omits the `.selected` variant (it resolves to the
-                        // muted base) and keeps only the hover/pressed feedback.
-                        textStyle:
-                            FVariants<
-                              FTappableVariantConstraint,
-                              FTappableVariant,
-                              TextStyle,
-                              TextStyleDelta
-                            >.from(
-                              themeData.typography.body.xs3.copyWith(
-                                color: themeData.colors.mutedForeground,
-                                height: 1.5,
-                              ),
-                              variants: {
-                                [
-                                  FTappableVariant.hovered,
-                                  FTappableVariant.pressed,
-                                ]: TextStyleDelta.delta(
-                                  color: themeData.colors.hover(
-                                    themeData.colors.mutedForeground,
-                                  ),
-                                ),
-                              },
-                            ),
-                        tappableStyle: FTappableStyleDelta.delta(
-                          motion: FTappableMotionDelta.delta(
-                            bounceTween: const FImmutableTween<double>(
-                              begin: 1.0,
-                              end: 0.95,
-                            ),
-                          ),
-                        ),
-                      ),
+                  // Batch actions take the nav's place, sliding over it.
+                  AnimatedSwitcher(
+                    duration: const Duration(milliseconds: 200),
+                    switchInCurve: Curves.easeOutCubic,
+                    switchOutCurve: Curves.easeInCubic,
+                    layoutBuilder: (current, previous) => Stack(
+                      alignment: Alignment.bottomCenter,
+                      children: [...previous, ?current],
                     ),
-                    index: effectiveIndex,
-                    onChange: (value) {
-                      if (widget.child != null) {
-                        widget.child!.goBranch(value);
-                      }
-                      selected.value = value;
-                    },
-                    children: [
-                      // 0: Home
-                      FBottomNavigationBarItem(
-                        label: Text(_navItems[0].text.i18n),
-                        icon: HomeIcon(
-                          color: effectiveIndex == 0
-                              ? themeData.colors.primary
-                              : themeData.colors.mutedForeground,
-                          isTriggered: effectiveIndex == 0,
-                        ),
-                      ),
-                      // 1: Favorite (bookmark fills when selected)
-                      FBottomNavigationBarItem(
-                        label: Text(_navItems[1].text.i18n),
-                        icon: BookmarkIcon(
-                          color: effectiveIndex == 1
-                              ? themeData.colors.primary
-                              : themeData.colors.mutedForeground,
-                          isTriggered: effectiveIndex == 1,
-                        ),
-                      ),
-                      // 2: Search
-                      FBottomNavigationBarItem(
-                        label: Text(_navItems[2].text.i18n),
-                        icon: CompassIcon(
-                          color: effectiveIndex == 2
-                              ? themeData.colors.primary
-                              : themeData.colors.mutedForeground,
-                          isTriggered: effectiveIndex == 2,
-                        ),
-                      ),
-                      // 3: Extension (the supply chain)
-                      FBottomNavigationBarItem(
-                        label: Text(_navItems[3].text.i18n),
-                        icon: BlocksPathLoopIcon(
-                          color: effectiveIndex == 3
-                              ? themeData.colors.primary
-                              : themeData.colors.mutedForeground,
-                          isTriggered: effectiveIndex == 3,
-                        ),
-                      ),
-                      // 4: Settings
-                      FBottomNavigationBarItem(
-                        label: Text(_navItems[4].text.i18n),
-                        icon: SettingsIcon(
-                          color: effectiveIndex == 4
-                              ? themeData.colors.primary
-                              : themeData.colors.mutedForeground,
-                          isTriggered: effectiveIndex == 4,
-                        ),
-                      ),
-                    ],
+                    transitionBuilder: (child, animation) => SlideTransition(
+                      position: Tween(
+                        begin: const Offset(0, 1),
+                        end: Offset.zero,
+                      ).animate(animation),
+                      child: child,
+                    ),
+                    child: selecting
+                        ? const FavoriteSelectionBar()
+                        : FBottomNavigationBar(
+                            // The reference nav scales each item to 95% while
+                            // pressed (`active:scale-95`); forui's default bounce
+                            // tween only goes to 97%.
+                            style: FBottomNavigationBarStyleDelta.delta(
+                              itemStyle:
+                                  FBottomNavigationBarItemStyleDelta.delta(
+                                    // The reference keeps the label the same color whether
+                                    // or not the tab is selected; only the icon signals the
+                                    // active tab. forui's default turns the selected label
+                                    // primary + bold, so we replace the text style with one
+                                    // that omits the `.selected` variant (it resolves to the
+                                    // muted base) and keeps only the hover/pressed feedback.
+                                    textStyle:
+                                        FVariants<
+                                          FTappableVariantConstraint,
+                                          FTappableVariant,
+                                          TextStyle,
+                                          TextStyleDelta
+                                        >.from(
+                                          themeData.typography.body.xs3
+                                              .copyWith(
+                                                color: themeData
+                                                    .colors
+                                                    .mutedForeground,
+                                                height: 1.5,
+                                              ),
+                                          variants: {
+                                            [
+                                              FTappableVariant.hovered,
+                                              FTappableVariant.pressed,
+                                            ]: TextStyleDelta.delta(
+                                              color: themeData.colors.hover(
+                                                themeData
+                                                    .colors
+                                                    .mutedForeground,
+                                              ),
+                                            ),
+                                          },
+                                        ),
+                                    tappableStyle: FTappableStyleDelta.delta(
+                                      motion: FTappableMotionDelta.delta(
+                                        bounceTween:
+                                            const FImmutableTween<double>(
+                                              begin: 1.0,
+                                              end: 0.95,
+                                            ),
+                                      ),
+                                    ),
+                                  ),
+                            ),
+                            index: effectiveIndex,
+                            onChange: (value) {
+                              if (widget.child != null) {
+                                widget.child!.goBranch(value);
+                              }
+                              selected.value = value;
+                            },
+                            children: [
+                              // 0: Home
+                              FBottomNavigationBarItem(
+                                label: Text(_navItems[0].text.i18n),
+                                icon: HomeIcon(
+                                  color: effectiveIndex == 0
+                                      ? themeData.colors.primary
+                                      : themeData.colors.mutedForeground,
+                                  isTriggered: effectiveIndex == 0,
+                                ),
+                              ),
+                              // 1: Favorite (bookmark fills when selected)
+                              FBottomNavigationBarItem(
+                                label: Text(_navItems[1].text.i18n),
+                                icon: BookmarkIcon(
+                                  color: effectiveIndex == 1
+                                      ? themeData.colors.primary
+                                      : themeData.colors.mutedForeground,
+                                  isTriggered: effectiveIndex == 1,
+                                ),
+                              ),
+                              // 2: Search
+                              FBottomNavigationBarItem(
+                                label: Text(_navItems[2].text.i18n),
+                                icon: CompassIcon(
+                                  color: effectiveIndex == 2
+                                      ? themeData.colors.primary
+                                      : themeData.colors.mutedForeground,
+                                  isTriggered: effectiveIndex == 2,
+                                ),
+                              ),
+                              // 3: Extension (the supply chain)
+                              FBottomNavigationBarItem(
+                                label: Text(_navItems[3].text.i18n),
+                                icon: BlocksPathLoopIcon(
+                                  color: effectiveIndex == 3
+                                      ? themeData.colors.primary
+                                      : themeData.colors.mutedForeground,
+                                  isTriggered: effectiveIndex == 3,
+                                ),
+                              ),
+                              // 4: Settings
+                              FBottomNavigationBarItem(
+                                label: Text(_navItems[4].text.i18n),
+                                icon: SettingsIcon(
+                                  color: effectiveIndex == 4
+                                      ? themeData.colors.primary
+                                      : themeData.colors.mutedForeground,
+                                  isTriggered: effectiveIndex == 4,
+                                ),
+                              ),
+                            ],
+                          ),
                   ),
               ],
             ),

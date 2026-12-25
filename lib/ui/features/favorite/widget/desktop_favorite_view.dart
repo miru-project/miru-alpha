@@ -467,7 +467,7 @@ class _NewTagButton extends HookConsumerWidget {
         width: 260,
         child: Padding(
           padding: const EdgeInsets.all(12),
-          child: _NewTagField(onDone: popover.hide),
+          child: FavoriteNewTagField(onDone: popover.hide),
         ),
       ),
       builder: (context, popover, _) => FButton(
@@ -483,8 +483,10 @@ class _NewTagButton extends HookConsumerWidget {
 }
 
 /// Tag-name field: creates on Enter, says why when it can't.
-class _NewTagField extends HookConsumerWidget {
-  const _NewTagField({
+/// Inline "New tag": creates on submit, reports a taken name in place.
+class FavoriteNewTagField extends HookConsumerWidget {
+  const FavoriteNewTagField({
+    super.key,
     required this.onDone,
     this.onCreated,
     this.autofocus = true,
@@ -1160,7 +1162,7 @@ class _TagsDialogBody extends HookConsumerWidget {
               ),
             ),
           const SizedBox(height: 12),
-          _NewTagField(
+          FavoriteNewTagField(
             autofocus: false,
             onDone: () {},
             // A tag made here is for this title: tick it.

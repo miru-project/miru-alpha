@@ -1243,7 +1243,17 @@
     "batch_result": "已添加 {count} 个，{failed} 个失败"
   },
   "favorite": {
+    "select_titles": "选择作品",
     "remove_favorite_failed": "无法从收藏中移除",
+    "no_tags": "还没有标签",
+    "tags_for_count": "{count} 部作品的标签",
+    "tag_some": "{n} / {total}",
+    "tags_none_mobile": "还没有标签，在上方输入名称即可创建。",
+    "remove_count": "移除 {count} 项",
+    "remove_count_title": "移除 {count} 项收藏？",
+    "remove_one_title": "移除 1 项收藏？",
+    "remove_count_body": "它们将从收藏及所有标签中移除，且无法撤销。",
+    "selected_hidden": "已选 {count} 项被筛选隐藏",
     "add_new_group": "添加新的收藏组",
     "current_groups": "当前分组",
     "enter_group_name": "输入组名...",

@@ -18,6 +18,8 @@ import 'package:miru_alpha/ui/features/search/widget/search_page_header.dart';
 import 'package:miru_alpha/utils/core/device_util.dart';
 import 'package:miru_alpha/ui/core/widget/swipe_reveal.dart';
 import 'package:miru_alpha/ui/core/widget/context_menu.dart';
+import 'package:miru_alpha/provider/home/favorite_selection_provider.dart';
+import 'package:miru_alpha/ui/features/favorite/widget/favorite_tags_sheet.dart';
 import 'package:miru_alpha/utils/core/i18n.dart';
 
 class FavoriteView extends ConsumerStatefulWidget {
@@ -89,8 +91,24 @@ class _FavoriteViewState extends ConsumerState<FavoriteView> {
     final hideTypeBadge = ref
         .watch(favoritePageProvider.select((s) => s.selectedTypes))
         .isNotEmpty;
+    final selecting = ref.watch(
+      favoriteSelectionProvider.select((s) => s != null),
+    );
+    final ticked = ref.watch(
+      favoriteSelectionProvider.select((s) => s?.contains(favorite) ?? false),
+    );
+    final anyTicked = ref.watch(
+      favoriteSelectionProvider.select((s) => s?.isNotEmpty ?? false),
+    );
+    final selection = ref.read(favoriteSelectionProvider.notifier);
+    void toggle() {
+      context.theme.hapticFeedback.selectionClick();
+      selection.toggle(favorite);
+    }
+
     return SwipeReveal(
       key: Key(favorite.id.toString()),
+      enabled: !selecting,
       id: favorite,
       openRow: _openTile,
       icon: FLucideIcons.heartMinus,
@@ -101,6 +119,17 @@ class _FavoriteViewState extends ConsumerState<FavoriteView> {
       child: ContextMenuRegion(
         label: favorite.title,
         actions: () => [
+          ContextMenuAction(
+            label: 'favorite.tags'.i18n,
+            detail: favoriteTagsLabel(ref, favorite),
+            icon: FLucideIcons.tag,
+            onPress: () => showFavoriteTagsSheet(context, [favorite]),
+          ),
+          ContextMenuAction(
+            label: 'common.select'.i18n,
+            icon: FLucideIcons.squareCheck,
+            onPress: () => selection.start(favorite),
+          ),
           ContextMenuAction(
             label: 'common.remove_favorite'.i18n,
             icon: FLucideIcons.heartMinus,
@@ -119,8 +148,10 @@ class _FavoriteViewState extends ConsumerState<FavoriteView> {
           type: stringToExtensionType(favorite.type),
           score: anilist?.score,
           hideTypeBadge: hideTypeBadge,
-          onTap: () => _openDetail(context, favorite),
-          onLongPress: open,
+          ticked: selecting ? ticked : null,
+          dimmed: anyTicked && !ticked,
+          onTap: selecting ? toggle : () => _openDetail(context, favorite),
+          onLongPress: selecting ? toggle : open,
         ),
       ),
     );
@@ -152,84 +183,138 @@ class _FavoriteMobileView extends HookConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final scrollController = useScrollController();
-    final scrollPosition = useValueNotifier(0.0);
     final axisCnt = DeviceUtil.isMobileLayout(context)
         ? (MediaQuery.of(context).size.width ~/ 140).clamp(2, 8)
         : (MediaQuery.of(context).size.width * .875 ~/ 160).clamp(2, 12);
 
-    return MiruScaffold.mobile(
-      childPad: false,
-      scrollController: scrollController,
-      onScrollChange: (offset, _) => scrollPosition.value = offset,
-      sliverHeaders: [
-        // Title bar: Forui SnapSheetHeader (same as the extension page),
-        // collapsing like the sibling pages.
-        FlexibleHeaderDelegate(
-          maxExtent: 56,
-          minExtent: 0,
-          scrollPosition: scrollPosition,
-          builder: (context, shrinkOffset, shrinkProgress) {
-            return SnapSheetHeader(
-              title: 'favorite.name'.i18n,
-              padding: const EdgeInsets.fromLTRB(
-                kPageGutter,
-                0,
-                kPageGutter,
-                10,
-              ),
-              suffix: const [_FavoriteHeaderActions()],
-            );
-          },
-        ),
-        // Pinned search + tag row under the title (Forui style, same pattern
-        // as the extension page's searchHeaderSliver). The type filter now
-        // lives in the header's upper-right (MediaTypeTabs), so this block
-        // is just search + the tag row — no separate type row.
-        searchHeaderSliver(
-          context,
-          // search field (~54) + gap (2) + tag row (40) = ~96, plus the
-          // Column's own vertical padding (2+4). 104 leaves headroom so the
-          // Column never overflows inside the pinned header.
-          // Large text grows the field.
-          extent:
-              104 +
-              16 * (MediaQuery.textScalerOf(context).scale(1) - 1).clamp(0, 1),
-          child: const _FavoriteControls(),
-        ),
-      ],
-      slivers: [
-        if (favorites.isEmpty)
-          SliverFillRemaining(
-            child: Center(child: Text('common.no_results'.i18n)),
-          )
-        else
-          SliverPadding(
-            // Bottom 190: bottom-nav clearance.
-            padding: const EdgeInsets.fromLTRB(
-              kPageGutter,
-              6,
-              kPageGutter,
-              190,
-            ),
-            sliver: SliverGrid(
-              gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
-                crossAxisSpacing: 4,
-                mainAxisSpacing: 6,
-                crossAxisCount: axisCnt,
-                // Cover (2/3) is the card's only content — the title/subtitle
-                // are overlaid on it, so the cell is exactly the cover's
-                // aspect (width/height = 1/1.5 = 0.667). The old 0.5 forced
-                // each cell to 2× its width, leaving ~0.5×width of empty
-                // space below the 2/3 cover — that was the "large gap". 0.667
-                // makes the cell hug the cover with no dead space.
-                childAspectRatio: 0.667,
-              ),
-              delegate: SliverChildBuilderDelegate(
-                (context, index) => buildTile(context, favorites[index]),
-                childCount: favorites.length,
-              ),
+    final selecting = ref.watch(
+      favoriteSelectionProvider.select((s) => s != null),
+    );
+
+    return PopScope(
+      // System back leaves select mode first, not the page.
+      canPop: !selecting,
+      onPopInvokedWithResult: (didPop, _) {
+        if (!didPop) ref.read(favoriteSelectionProvider.notifier).stop();
+      },
+      child: MiruScaffold.mobile(
+        childPad: false,
+        scrollController: scrollController,
+        sliverHeaders: [
+          // Title bar: Forui SnapSheetHeader (same as the extension page),
+          // collapsing like the sibling pages.
+          StaticSliverHeaderDelegate(
+            maxExtent: SnapSheetHeader.tabExtent,
+            // Selecting: the count and the way out stay on screen.
+            minExtent: selecting ? SnapSheetHeader.tabExtent : 0,
+            child: AnimatedSwitcher(
+              duration: _modeDuration,
+              child: selecting ? const _SelectionHeader() : const _PageHeader(),
             ),
           ),
+          // Pinned search + tag row under the title (Forui style, same pattern
+          // as the extension page's searchHeaderSliver). The type filter now
+          // lives in the header's upper-right (MediaTypeTabs), so this block
+          // is just search + the tag row — no separate type row.
+          searchHeaderSliver(
+            context,
+            // search field (~54) + gap (2) + tag row (40) = ~96, plus the
+            // Column's own vertical padding (2+4). 104 leaves headroom so the
+            // Column never overflows inside the pinned header.
+            // Large text grows the field.
+            extent:
+                104 +
+                16 *
+                    (MediaQuery.textScalerOf(context).scale(1) - 1).clamp(0, 1),
+            child: const _FavoriteControls(),
+          ),
+        ],
+        slivers: [
+          if (favorites.isEmpty)
+            SliverFillRemaining(
+              child: Center(child: Text('common.no_results'.i18n)),
+            )
+          else
+            SliverPadding(
+              // Bottom 190: bottom-nav clearance.
+              padding: const EdgeInsets.fromLTRB(
+                kPageGutter,
+                6,
+                kPageGutter,
+                190,
+              ),
+              sliver: SliverGrid(
+                gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
+                  crossAxisSpacing: 4,
+                  mainAxisSpacing: 6,
+                  crossAxisCount: axisCnt,
+                  // Cover (2/3) is the card's only content — the title/subtitle
+                  // are overlaid on it, so the cell is exactly the cover's
+                  // aspect (width/height = 1/1.5 = 0.667). The old 0.5 forced
+                  // each cell to 2× its width, leaving ~0.5×width of empty
+                  // space below the 2/3 cover — that was the "large gap". 0.667
+                  // makes the cell hug the cover with no dead space.
+                  childAspectRatio: 0.667,
+                ),
+                delegate: SliverChildBuilderDelegate(
+                  (context, index) => buildTile(context, favorites[index]),
+                  childCount: favorites.length,
+                ),
+              ),
+            ),
+        ],
+      ),
+    );
+  }
+}
+
+/// Page ⇄ select mode, in the header and on the tiles.
+const _modeDuration = Duration(milliseconds: 200);
+
+class _PageHeader extends StatelessWidget {
+  const _PageHeader();
+
+  @override
+  Widget build(BuildContext context) => SnapSheetHeader(
+    title: 'favorite.name'.i18n,
+    padding: const EdgeInsets.fromLTRB(
+      kPageGutter,
+      0,
+      kPageGutter,
+      SnapSheetHeader.tabBottom,
+    ),
+    suffix: const [_FavoriteHeaderActions()],
+  );
+}
+
+/// The count in the title's own place and size, and the way out.
+class _SelectionHeader extends ConsumerWidget {
+  const _SelectionHeader();
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final count = ref.watch(
+      favoriteSelectionProvider.select((s) => s?.length ?? 0),
+    );
+    return SnapSheetHeader(
+      title: count == 0
+          ? 'favorite.select_titles'.i18n
+          : 'download.selected_count'.i18n.fill({'count': '$count'}),
+      padding: const EdgeInsets.only(
+        left: kPageGutter,
+        bottom: SnapSheetHeader.tabBottom,
+      ),
+      titleBuilder: (title) => Semantics(liveRegion: true, child: title),
+      suffix: [
+        SizedBox(
+          height: 44,
+          child: FButton(
+            variant: .ghost,
+            mainAxisSize: .min,
+            onPress: ref.read(favoriteSelectionProvider.notifier).stop,
+            child: Text('common.done'.i18n),
+          ),
+        ),
       ],
     );
   }
@@ -361,6 +446,10 @@ class _FavoriteTagRow extends ConsumerWidget {
     final selectedGroups = ref.watch(
       favoritePageProvider.select((s) => s.selectedFavoriteGroups),
     );
+    // Long-press's visible twin; pointless once selecting.
+    final canSelect =
+        ref.watch(favoriteSelectionProvider.select((s) => s == null)) &&
+        ref.watch(favoritePageProvider.select((s) => s.favorites.isNotEmpty));
     final selectedNames = {
       for (final g in selectedGroups) favoriteGroupKey(g.name),
     };
@@ -423,7 +512,27 @@ class _FavoriteTagRow extends ConsumerWidget {
           ),
           padding: const EdgeInsets.only(left: 24),
           child: Center(
-            child: _FilterButton(onTap: () => showFavoriteGroupSheet(context)),
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                if (canSelect) ...[
+                  _RailButton(
+                    icon: FLucideIcons.squareCheck,
+                    semanticsLabel: 'common.select'.i18n,
+                    onTap: () {
+                      context.theme.hapticFeedback.mediumImpact();
+                      ref.read(favoriteSelectionProvider.notifier).start();
+                    },
+                  ),
+                  const SizedBox(width: 6),
+                ],
+                _RailButton(
+                  icon: FLucideIcons.slidersHorizontal,
+                  label: 'common.filter'.i18n,
+                  onTap: () => showFavoriteGroupSheet(context),
+                ),
+              ],
+            ),
           ),
         ),
       ],
@@ -431,42 +540,56 @@ class _FavoriteTagRow extends ConsumerWidget {
   }
 }
 
-/// Trailing filter button on the tag rail — opens the full filter sheet.
-class _FilterButton extends StatelessWidget {
-  const _FilterButton({required this.onTap});
+/// Pinned button at the end of the tag rail; icon alone without [label].
+class _RailButton extends StatelessWidget {
+  const _RailButton({
+    required this.icon,
+    required this.onTap,
+    this.label,
+    this.semanticsLabel,
+  });
 
+  final IconData icon;
+  final String? label;
+  final String? semanticsLabel;
   final VoidCallback onTap;
 
   @override
   Widget build(BuildContext context) {
     final colors = context.theme.colors;
-    final radius = context.theme.style.borderRadius.md;
+    final style = context.theme.typography.body.xs.copyWith(
+      color: colors.foreground,
+      fontWeight: FontWeight.w600,
+    );
     return FTappable(
       onPress: onTap,
-      child: Container(
-        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
-        decoration: BoxDecoration(
-          color: colors.muted.withAlpha(40),
-          borderRadius: radius,
-          border: Border.all(color: colors.border, width: 1),
-        ),
-        child: Row(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Icon(
-              FLucideIcons.slidersHorizontal,
-              size: 12,
-              color: colors.foreground,
+      semanticsLabel: semanticsLabel,
+      // Drawn 28 high like the pills, hit over the whole rail height.
+      child: SizedBox(
+        height: 40,
+        child: Center(
+          widthFactor: 1,
+          child: Container(
+            constraints: const BoxConstraints(minWidth: 36),
+            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+            decoration: BoxDecoration(
+              color: colors.muted.withAlpha(40),
+              borderRadius: context.theme.style.borderRadius.md,
+              border: Border.all(color: colors.border, width: 1),
             ),
-            const SizedBox(width: 4),
-            Text(
-              'common.filter'.i18n,
-              style: context.theme.typography.body.xs.copyWith(
-                color: colors.foreground,
-                fontWeight: FontWeight.w600,
-              ),
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Icon(icon, size: label == null ? 14 : 12, color: style.color),
+                if (label case final label?) ...[
+                  const SizedBox(width: 4),
+                  Text(label, style: style),
+                ] else
+                  // Same height as its labelled neighbour.
+                  Text('', style: style),
+              ],
             ),
-          ],
+          ),
         ),
       ),
     );
@@ -489,6 +612,8 @@ class _FavoriteCard extends StatelessWidget {
     this.type,
     this.score,
     this.hideTypeBadge = false,
+    this.ticked,
+    this.dimmed = false,
     this.onTap,
     this.onLongPress,
   });
@@ -499,6 +624,12 @@ class _FavoriteCard extends StatelessWidget {
   final ExtensionType? type;
   final double? score;
   final bool hideTypeBadge;
+
+  /// Null outside select mode.
+  final bool? ticked;
+
+  /// Others are ticked, this one isn't.
+  final bool dimmed;
   final VoidCallback? onTap;
   final VoidCallback? onLongPress;
 
@@ -512,7 +643,7 @@ class _FavoriteCard extends StatelessWidget {
     // useful at a glance on the cover. When there's no AniList link, the
     // subtitle is empty and only the title shows.
     final subtitleText = subtitle;
-    return GestureDetector(
+    final card = GestureDetector(
       onTap: onTap,
       onLongPress: onLongPress,
       child: ContextMenuTarget(
@@ -565,7 +696,8 @@ class _FavoriteCard extends StatelessWidget {
                 if (!hideTypeBadge)
                   Positioned(top: 6, left: 6, child: _TypeBadge(type: type)),
 
-                if (score != null && score! > 0)
+                // The checkbox takes its corner while selecting.
+                if (ticked == null && score != null && score! > 0)
                   Positioned(
                     top: 6,
                     right: 6,
@@ -620,6 +752,73 @@ class _FavoriteCard extends StatelessWidget {
               ],
             ),
           ),
+        ),
+      ),
+    );
+    return Semantics(
+      checked: ticked,
+      child: Stack(
+        fit: StackFit.passthrough,
+        children: [
+          card,
+          if (ticked case final ticked?) ...[
+            Positioned.fill(
+              child: IgnorePointer(
+                child: AnimatedContainer(
+                  duration: _modeDuration,
+                  decoration: BoxDecoration(
+                    borderRadius: radius,
+                    // The picks stay in full colour, the rest steps back.
+                    color: Colors.black.withValues(alpha: dimmed ? 0.5 : 0),
+                    border: Border.all(
+                      color: colors.primary.withValues(alpha: ticked ? 1 : 0),
+                      width: 2,
+                    ),
+                  ),
+                ),
+              ),
+            ),
+            Positioned(
+              top: 8,
+              right: 8,
+              child: IgnorePointer(child: _TickMark(ticked: ticked)),
+            ),
+          ],
+        ],
+      ),
+    );
+  }
+}
+
+/// Photo-picker mark over cover art: an open ring, or a filled check.
+class _TickMark extends StatelessWidget {
+  const _TickMark({required this.ticked});
+
+  final bool ticked;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = context.theme.colors;
+    return AnimatedContainer(
+      duration: _modeDuration,
+      width: 24,
+      height: 24,
+      decoration: BoxDecoration(
+        shape: BoxShape.circle,
+        color: ticked ? colors.primary : Colors.black.withValues(alpha: 0.3),
+        border: Border.all(
+          color: ticked ? colors.primary : Colors.white.withValues(alpha: 0.9),
+          width: 1.5,
+        ),
+      ),
+      child: AnimatedScale(
+        scale: ticked ? 1 : 0,
+        duration: _modeDuration,
+        curve: Curves.easeOutBack,
+        child: Icon(
+          FLucideIcons.check,
+          size: 15,
+          color: colors.primaryForeground,
         ),
       ),
     );

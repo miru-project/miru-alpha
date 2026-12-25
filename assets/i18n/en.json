@@ -108,8 +108,17 @@
     "episode_unavailable": "That episode is no longer available from this extension"
   },
   "favorite": {
+    "select_titles": "Select titles",
     "remove_favorite_failed": "Couldn't remove it from favorites",
+    "no_tags": "No tags yet",
+    "tags_for_count": "Tags for {count} titles",
+    "tag_some": "{n} of {total}",
+    "tags_none_mobile": "No tags yet. Name one above to create it.",
     "remove_count": "Remove {count}",
+    "remove_count_title": "Remove {count} favorites?",
+    "remove_one_title": "Remove 1 favorite?",
+    "remove_count_body": "They leave your favorites and all their tags. This can't be undone.",
+    "selected_hidden": "{count} selected but hidden by filters",
     "name": "Favorite",
     "title": "Favorite",
     "add_new_group": "Add a new favorite group",
