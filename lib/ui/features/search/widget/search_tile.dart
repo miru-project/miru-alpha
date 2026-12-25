@@ -1,5 +1,6 @@
 import 'package:forui/forui.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:miru_alpha/utils/core/i18n.dart';
 import 'package:miru_alpha/ui/core/core/image_widget.dart';
 
 /// One hit on a source's own page: cover, the title over its foot, and the
@@ -11,12 +12,16 @@ class SearchTile extends StatelessWidget {
     required this.cover,
     required this.update,
     required this.onTap,
+    this.favorite = false,
   });
 
   final String title;
   final String cover;
   final String update;
   final VoidCallback onTap;
+
+  /// Already in the user's favorites.
+  final bool favorite;
 
   @override
   Widget build(BuildContext context) {
@@ -33,7 +38,11 @@ class SearchTile extends StatelessWidget {
       ),
     );
     return FTappable(
-      semanticsLabel: [title, if (update.isNotEmpty) update].join(', '),
+      semanticsLabel: [
+        title,
+        if (update.isNotEmpty) update,
+        if (favorite) 'media.favorited'.i18n,
+      ].join(', '),
       excludeSemantics: true,
       onPress: onTap,
       child: ClipRRect(
@@ -99,6 +108,8 @@ class SearchTile extends StatelessWidget {
                 ],
               ),
             ),
+            if (favorite)
+              const Positioned(top: 6, right: 6, child: FavoriteMark()),
             DecoratedBox(
               decoration: BoxDecoration(
                 borderRadius: radius,
@@ -110,4 +121,23 @@ class SearchTile extends StatelessWidget {
       ),
     );
   }
+}
+
+/// "You have this one", on a result's cover.
+class FavoriteMark extends StatelessWidget {
+  const FavoriteMark({super.key});
+
+  @override
+  Widget build(BuildContext context) => Semantics(
+    label: 'media.favorited'.i18n,
+    child: Container(
+      // The type badge's surface and height, across from it.
+      padding: const EdgeInsets.all(4),
+      decoration: BoxDecoration(
+        color: Colors.black.withAlpha(160),
+        borderRadius: BorderRadius.circular(5),
+      ),
+      child: const Icon(Icons.favorite, size: 12, color: Colors.white),
+    ),
+  );
 }

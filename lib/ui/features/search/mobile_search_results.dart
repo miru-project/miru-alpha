@@ -23,6 +23,8 @@ import 'package:miru_alpha/ui/features/extension/widget/extension_icon.dart';
 import 'package:miru_alpha/ui/features/search/widget/search_filter_controls.dart';
 import 'package:miru_alpha/ui/features/search/widget/search_page_header.dart';
 import 'package:miru_alpha/utils/core/date_format.dart';
+import 'package:miru_alpha/provider/home/favorite_lookup_provider.dart';
+import 'package:miru_alpha/ui/features/search/widget/search_tile.dart';
 import 'package:miru_alpha/utils/router/page_entry.dart';
 
 /// Subsystem logger for the relevance prefetch, so a live run can be read off
@@ -34,9 +36,8 @@ final _searchFetchLog = Logger('${logger.name}.searchFetch');
 /// and a short one keep the same runway ahead of the reader.
 const int kPrefetchUnseenThreshold = 10;
 
-/// Relevance grid: 3 columns, 8 between columns, 16 between rows. Row maths
-/// and the grid delegate both read these, so "how much is still unseen" can
-/// never drift away from the layout it is computed from.
+/// Relevance grid: 3 columns, 8 between columns, 16 between rows. The layout
+/// and the "how much is still unseen" estimate both read these.
 const int kSearchGridColumns = 3;
 const double kSearchGridColumnGap = 8;
 const double kSearchGridRowGap = 16;
@@ -47,20 +48,49 @@ const double _railPosterWidth = 112;
 /// Title lines: seasons differ at the end of the name, two cut it off.
 const int _titleLines = 3;
 
-/// Height of a poster: 2:3 cover + title + one [meta] line, from
+/// Height of a poster: 2:3 cover + [lines] of title + one [meta] line, from
 /// the live text scale so 1.3x text never clips.
 double searchPosterExtent(
   BuildContext context,
   double width, {
   bool meta = true,
+  int lines = _titleLines,
 }) {
   final body = context.theme.typography.body;
   final scaler = MediaQuery.textScalerOf(context);
   return width * 3 / 2 +
       8 +
-      scaler.scale(body.xs.fontSize ?? 14) * 1.3 * _titleLines +
+      scaler.scale(body.xs.fontSize ?? 14) * 1.3 * lines +
       4 +
       (meta ? scaler.scale(body.xs2.fontSize ?? 12) * 1.4 + 4 : 0);
+}
+
+TextStyle _titleStyle(BuildContext context) => context.theme.typography.body.xs
+    .copyWith(fontWeight: FontWeight.w600, height: 1.3);
+
+/// Lines the longest of [entries]' titles takes at [width]: a shelf has one
+/// height, and shouldn't hold room nobody uses.
+int _linesNeeded(
+  BuildContext context,
+  Iterable<GlobalSearchEntry> entries,
+  double width,
+) {
+  final style = DefaultTextStyle.of(context).style.merge(_titleStyle(context));
+  final painter = TextPainter(
+    textDirection: Directionality.of(context),
+    textScaler: MediaQuery.textScalerOf(context),
+    maxLines: _titleLines,
+  );
+  var lines = 1;
+  for (final entry in entries) {
+    painter
+      ..text = TextSpan(text: entry.item.title, style: style)
+      ..layout(maxWidth: width);
+    lines = math.max(lines, painter.computeLineMetrics().length);
+    if (lines == _titleLines) break;
+  }
+  painter.dispose();
+  return lines;
 }
 
 /// `/search/input` once a query is submitted: one pinned rail (sort, sources
@@ -207,7 +237,8 @@ class MobileSearchResultsBody extends HookConsumerWidget {
       // the grid's columns, against everything that has arrived.
       final position = scrollController.position;
       final rowHeight =
-          searchPosterExtent(context, cellWidth(gridWidth.value)) +
+          // Rows differ; two title lines is the usual one.
+          searchPosterExtent(context, cellWidth(gridWidth.value), lines: 2) +
           kSearchGridRowGap;
       final rowsShown =
           ((position.pixels + position.viewportDimension) / rowHeight).ceil();
@@ -278,13 +309,12 @@ class MobileSearchResultsBody extends HookConsumerWidget {
       builder: (context, constraints) {
         final width = constraints.maxWidth - kSearchGutter * 2;
         gridWidth.value = width;
-        final cell = cellWidth(width);
         final manySources = bySource.length > 1;
-        final metaLine = entries.isEmpty || manySources;
         final manyKinds = entries.map((e) => e.meta.type).toSet().length > 1;
         // skeletons finish the current row (a full row when it is complete)
         final skeletons =
             kSearchGridColumns - entries.length % kSearchGridColumns;
+        final shown = entries.length + (showSkeletons ? skeletons : 0);
 
         final slivers = <Widget>[
           box(const SizedBox(height: 12)),
@@ -308,28 +338,30 @@ class MobileSearchResultsBody extends HookConsumerWidget {
               ),
               box(const SizedBox(height: 12)),
             ],
-            SliverGrid.builder(
-              gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
-                crossAxisCount: kSearchGridColumns,
-                crossAxisSpacing: kSearchGridColumnGap,
-                mainAxisSpacing: kSearchGridRowGap,
-                mainAxisExtent: searchPosterExtent(
-                  context,
-                  cell,
-                  meta: metaLine,
-                ),
+            // Rows, not a grid: each is as tall as its own longest title.
+            SliverList.separated(
+              itemCount: (shown / kSearchGridColumns).ceil(),
+              separatorBuilder: (_, _) =>
+                  const SizedBox(height: kSearchGridRowGap),
+              itemBuilder: (context, row) => Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                spacing: kSearchGridColumnGap,
+                children: [
+                  for (var column = 0; column < kSearchGridColumns; column++)
+                    Expanded(
+                      child: switch (row * kSearchGridColumns + column) {
+                        final i when i < entries.length => _Poster(
+                          entry: entries[i],
+                          siblings: bySource[entries[i].meta.packageName]!,
+                          showSource: manySources,
+                          showKind: manyKinds,
+                        ),
+                        final i when i < shown => const _PosterSkeleton(),
+                        _ => const SizedBox.shrink(),
+                      },
+                    ),
+                ],
               ),
-              itemCount: entries.length + (showSkeletons ? skeletons : 0),
-              itemBuilder: (context, index) {
-                if (index >= entries.length) return const _PosterSkeleton();
-                final entry = entries[index];
-                return _Poster(
-                  entry: entry,
-                  siblings: bySource[entry.meta.packageName]!,
-                  showSource: manySources,
-                  showKind: manyKinds,
-                );
-              },
             ),
           ],
           box(const SizedBox(height: 32)),
@@ -671,9 +703,13 @@ class _BySource extends StatelessWidget {
             suffix: const Icon(FLucideIcons.chevronRight),
             onPress: () => _openSource(context, shelf.first.meta, query),
           ),
-          const SizedBox(height: 8),
           SizedBox(
-            height: searchPosterExtent(context, _railPosterWidth, meta: false),
+            height: searchPosterExtent(
+              context,
+              _railPosterWidth,
+              meta: false,
+              lines: _linesNeeded(context, shelf, _railPosterWidth),
+            ),
             child: ListView.separated(
               scrollDirection: Axis.horizontal,
               itemCount: shelf.length,
@@ -689,7 +725,8 @@ class _BySource extends StatelessWidget {
               ),
             ),
           ),
-          const SizedBox(height: 24),
+          // + the header's own 8: more between sources than inside one.
+          const SizedBox(height: 12),
         ],
         for (final meta in pending)
           FItem(
@@ -805,7 +842,7 @@ void _openDetail(
 );
 
 /// Cover with Favorites' hairline and corners; fills its box.
-class _Cover extends StatelessWidget {
+class _Cover extends ConsumerWidget {
   const _Cover({required this.entry, this.kind = false});
 
   final GlobalSearchEntry entry;
@@ -814,7 +851,7 @@ class _Cover extends StatelessWidget {
   final bool kind;
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
     final t = context.theme;
     final update = itemUpdateLabel(entry.item.update);
     final radius = t.style.borderRadius.md;
@@ -860,6 +897,8 @@ class _Cover extends StatelessWidget {
                   label: _kind(entry.meta.type),
                 ),
               ),
+            if (watchIsFavorite(ref, entry.meta.packageName, entry.item.url))
+              const Positioned(top: 6, right: 6, child: FavoriteMark()),
             if (update.isNotEmpty)
               Positioned(
                 left: 6,
@@ -914,10 +953,7 @@ class _Poster extends StatelessWidget {
             item.title,
             maxLines: _titleLines,
             overflow: TextOverflow.ellipsis,
-            style: t.typography.body.xs.copyWith(
-              fontWeight: FontWeight.w600,
-              height: 1.3,
-            ),
+            style: _titleStyle(context),
           ),
           if (showSource) ...[
             const SizedBox(height: 4),

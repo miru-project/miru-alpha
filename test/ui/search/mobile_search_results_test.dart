@@ -13,6 +13,9 @@ import 'package:miru_alpha/provider/search/search_page_provider.dart';
 import 'package:miru_alpha/ui/features/search/mobile_search_results.dart';
 import 'package:miru_alpha/ui/features/search/widget/search_filter_controls.dart';
 import 'package:miru_alpha/utils/core/i18n.dart';
+import 'package:miru_alpha/model/user_data.dart';
+import 'package:miru_alpha/provider/home/favorite_page_provider.dart';
+import 'package:miru_alpha/ui/features/search/widget/search_tile.dart';
 import 'package:miru_alpha/utils/store/miru_settings.dart';
 
 ExtensionMeta _meta(String package, String name, ExtensionType type) =>
@@ -46,6 +49,24 @@ class _Search extends SearchPageNotifier {
   );
 }
 
+class _Favorites extends FavoritePageNotifier {
+  @override
+  FavoritePageState build() => FavoritePageState(
+    favorites: [_favorite('ani', 'Frieren S1')],
+    filteredFavorites: const [],
+    favoriteGroups: const [],
+    selectedFavoriteGroups: const [],
+  );
+}
+
+Favorite _favorite(String package, String url) => Favorite(
+  package: package,
+  url: url,
+  type: 'bangumi',
+  title: url,
+  date: DateTime(2026),
+);
+
 /// AniGoGo ignores the page number; Rawkuma has one hit and ends.
 Future<List<ExtensionListItem>> _fetch(String package, int page) async =>
     switch (package) {
@@ -74,6 +95,7 @@ void main() {
       retry: (_, _) => null,
       overrides: [
         searchPageProvider.overrideWith(_Search.new),
+        favoritePageProvider.overrideWith(_Favorites.new),
         for (final package in ['ani', 'raw'])
           for (var page = 1; page <= 4; page++)
             fetchExtensionSearchLatestProvider(
@@ -129,6 +151,31 @@ void main() {
     );
     expect(find.text('Relevance'), findsOneWidget);
     expect(find.byType(FTabs), findsNothing);
+  });
+
+  testWidgets('a row is only as tall as its own longest title', (tester) async {
+    const long = 'a title that needs three whole lines to be read';
+    await pump(
+      tester,
+      fetch: (package, page) async => package == 'ani' && page == 1
+          ? [for (var i = 0; i < 7; i++) _item(i == 4 ? long : '#$i')]
+          : const [],
+    );
+    double top(int i) =>
+        tester.getTopLeft(find.byIcon(FLucideIcons.image).at(i)).dy;
+    expect(top(6) - top(3), greaterThan(top(3) - top(0) + 20));
+    // short titles: the next cover follows after the 16 row gap
+    final icon = tester.getRect(find.byIcon(FLucideIcons.image).at(3));
+    final cover = tester.getRect(
+      find
+          .ancestor(
+            of: find.byIcon(FLucideIcons.image).at(3),
+            matching: find.byType(AspectRatio),
+          )
+          .first,
+    );
+    expect(cover.contains(icon.center), isTrue);
+    expect(cover.top - tester.getRect(find.text('#0')).bottom, closeTo(16, 1));
   });
 
   testWidgets('source pills filter; tapping again clears', (tester) async {
@@ -240,6 +287,24 @@ void main() {
       tester.getTopLeft(find.text('Sousou no Frieren')).dx,
       lessThan(tester.getTopLeft(find.text('Frieren')).dx),
     );
+  });
+
+  testWidgets('saved titles carry a mark, by source and url; it follows', (
+    tester,
+  ) async {
+    final c = await pump(
+      tester,
+      fetch: (package, page) async => page == 1
+          // The same url elsewhere is another title.
+          ? [_item('Frieren S1'), _item('Frieren $package')]
+          : const [],
+    );
+    expect(find.byType(FavoriteMark), findsOneWidget);
+    c
+        .read(favoritePageProvider.notifier)
+        .addFavorite(_favorite('raw', 'Frieren raw'));
+    await tester.pumpAndSettle();
+    expect(find.byType(FavoriteMark), findsNWidgets(2));
   });
 
   testWidgets('toggle opens the shelves, and back', (tester) async {

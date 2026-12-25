@@ -20,6 +20,7 @@ import 'package:miru_alpha/ui/features/search/widget/directory_source_card.dart'
 import 'package:miru_alpha/ui/features/search/widget/pinned_extensions_strip.dart';
 import 'package:miru_alpha/ui/features/search/widget/search_tile.dart';
 import 'package:miru_alpha/utils/core/date_format.dart';
+import 'package:miru_alpha/provider/home/favorite_lookup_provider.dart';
 import 'package:miru_alpha/ui/core/platform_widget.dart';
 
 /// Mobile `/search/single` grid: results and the loading skeleton share it,
@@ -240,12 +241,15 @@ class SearchGridView extends HookConsumerWidget {
             itemBuilder: (context, index) {
               if (index >= result.length) return const MobileTileLoadingBox();
               final item = result[index];
-              return SearchTile(
+              return Consumer(
                 key: ValueKey(item.url),
-                onTap: () => open(index),
-                title: item.title,
-                cover: item.cover,
-                update: itemUpdateLabel(item.update),
+                builder: (context, ref, _) => SearchTile(
+                  onTap: () => open(index),
+                  title: item.title,
+                  cover: item.cover,
+                  update: itemUpdateLabel(item.update),
+                  favorite: watchIsFavorite(ref, meta.packageName, item.url),
+                ),
               );
             },
           ),
