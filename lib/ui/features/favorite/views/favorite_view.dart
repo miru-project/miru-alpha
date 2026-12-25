@@ -186,7 +186,10 @@ class _FavoriteMobileView extends HookConsumerWidget {
           // search field (~54) + gap (2) + tag row (40) = ~96, plus the
           // Column's own vertical padding (2+4). 104 leaves headroom so the
           // Column never overflows inside the pinned header.
-          extent: 104,
+          // Large text grows the field.
+          extent:
+              104 +
+              16 * (MediaQuery.textScalerOf(context).scale(1) - 1).clamp(0, 1),
           child: const _FavoriteControls(),
         ),
       ],
