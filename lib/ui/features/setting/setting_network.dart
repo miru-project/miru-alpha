@@ -13,9 +13,9 @@ import 'package:hooks_riverpod/hooks_riverpod.dart';
 /// the store — [Core.setTransport] writes it directly, because the setting
 /// must reach the core's own boot config, not the gRPC settings DB.
 const _transportChoices = <String, String>{
-  'tcp': 'settings.network.transport_tcp',
-  'unix': 'settings.network.transport_unix',
   'abstract': 'settings.network.transport_abstract',
+  'unix': 'settings.network.transport_unix',
+  'tcp': 'settings.network.transport_tcp',
 };
 
 /// Which endpoint the client dials first while both are up.
@@ -37,19 +37,9 @@ class SettingNetwork extends HookConsumerWidget {
     // to the config and the labels say so.
     final transport = useState(Core.transport);
     final priority = useState(Core.transportPriority);
-    // The gRPC channel's LIVE method — what the client is actually
-    // communicating over right now. The connection gate falls back to the
-    // other transport when the configured one isn't answering yet, so the
-    // "-fallback" suffix is an internal retry detail, not a separate user-
-    // facing state: the row shows the effective transport and nothing
-    // else.
+    // What the gRPC channel is communicating over right now.
     String grpcMethod() {
-      final via = MiruGrpcClient.connectedVia;
-      return switch (via.split('-').first) {
-        'uds' => 'settings.network.connected_uds'.i18n,
-        'tcp' => 'settings.network.connected_tcp'.i18n,
-        _ => '—',
-      };
+      return _transportChoices[MiruGrpcClient.connectedVia]?.i18n ?? '—';
     }
 
     return ListView(

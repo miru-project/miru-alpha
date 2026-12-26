@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:io';
 
 import 'package:grpc/grpc.dart';
@@ -12,7 +13,7 @@ class GrpcEndpoint {
   /// The channel host: a UDS InternetAddress or the TCP host string.
   final Object target;
 
-  /// 'uds' or 'tcp' — what [target] rides on.
+  /// 'abstract', 'unix' or 'tcp' — what [target] rides on.
   final String via;
 
   @override
@@ -33,11 +34,8 @@ class MiruGrpcClient {
   static NetworkServiceClient? _networkClient;
   static EventServiceClient? _eventClient;
 
-  /// How the current channel actually reached the backend: "uds" (a
-  /// filesystem or abstract socket) or "tcp" (localhost fallback), plus
-  /// "-fallback" when the first-priority candidate failed and the other
-  /// transport answered. Logged when the connection gate confirms; surfaced
-  /// in the network settings pane.
+  /// What the current channel rides on: "abstract", "unix" (socket file) or
+  /// "tcp". Logged once connected; shown in the network settings.
   static String connectedVia = '';
 
   /// The gRPC port: gRPCPort when set, else HTTP port + 1 (the historical
@@ -63,8 +61,7 @@ class MiruGrpcClient {
   /// failure; remove once the Android UDS question is settled.
   static Future<void> probeRawUds() async {
     if (!(Platform.isLinux || Platform.isAndroid)) return;
-    final base = Core.udsBase;
-    for (final name in ['@$base-grpc', Core.udsSocketPath('.grpc')]) {
+    for (final name in [Core.abstractGrpcName, Core.udsSocketPath('.grpc')]) {
       try {
         final s = await Socket.connect(
           InternetAddress(name, type: InternetAddressType.unix),
@@ -91,111 +88,53 @@ class MiruGrpcClient {
       connectedVia = 'tcp';
       return;
     }
-    // Ordered candidates, first = preferred (config transportPriority, UDS
-    // by default). The backend binds BOTH endpoint shapes, so a failed
-    // first choice is re-tried against the other transport by
-    // [rebuildOnTcpFallback] through the connection gate — no config edit
-    // involved. grpc-dart accepts an InternetAddress of type unix as the
-    // channel host — UDS support shipped in grpc 2.8.
-    final candidates = _endpointCandidates();
-    final first = candidates.first;
-    connectedVia = first.via;
-    logger.info(
-      'miruCore gRPC target: ${first.via} $first '
-      '(candidates: ${candidates.map((c) => '${c.via}:$c').join(', ')})',
-    );
-    _channel = ClientChannel(
-      first.target,
-      port: _grpcPort(),
-      options: const ChannelOptions(credentials: ChannelCredentials.insecure()),
-    );
+    _open(endpointCandidates(ownOnly: true).first);
   }
 
-  /// The endpoint candidates in priority order. The config's
-  /// `transportPriority` ("uds" default | "tcp") sets the order; a candidate
-  /// is included only when its endpoint could exist: UDS shapes are
-  /// Linux/Android only (matching the backend's `udsSupported` gate), and a
-  /// filesystem socket additionally requires the socket file (the abstract
-  /// namespace has no file to check).
-  static List<GrpcEndpoint> _endpointCandidates() {
-    final udsPlatform = Platform.isLinux || Platform.isAndroid;
-    final base = Core.udsBase;
-
-    final uds = <GrpcEndpoint>[];
-    if (udsPlatform) {
-      switch (Core.transport) {
-        case 'abstract':
-          uds.add(
-            GrpcEndpoint(
-              InternetAddress('@$base-grpc', type: InternetAddressType.unix),
-              'uds',
-            ),
-          );
-        case 'unix':
-          final path = Core.udsSocketPath('.grpc');
-          if (File(path).existsSync()) {
-            uds.add(
-              GrpcEndpoint(
-                InternetAddress(path, type: InternetAddressType.unix),
-                'uds',
-              ),
-            );
-          }
-      }
-    }
-
-    final tcp = GrpcEndpoint(Core.host, 'tcp');
-    final udsFirst = Core.transportPriority != 'tcp';
-    return udsFirst ? [if (uds.isNotEmpty) uds.first, tcp] : [tcp, ...uds];
-  }
-
-  /// Drops the channel after a failed connect on the first-priority
-  /// candidate so the next access targets the OTHER transport (the backend
-  /// binds both). Called by the connection gate when an RPC errors while
-  /// still on the first choice.
+  /// The endpoints in the order they are tried: abstract socket, file socket,
+  /// TCP, starting at the configured transport. `transportPriority: tcp`
+  /// moves TCP to the front. The socket file is listed only when it exists.
   ///
-  /// NOT sticky on "the server isn't up yet": the gate calls this from the
-  /// very first helloMiru failure, which is almost always the core isolate
-  /// still booting (loadMiruCore starts AFTER the first probe). A sticky
-  /// fallback would lock the client to TCP for the whole session even when
-  /// the UDS endpoint is fine — the exact "why is it always tcp" report.
-  /// Instead the alternate transport is attempted for a bounded window;
-  /// once the server has answered ANY transport (or the window lapses with
-  /// still nothing), the next gate cycle re-resolves from the config
-  /// priority, giving UDS another chance every time the backend returns.
-  static int _fallbackRoundsLeft = 0;
-  static const _fallbackMaxRounds = 30; // 30 * ~1s gate retry ≈ 30s
+  /// [ownOnly] leaves TCP out when there are sockets: a socket belongs to this
+  /// process or data dir, but any Miru app on the device can hold the port.
+  static List<GrpcEndpoint> endpointCandidates({bool ownOnly = false}) {
+    if (testHost != null) return [GrpcEndpoint(testHost!, 'tcp')];
+    final transport = Core.transport;
+    GrpcEndpoint socket(String address, String via) => GrpcEndpoint(
+      InternetAddress(address, type: InternetAddressType.unix),
+      via,
+    );
+    final file = Core.udsSocketPath('.grpc');
+    final sockets = [
+      if (transport == 'abstract') socket(Core.abstractGrpcName, 'abstract'),
+      if (transport != 'tcp' &&
+          FileSystemEntity.typeSync(file) != FileSystemEntityType.notFound)
+        socket(file, 'unix'),
+    ];
+    if (ownOnly && sockets.isNotEmpty) return sockets;
+    final tcp = GrpcEndpoint(Core.host, 'tcp');
+    return Core.transportPriority == 'tcp'
+        ? [tcp, ...sockets]
+        : [...sockets, tcp];
+  }
 
-  /// Which candidate the fallback channel currently targets; toggled each
-  /// round so BOTH transports get re-tried while the server is down. The
-  /// first version always rebuilt to candidates.last — i.e. TCP every
-  /// round — so UDS was tried once and the session was stuck on TCP even
-  /// after the server bound the socket.
-  static int _fallbackIndex = 0;
-
-  static void rebuildOnTcpFallback() {
-    if (_fallbackRoundsLeft > 0) {
-      _fallbackRoundsLeft--;
-    } else if (connectedVia.isEmpty || !connectedVia.contains('fallback')) {
-      _fallbackRoundsLeft = _fallbackMaxRounds;
-    }
-    final candidates = _endpointCandidates();
-    if (candidates.length < 2) return;
-    _fallbackIndex = (_fallbackIndex + 1) % candidates.length;
-    final next = candidates[_fallbackIndex];
-    if (connectedVia != '${next.via}-fallback') {
-      logger.warning(
-        'miruCore gRPC $connectedVia connect failed — '
-        'trying ${next.via} ($_fallbackRoundsLeft rounds left; '
-        'the server may simply not be up yet)',
-      );
-    }
-    connectedVia = '${next.via}-fallback';
+  static void _open(GrpcEndpoint endpoint) {
+    connectedVia = endpoint.via;
     _channel = ClientChannel(
-      next.target,
-      port: _grpcPort(),
+      endpoint.target,
+      port: testPort ?? _grpcPort(),
       options: const ChannelOptions(credentials: ChannelCredentials.insecure()),
     );
+  }
+
+  /// Points the channel at candidate [index]. Returns false when there is no
+  /// such candidate.
+  static bool useEndpoint(int index, {bool ownOnly = false}) {
+    final candidates = endpointCandidates(ownOnly: ownOnly);
+    if (index >= candidates.length) return false;
+    final previous = _channel;
+    _open(candidates[index]);
+    if (previous != null) unawaited(previous.shutdown());
     // The cached per-service clients hold the old channel; force a rebuild.
     _coreClient = null;
     _appSettingClient = null;
@@ -205,6 +144,7 @@ class MiruGrpcClient {
     _dbClient = null;
     _networkClient = null;
     _eventClient = null;
+    return true;
   }
 
   /// Test seam: when set, the channel connects to this host/port instead of
@@ -246,7 +186,6 @@ class MiruGrpcClient {
     _networkClient = null;
     _eventClient = null;
     connectedVia = '';
-    _fallbackRoundsLeft = 0;
   }
 
   static MiruCoreServiceClient get coreClient =>

@@ -36,18 +36,13 @@ class Core {
   static String get host => _configField('address', '127.0.0.1');
   static String get baseUrl => 'http://$host:$port';
 
-  /// The listener transport the config selects: "tcp", "unix" or "abstract".
-  /// UDS-capable platforms (Linux, Android) default to FILESYSTEM ("unix"):
-  /// the socket lives in the app-private dir, so it inherits that dir's DAC
-  /// permissions (0600/0660, app uid only) AND its SELinux app_data_file
-  /// label — other apps cannot even traverse the path. The abstract
-  /// namespace has no DAC wall and leaks its name via /proc/net/unix, which
-  /// makes filesystem the safer default. The backend also binds the TCP
-  /// pair, so every consumer can still fall back to localhost. Other
-  /// platforms are TCP-only no matter what the config says.
+  /// The transport the config selects; each one keeps those after it as
+  /// fallbacks: "abstract" (the Linux/Android default), "unix" (a socket file
+  /// in the app's data dir), "tcp". Other platforms are TCP-only no matter
+  /// what the config says.
   static String get transport {
     if (!(Platform.isLinux || Platform.isAndroid)) return 'tcp';
-    return _configField('transport', 'unix');
+    return _configField('transport', 'abstract');
   }
 
   /// The Unix-socket endpoint base. HARDCODED — deliberately not
@@ -57,6 +52,48 @@ class Core {
   /// Filesystem sockets bind `<base>.grpc`/`.http`; the abstract namespace
   /// uses [udsBase] as the name.
   static const String udsBase = 'miru.sock';
+
+  /// The abstract gRPC socket of the core inside THIS process. Abstract names
+  /// are visible device-wide, so the pid keeps two apps apart; the core also
+  /// refuses callers with another pid (pkg/grpc/pid_lock.go).
+  static String get abstractGrpcName => '@$udsBase-$pid-grpc';
+
+  /// Makes "abstract" the transport of a config still on an earlier default:
+  /// "unix", or "tcp" from before the sockets existed. Runs once per config
+  /// (the `transportDefault` mark), so a later choice in settings stays.
+  /// Returns whether [config] changed.
+  static bool upgradeDefaultTransport(Map<String, dynamic> config) {
+    if (config['transportDefault'] == 'abstract') return false;
+    config['transportDefault'] = 'abstract';
+    final transport = config['transport'];
+    final predatesSockets =
+        transport == 'tcp' && config['transportPriority'] == null;
+    if (transport == null || transport == 'unix' || predatesSockets) {
+      config['transport'] = 'abstract';
+    }
+    return true;
+  }
+
+  /// Whether [path] is in the data dir of the Android debug app
+  /// (`miru.alpha.debug`), which installs beside the release one.
+  static bool isDebugApp(String path) => path.contains('/miru.alpha.debug/');
+
+  /// Moves the debug app off the release app's ports. Ports are shared by the
+  /// whole device, so with equal ones the app opened last talks to the other
+  /// app's core. Ports the user changed stay.
+  /// Returns whether [config] changed.
+  static bool separateDebugEndpoints(Map<String, dynamic> config) {
+    var changed = false;
+    void move(String key, List<String?> from, String to) {
+      if (!from.contains(config[key])) return;
+      config[key] = to;
+      changed = true;
+    }
+
+    move('port', [null, '', '3000'], '3100');
+    move('gRPCPort', [null, '', '3001'], '3101');
+    return changed;
+  }
 
   /// Kept for call-site compatibility; always [udsBase].
   static String get udsAddress => udsBase;
@@ -169,6 +206,14 @@ class Core {
     }
     final config = configData!;
 
+    if (isDebugApp(configLoc) && separateDebugEndpoints(config)) {
+      shouldWrite = true;
+    }
+    if ((Platform.isLinux || Platform.isAndroid) &&
+        upgradeDefaultTransport(config)) {
+      shouldWrite = true;
+    }
+
     // Apply defaults for missing fields so the config always contains the
     // full set of keys the Go backend + Dart gRPC client rely on.
     final defaultConfig = {
@@ -186,14 +231,9 @@ class Core {
       "address": "127.0.0.1",
       "port": "3000",
       "gRPCPort": "3001",
-      // UDS transports (Linux/Android): "unix" binds filesystem sockets at
-      // <appSupportDir>/<udsAddress>.grpc/.http (the app-private dir walls
-      // them off with DAC + SELinux — the safer default); "abstract" names
-      // "@<udsAddress>-grpc"/"-http" sockets; "tcp" keeps the classic
-      // localhost pair. The chosen transport's listeners bind IN ADDITION
-      // to the TCP pair, which always stays as fallback. The written
-      // default honors the platform: unix on Linux/Android, tcp elsewhere.
-      "transport": Platform.isLinux || Platform.isAndroid ? "unix" : "tcp",
+      // Tried in order on Linux/Android: abstract socket, file socket, TCP.
+      // Other platforms are TCP-only.
+      "transport": Platform.isLinux || Platform.isAndroid ? "abstract" : "tcp",
       // Which endpoint the CLIENT tries first while both are up.
       "udsAddress": "",
       "transportPriority": "uds",
@@ -206,25 +246,6 @@ class Core {
         shouldWrite = true;
       }
     });
-    // A config written before the transport keys existed carries the OLD
-    // static default ("transport": "tcp", written by defaultConfig itself,
-    // so the missing-key fill above never touches it) — it would pin the
-    // install to TCP forever. Repair it: on a UDS-capable platform a
-    // literal "tcp" that predates the UDS work is upgraded to the platform
-    // default. The udsAddress key is NOT consulted — earlier builds wrote
-    // "udsAddress": "" alongside, so its presence proves nothing. An
-    // explicit user choice ("unix"/other) is left alone.
-    final writtenTransport = config['transport'];
-    if (writtenTransport == 'tcp' &&
-        (Platform.isLinux || Platform.isAndroid) &&
-        config['transportPriority'] == null) {
-      logger.info(
-        'Config carries legacy "transport": "tcp" from an older build — '
-        'upgrading to the platform default "abstract"',
-      );
-      config['transport'] = 'abstract';
-      shouldWrite = true;
-    }
     // Also ensure the fields are non-empty, e.g. an old config could carry an
     // empty string that would otherwise break port resolution on the backend.
     for (final key in ["address", "port", "gRPCPort"]) {

@@ -1,4 +1,5 @@
 import 'package:dio/dio.dart';
+import 'package:miru_alpha/miru_core/core.dart';
 import 'package:miru_alpha/model/anilist_model.dart';
 import 'package:miru_alpha/utils/core/i18n.dart';
 import 'package:miru_alpha/utils/core/log.dart';
@@ -89,7 +90,7 @@ class AniListProvider {
   }
 
   static Future<void> logout() async {
-    await MiruRequest.rawGet('http://127.0.0.1:3000/anilist/logout');
+    await MiruRequest.rawGet('${Core.baseUrl}/anilist/logout');
   }
 
   static Future postRequest({

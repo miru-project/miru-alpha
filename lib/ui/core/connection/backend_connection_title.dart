@@ -29,7 +29,7 @@ class BackendConnectionTitle extends ConsumerWidget {
   /// classic host:port.
   static String _endpointLabel() {
     final via = MiruGrpcClient.connectedVia;
-    if (via.startsWith('uds')) {
+    if (via == 'abstract' || via == 'unix') {
       return '${Core.udsBase} ($via)';
     }
     return '${Core.host}:${Core.port} ($via)';
