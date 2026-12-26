@@ -601,10 +601,10 @@ String searchContentTabLabel(ExtensionType type) => switch (type) {
 
 /// Short label for an extension's own type badge (source cards, tiles).
 ///
-/// Kept to the manifest's vocabulary so a card's badge stays one short word;
-/// the long "Anime / Video" wording belongs to the content-type filter chips.
+/// One short word, the same on every badge and the top bar's switch; the long
+/// "Anime / Video" wording belongs to the content-type filter chips.
 String searchExtensionTypeLabel(ExtensionType type) => switch (type) {
-  ExtensionType.bangumi => 'media.bangumi'.i18n,
+  ExtensionType.bangumi => 'media.video'.i18n,
   ExtensionType.manga => 'media.manga'.i18n,
   ExtensionType.fikushon => 'media.novel'.i18n,
   ExtensionType.all => 'common.all'.i18n,

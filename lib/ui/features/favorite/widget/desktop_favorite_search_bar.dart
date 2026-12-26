@@ -28,9 +28,11 @@ class DesktopFavoriteSearchBar extends HookConsumerWidget {
       focusNode: focusNode,
       control: FTextFieldControl.managed(
         controller: controller,
-        onChange: (value) => ref
-            .read(favoritePageProvider.notifier)
-            .filterWithKeyword(value.text),
+        // The sync above lands here too, mid-build: nothing to write then.
+        onChange: (value) {
+          if (value.text == ref.read(favoritePageProvider).query) return;
+          ref.read(favoritePageProvider.notifier).filterWithKeyword(value.text);
+        },
       ),
       hint: 'favorite.filter_hint'.i18n,
       prefixBuilder: (context, style, variants) => Padding(

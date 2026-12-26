@@ -50,12 +50,16 @@ class NavItem {
   const NavItem({required this.text, required this.icon});
 }
 
-/// Header context slot rule: the format switcher scopes the home dashboard,
-/// so it renders only on the home route — never over Settings, Extension,
-/// Tracking or the home subpages (each owns its own filters). Pure so the
-/// scoping contract is unit-testable like [sidebarIndexForLocation].
-bool headerShowsFormatPills(String location) =>
-    location == '/' || location == '/home' || location.startsWith('/home?');
+/// Header context slot rule: one format switcher scopes the library pages
+/// (home, History, Favorites) — never Settings, Extension, Tracking or a
+/// page below these. Pure so the contract is unit-testable like
+/// [sidebarIndexForLocation].
+bool headerShowsFormatPills(String location) => const {
+  '/',
+  '/home',
+  '/home/history',
+  '/home/favorite',
+}.contains(Uri.parse(location).path);
 
 /// The unified 44px header (refined desktop mock): brand + Desktop tag, the
 /// route-scoped context slot, the command search, sync + settings and the
@@ -66,8 +70,8 @@ class _UnifiedHeader extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final colors = context.theme.colors;
-    // Context slot: the format pills scope the home dashboard, so they render
-    // only on the home route (audit: no media filters over Settings/Extension).
+    // Context slot: the format pills scope home, History and Favorites, and
+    // render only there (audit: no media filters over Settings/Extension).
     final showPills = headerShowsFormatPills(
       GoRouterState.of(context).uri.toString(),
     );
@@ -123,8 +127,8 @@ class _UnifiedHeader extends ConsumerWidget {
                 const IgnorePointer(child: SmallBadge(label: 'Desktop')),
                 const SizedBox(width: 12),
                 // Format pills live in the header now (mock: global scope
-                // above the canvas, not home-scoped) — but only ON home;
-                // elsewhere the center slot is empty.
+                // above the canvas) — on the library pages only; elsewhere the
+                // center slot is empty.
                 if (showPills) ...[
                   const SizedBox(width: 12),
                   const HomeTypeSwitch(dense: true),

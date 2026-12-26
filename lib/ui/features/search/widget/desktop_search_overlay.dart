@@ -361,7 +361,7 @@ class SearchOverlayPopup extends HookConsumerWidget {
   }
 
   static String _typeName(ExtensionType type) => switch (type) {
-    ExtensionType.bangumi => 'media.bangumi'.i18n,
+    ExtensionType.bangumi => 'media.video'.i18n,
     ExtensionType.manga => 'media.manga'.i18n,
     ExtensionType.fikushon => 'media.novel'.i18n,
     _ => 'common.all'.i18n,
@@ -1505,7 +1505,7 @@ class _SourceTile extends StatelessWidget {
   }
 
   static String _typeLabel(ExtensionType type) => switch (type) {
-    ExtensionType.bangumi => 'media.bangumi'.i18n,
+    ExtensionType.bangumi => 'media.video'.i18n,
     ExtensionType.manga => 'media.manga'.i18n,
     ExtensionType.fikushon => 'media.novel'.i18n,
     _ => 'common.all'.i18n,

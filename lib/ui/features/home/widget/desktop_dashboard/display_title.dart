@@ -15,6 +15,8 @@ final _qualityToken = RegExp(
   caseSensitive: false,
 );
 final _trailingJunk = RegExp(r'[\s\-–—.]+\s*$');
+// Left behind by a stripped group tag: "[Group] - Show".
+final _leadingDash = RegExp(r'^\s*[\-–—]+\s+');
 final _doubleSpace = RegExp(r'\s{2,}');
 
 /// Returns [raw] with bracket/paren segment tags stripped, everything from
@@ -26,6 +28,7 @@ String displayTitle(String raw) {
   final m = _qualityToken.firstMatch(t);
   if (m != null && m.start > 3) t = t.substring(0, m.start);
   t = t.replaceAll(_leadingWatch, '');
+  t = t.replaceAll(_leadingDash, '');
   t = t.replaceAll(_trailingJunk, '').replaceAll(_doubleSpace, ' ').trim();
   return t.isEmpty ? raw.trim() : t;
 }

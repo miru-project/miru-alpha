@@ -240,7 +240,7 @@ void main() {
         _meta('ani', 'AniGoGo', ExtensionType.bangumi),
       ],
     );
-    expect(find.text('media.bangumi'.i18n), findsOneWidget);
+    expect(find.text('media.video'.i18n), findsOneWidget);
 
     await tester.tap(find.text('Rawkuma'));
 

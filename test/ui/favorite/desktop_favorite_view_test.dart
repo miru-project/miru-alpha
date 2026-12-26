@@ -4,9 +4,14 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:forui/forui.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:miru_alpha/utils/core/i18n.dart';
+import 'package:miru_alpha/model/model.dart';
 import 'package:miru_alpha/model/user_data.dart';
 import 'package:miru_alpha/provider/home/favorite_page_provider.dart';
+import 'package:miru_alpha/provider/home/home_dashboard_provider.dart';
+import 'package:miru_alpha/ui/features/main_page.dart';
+import 'package:miru_alpha/ui/features/favorite/widget/desktop_favorite_search_bar.dart';
 import 'package:miru_alpha/ui/features/favorite/widget/desktop_favorite_view.dart';
+import 'package:miru_alpha/utils/store/miru_settings.dart';
 
 Favorite _f(String title, {int day = 1, String pkg = 'p'}) => Favorite(
   package: pkg,
@@ -264,5 +269,104 @@ void main() {
       await tester.pumpAndSettle();
       expect(save(tester).onPress, isNull);
     });
+  });
+
+  testWidgets('a query cleared elsewhere empties the field', (tester) async {
+    final (c, _) = _container(
+      FavoritePageState(
+        favorites: const [],
+        filteredFavorites: const [],
+        favoriteGroups: const [],
+        selectedFavoriteGroups: const [],
+      ),
+    );
+    await tester.pumpWidget(
+      UncontrolledProviderScope(
+        container: c,
+        child: MaterialApp(
+          home: FTheme(
+            data: FThemeData(touch: false, colors: FColors.neutralLight),
+            child: const Material(child: DesktopFavoriteSearchBar()),
+          ),
+        ),
+      ),
+    );
+    await tester.enterText(find.byType(EditableText), 'abc');
+    await tester.pumpAndSettle();
+    c.read(favoritePageProvider.notifier).filterWithKeyword('');
+    await tester.pumpAndSettle();
+    expect(tester.takeException(), isNull);
+    expect(find.text('abc'), findsNothing);
+  });
+
+  testWidgets('type follows the top bar; Clear filters resets it', (
+    tester,
+  ) async {
+    MiruSettings.seedDefaultsForTest();
+    tester.view.physicalSize = const Size(1280, 1600);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    final manga = _f('Berserk');
+    final video = Favorite(
+      package: 'p',
+      url: '/v',
+      type: 'bangumi',
+      title: 'Frieren',
+      date: DateTime(2026),
+    );
+    final (c, _) = _container(
+      FavoritePageState(
+        favorites: [manga, video],
+        filteredFavorites: [video],
+        // left from the phone layout: dropped, not hidden
+        selectedTypes: const {ExtensionType.bangumi},
+        favoriteGroups: const [],
+        selectedFavoriteGroups: const [],
+      ),
+    );
+    await tester.pumpWidget(
+      UncontrolledProviderScope(
+        container: c,
+        child: MaterialApp(
+          home: FTheme(
+            data: FThemeData(touch: false, colors: FColors.neutralDark),
+            child: FavoriteDesktopView(onOpen: (_, _) {}, onRemove: (_, _) {}),
+          ),
+        ),
+      ),
+    );
+    List<String> shown() => [
+      for (final t in tester.widgetList<FavoriteDesktopTile>(
+        find.byType(FavoriteDesktopTile),
+      ))
+        t.favorite.title,
+    ];
+    await tester.pump(const Duration(milliseconds: 300));
+    expect(shown(), unorderedEquals(['Berserk', 'Frieren']));
+
+    c.read(homeDashboardProvider.notifier).setType(ExtensionType.manga);
+    await tester.pump(const Duration(milliseconds: 300));
+    expect(shown(), ['Berserk']);
+    expect(find.text('1 of 2 titles'), findsOneWidget);
+
+    await tester.tap(find.text('Clear filters'));
+    await tester.pump(const Duration(milliseconds: 300));
+    expect(c.read(homeDashboardProvider).type, ExtensionType.all);
+    expect(shown(), hasLength(2));
+  });
+
+  test('top-bar type switch: library pages only', () {
+    for (final on in [
+      '/',
+      '/home',
+      '/home?x=1',
+      '/home/history',
+      '/home/favorite?type=manga',
+    ]) {
+      expect(headerShowsFormatPills(on), isTrue, reason: on);
+    }
+    for (final off in ['/search', '/extension', '/settings/general']) {
+      expect(headerShowsFormatPills(off), isFalse, reason: off);
+    }
   });
 }

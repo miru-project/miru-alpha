@@ -3,7 +3,9 @@ import 'package:riverpod_annotation/riverpod_annotation.dart';
 
 part 'home_dashboard_provider.g.dart';
 
-/// Dashboard-scoped view state: the media type its sections filter by.
+/// The media type the dashboard filters by. On desktop the top bar sets it
+/// and History and Favorites follow it too; on phones those two pages keep
+/// their own.
 ///
 /// The favorite-group selection deliberately does NOT live here — the tag
 /// strip, the manager sheet and the Dynamic Feed share ONE selection on

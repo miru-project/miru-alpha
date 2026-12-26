@@ -8,6 +8,7 @@
 /// detail / remove) interactively. i18n keys render raw here — expected.
 library;
 
+import 'package:forui/forui.dart';
 import 'package:go_router/go_router.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
@@ -17,6 +18,7 @@ import 'package:miru_alpha/model/user_data.dart';
 import 'package:miru_alpha/provider/application_controller_provider.dart';
 import 'package:miru_alpha/provider/extension_page_notifier_provider.dart';
 import 'package:miru_alpha/provider/home/history_page_provider.dart';
+import 'package:miru_alpha/ui/features/history/views/history_desktop_view.dart';
 import 'package:miru_alpha/ui/features/history/views/history_view.dart';
 import 'package:miru_alpha/utils/store/miru_settings.dart';
 import 'package:miru_alpha/utils/theme/miru_themes.dart';
@@ -43,6 +45,12 @@ WidgetbookComponent buildHistoryViewComponent() {
         name: 'Extension gone — raw-key subtitle (tap/long-press safe)',
         builder: _extensionGone,
       ),
+      for (final dark in const [true, false])
+        for (final layout in const ['list', 'grid'])
+          WidgetbookUseCase(
+            name: 'Desktop $layout ${dark ? 'dark' : 'light'}',
+            builder: (_) => _desktop(dark: dark, layout: layout),
+          ),
     ],
   );
 }
@@ -189,9 +197,72 @@ ExtensionMeta _source(String package, String name, ExtensionType type) =>
       type: type,
     );
 
+/// The desktop page over the same rows; covers where the network allows.
+Widget _desktop({required bool dark, required String layout}) {
+  // read synchronously by the page; cache only, never written
+  MiruSettings.seedDefaultsForTest({SettingKey.historyLayout: layout});
+  final theme = dark ? MiruThemes.zinc.dark : MiruThemes.zinc.light;
+  final items = [
+    for (final h in _sampleRows()) h.package == 'gone' ? h : _withCover(h),
+  ];
+  return ProviderScope(
+    key: ValueKey((dark, layout)),
+    overrides: [
+      historyPageProvider.overrideWith(
+        () => _FakeHistoryPageNotifier(
+          HistoryPageState(history: items, filteredHistory: items),
+        ),
+      ),
+      extensionPageProvider.overrideWith(
+        () => _FakeExtensionPageNotifier(
+          ExtensionPageModel(
+            fetchedRepo: const [],
+            extensionList: const [],
+            installedPackages: const [],
+            metaData: _sampleSources,
+            sourceIndex: 0,
+          ),
+        ),
+      ),
+      applicationControllerProvider.overrideWith(
+        () => _FakeApplicationController(
+          _appState().copyWith(themeData: theme.desktop),
+        ),
+      ),
+    ],
+    child: FTheme(
+      data: theme.desktop,
+      child: MaterialApp(
+        debugShowCheckedModeBanner: false,
+        builder: (_, child) => FTheme(data: theme.desktop, child: child!),
+        home: ColoredBox(
+          color: theme.desktop.colors.background,
+          child: const HistoryDesktopView(),
+        ),
+      ),
+    ),
+  );
+}
+
+History _withCover(History h) => History(
+  id: h.id,
+  package: h.package,
+  url: h.url,
+  detailUrl: h.detailUrl,
+  cover: 'https://picsum.photos/seed/miru${h.id}/300/450',
+  type: h.type,
+  episodeGroupId: h.episodeGroupId,
+  episodeId: h.episodeId,
+  title: h.title,
+  episodeTitle: h.episodeTitle,
+  progress: h.progress,
+  totalProgress: h.totalProgress,
+  date: h.date,
+);
+
 /// Every date section, all three media types, long title, finished row and a
 /// source that is no longer installed.
-Widget _sectionsAndFilters(BuildContext context) {
+List<History> _sampleRows() {
   final now = DateTime.now();
   History row(
     int i,
@@ -216,52 +287,44 @@ Widget _sectionsAndFilters(BuildContext context) {
     totalProgress: total,
     date: now.subtract(Duration(days: daysAgo, minutes: i)),
   );
-  return _historyView(
-    context,
-    [
-      row(
-        1,
-        'raw',
-        'manga',
-        'Shangri-La Frontier: Kusoge Hunter, Kamige ni Idoman to su',
-        'Chapter 3',
-        10,
-        33,
-        0,
-      ),
-      row(
-        2,
-        'ani',
-        'bangumi',
-        'Reborn as a Space Mercenary',
-        '1',
-        480,
-        1440,
-        0,
-      ),
-      row(
-        3,
-        'ani',
-        'bangumi',
-        'Frieren: Beyond Journey’s End',
-        '28',
-        1440,
-        1440,
-        1,
-      ),
-      row(4, 'raw', 'manga', 'Dungeon Meshi', 'Chapter 97', 21, 22, 4),
-      row(5, 'nov', 'fikushon', 'Mushoku Tensei', 'Volume 2', 120, 400, 5),
-      row(6, 'gone', 'manga', 'Yotsuba&!', 'Chapter 110', 4, 30, 20),
-      row(7, 'raw', 'manga', 'Berserk', 'Chapter 364', 9, 24, 90),
-      row(8, 'ani', 'bangumi', 'Planetes', '26', 300, 1500, 500),
-    ],
-    sources: [
-      _source('raw', 'Rawkuma', ExtensionType.manga),
-      _source('ani', 'AniGoGo', ExtensionType.bangumi),
-      _source('nov', 'NovelFull', ExtensionType.fikushon),
-    ],
-  );
+  return [
+    row(
+      1,
+      'raw',
+      'manga',
+      'Shangri-La Frontier: Kusoge Hunter, Kamige ni Idoman to su',
+      'Chapter 3',
+      10,
+      33,
+      0,
+    ),
+    row(2, 'ani', 'bangumi', 'Reborn as a Space Mercenary', '1', 480, 1440, 0),
+    row(
+      3,
+      'ani',
+      'bangumi',
+      'Frieren: Beyond Journey’s End',
+      '28',
+      1440,
+      1440,
+      1,
+    ),
+    row(4, 'raw', 'manga', 'Dungeon Meshi', 'Chapter 97', 21, 22, 4),
+    row(5, 'nov', 'fikushon', 'Mushoku Tensei', 'Volume 2', 120, 400, 5),
+    row(6, 'gone', 'manga', 'Yotsuba&!', 'Chapter 110', 4, 30, 20),
+    row(7, 'raw', 'manga', 'Berserk', 'Chapter 364', 9, 24, 90),
+    row(8, 'ani', 'bangumi', 'Planetes', '26', 300, 1500, 500),
+  ];
 }
+
+final _sampleSources = [
+  _source('raw', 'Rawkuma', ExtensionType.manga),
+  _source('ani', 'AniGoGo', ExtensionType.bangumi),
+  _source('nov', 'NovelFull', ExtensionType.fikushon),
+];
+
+Widget _sectionsAndFilters(BuildContext context) =>
+    _historyView(context, _sampleRows(), sources: _sampleSources);
 
 /// Past five sources the rail keeps the most used; All 24 opens the sheet.
 Widget _manySources(BuildContext context) {

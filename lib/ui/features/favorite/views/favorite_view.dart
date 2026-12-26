@@ -20,6 +20,7 @@ import 'package:miru_alpha/utils/core/device_util.dart';
 import 'package:miru_alpha/ui/core/widget/swipe_reveal.dart';
 import 'package:miru_alpha/ui/core/widget/context_menu.dart';
 import 'package:miru_alpha/provider/home/favorite_selection_provider.dart';
+import 'package:miru_alpha/provider/home/home_dashboard_provider.dart';
 import 'package:miru_alpha/ui/features/favorite/widget/favorite_tags_sheet.dart';
 import 'package:miru_alpha/utils/core/i18n.dart';
 
@@ -60,9 +61,14 @@ class _FavoriteViewState extends ConsumerState<FavoriteView> {
   void _applyTypeFilter() {
     final type = widget.type;
     if (type != null) {
-      Future.microtask(
-        () => ref.read(favoritePageProvider.notifier).setTypeFilter(type),
-      );
+      Future.microtask(() {
+        if (!mounted) return;
+        if (DeviceUtil.isMobileLayout(context)) {
+          ref.read(favoritePageProvider.notifier).setTypeFilter(type);
+        } else {
+          ref.read(homeDashboardProvider.notifier).setType(type);
+        }
+      });
     }
   }
 

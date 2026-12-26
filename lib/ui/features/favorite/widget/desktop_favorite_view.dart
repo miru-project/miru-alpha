@@ -7,14 +7,15 @@ import 'package:forui_hooks/forui_hooks.dart';
 import 'package:go_router/go_router.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:miru_alpha/model/extension_meta_data.dart';
 import 'package:miru_alpha/model/model.dart';
 import 'package:miru_alpha/model/user_data.dart';
 import 'package:miru_alpha/provider/extension_page_notifier_provider.dart';
 import 'package:miru_alpha/provider/home/favorite_page_provider.dart';
+import 'package:miru_alpha/provider/home/home_dashboard_provider.dart';
 import 'package:miru_alpha/ui/core/index.dart';
 import 'package:miru_alpha/ui/features/extension/widget/extension_icon.dart';
 import 'package:miru_alpha/ui/features/favorite/widget/desktop_favorite_search_bar.dart';
+import 'package:miru_alpha/ui/features/history_favorite/shared/desktop_library.dart';
 import 'package:miru_alpha/ui/features/search/widget/desktop_filter_panel.dart'
     show FilterToggleButton;
 import 'package:miru_alpha/ui/features/favorite/widget/favorite_new_tag_field.dart';
@@ -60,7 +61,8 @@ class FavoriteDesktopView extends HookConsumerWidget {
     final filtered = ref.watch(
       favoritePageProvider.select((s) => s.filteredFavorites),
     );
-    final filtering = ref.watch(
+    final type = ref.watch(homeDashboardProvider.select((s) => s.type));
+    final narrowed = ref.watch(
       favoritePageProvider.select(
         (s) =>
             s.selectedTypes.isNotEmpty ||
@@ -68,11 +70,26 @@ class FavoriteDesktopView extends HookConsumerWidget {
             s.selectedFavoriteGroups.isNotEmpty,
       ),
     );
+    final filtering = narrowed || type != ExtensionType.all;
+    // Picked while the window was phone-narrow: the top bar can't show it.
+    useEffect(() {
+      Future.microtask(() {
+        if (!context.mounted) return;
+        if (ref.read(favoritePageProvider).selectedTypes.isEmpty) return;
+        ref.read(favoritePageProvider.notifier).setTypeFilter(null);
+      });
+      return null;
+    }, const []);
     final sort = useState(FavoriteSort.recent);
-    final items = useMemoized(() => sortFavorites(filtered, sort.value), [
-      filtered,
-      sort.value,
-    ]);
+    final items = useMemoized(
+      () => sortFavorites([
+        for (final f in filtered)
+          if (type == ExtensionType.all ||
+              stringToExtensionType(f.type) == type)
+            f,
+      ], sort.value),
+      [filtered, type, sort.value],
+    );
 
     return MiruScaffold.desktop(
       body: CustomScrollView(
@@ -83,13 +100,20 @@ class FavoriteDesktopView extends HookConsumerWidget {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
-                  _Header(total: all.length),
+                  DesktopLibraryHeader(
+                    title: 'favorite.name'.i18n,
+                    count: titleCountLabel(all.length),
+                  ),
                   const SizedBox(height: 16),
                   _Toolbar(
                     sort: sort.value,
                     onSort: (v) => sort.value = v,
                     status: filtering
-                        ? _FilterStatus(shown: items.length, total: all.length)
+                        ? DesktopFilterStatus(
+                            shown: items.length,
+                            total: titleCountLabel(all.length),
+                            onClear: () => clearFavoriteFilters(ref),
+                          )
                         : null,
                   ),
                   const SizedBox(height: 12),
@@ -102,7 +126,7 @@ class FavoriteDesktopView extends HookConsumerWidget {
           if (all.isEmpty)
             SliverFillRemaining(
               hasScrollBody: false,
-              child: _Empty(
+              child: DesktopLibraryEmpty(
                 icon: FLucideIcons.heart,
                 title: 'favorite.empty_title'.i18n,
                 body: 'favorite.empty_body'.i18n,
@@ -113,7 +137,7 @@ class FavoriteDesktopView extends HookConsumerWidget {
           else if (items.isEmpty)
             SliverFillRemaining(
               hasScrollBody: false,
-              child: _Empty(
+              child: DesktopLibraryEmpty(
                 icon: FLucideIcons.listFilter,
                 title: 'favorite.no_match_title'.i18n,
                 body: 'favorite.no_match_body'.i18n,
@@ -164,97 +188,13 @@ class FavoriteDesktopView extends HookConsumerWidget {
   }
 }
 
-/// Clears type, keyword and tag filters.
+/// Clears type (the top bar's too), keyword and tag filters.
 void clearFavoriteFilters(WidgetRef ref) {
+  ref.read(homeDashboardProvider.notifier).setType(ExtensionType.all);
   ref.read(favoritePageProvider.notifier)
     ..filterWithType({})
     ..filterWithKeyword('')
     ..filterFavoriteGroups(const []);
-}
-
-String _countLabel(int n) => n == 1
-    ? 'favorite.count_one'.i18n
-    : 'favorite.count'.i18n.replaceAll('{count}', '$n');
-
-/// Title + total, media type as tabs in the upper right.
-class _Header extends ConsumerWidget {
-  const _Header({required this.total});
-
-  final int total;
-
-  @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final t = context.theme;
-    final selected = ref.watch(
-      favoritePageProvider.select((s) => s.selectedTypes),
-    );
-    final types = [
-      (null, 'common.all', FLucideIcons.layers),
-      (ExtensionType.bangumi, 'media.video', FLucideIcons.play),
-      (ExtensionType.manga, 'media.manga', FLucideIcons.bookOpen),
-      (ExtensionType.fikushon, 'media.novel', FLucideIcons.bookMarked),
-    ];
-    return Row(
-      crossAxisAlignment: CrossAxisAlignment.center,
-      children: [
-        Text(
-          'favorite.name'.i18n,
-          style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 28),
-        ),
-        const SizedBox(width: 12),
-        Padding(
-          padding: const EdgeInsets.only(top: 6),
-          child: Text(
-            _countLabel(total),
-            style: t.typography.body.sm.copyWith(
-              color: t.colors.mutedForeground,
-              fontFeatures: const [FontFeature.tabularFigures()],
-            ),
-          ),
-        ),
-        const Spacer(),
-        // Upper-right type tabs (forui FTabs, bar only — the grid below is
-        // every tab's content).
-        SizedBox(
-          width: 460,
-          child: FTabs(
-            control: .lifted(
-              index: switch (selected.length) {
-                1 =>
-                  types
-                      .indexWhere((e) => e.$1 == selected.first)
-                      .clamp(0, types.length - 1),
-                _ => 0,
-              },
-              onChange: (i) => ref
-                  .read(favoritePageProvider.notifier)
-                  .filterWithType(types[i].$1 == null ? {} : {types[i].$1!}),
-            ),
-            children: [
-              for (final (_, key, icon) in types)
-                FTabEntry(
-                  label: Row(
-                    mainAxisSize: MainAxisSize.min,
-                    spacing: 6,
-                    children: [
-                      Icon(icon, size: 14),
-                      Flexible(
-                        child: Text(
-                          key.i18n,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                        ),
-                      ),
-                    ],
-                  ),
-                  child: const SizedBox.shrink(),
-                ),
-            ],
-          ),
-        ),
-      ],
-    );
-  }
 }
 
 /// Filter field and sort; on the right the filter status and (with 2+
@@ -483,105 +423,6 @@ class _NewTagButton extends HookConsumerWidget {
   }
 }
 
-/// "5 of 12 titles · Clear filters" while anything narrows the grid.
-class _FilterStatus extends ConsumerWidget {
-  const _FilterStatus({required this.shown, required this.total});
-
-  final int shown;
-  final int total;
-
-  @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final t = context.theme;
-    return Row(
-      children: [
-        Text(
-          'favorite.showing'.i18n
-              .replaceAll('{shown}', '$shown')
-              .replaceAll('{total}', _countLabel(total)),
-          style: t.typography.body.sm.copyWith(
-            color: t.colors.mutedForeground,
-            fontFeatures: const [FontFeature.tabularFigures()],
-          ),
-        ),
-        const SizedBox(width: 8),
-        FButton(
-          variant: .ghost,
-          size: .xs,
-          mainAxisSize: .min,
-          prefix: const Icon(FLucideIcons.x),
-          onPress: () => clearFavoriteFilters(ref),
-          child: Text('favorite.clear_filters'.i18n),
-        ),
-      ],
-    );
-  }
-}
-
-/// Zero state: icon, what's missing, one next step.
-class _Empty extends StatelessWidget {
-  const _Empty({
-    required this.icon,
-    required this.title,
-    required this.body,
-    required this.action,
-    required this.onAction,
-  });
-
-  final IconData icon;
-  final String title;
-  final String body;
-  final String action;
-  final VoidCallback onAction;
-
-  @override
-  Widget build(BuildContext context) {
-    final t = context.theme;
-    return Center(
-      child: Padding(
-        padding: const EdgeInsets.only(bottom: 80),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Container(
-              width: 56,
-              height: 56,
-              decoration: BoxDecoration(
-                color: t.colors.muted,
-                shape: BoxShape.circle,
-              ),
-              child: Icon(icon, size: 24, color: t.colors.mutedForeground),
-            ),
-            const SizedBox(height: 16),
-            Text(
-              title,
-              style: t.typography.body.lg.copyWith(fontWeight: FontWeight.w600),
-            ),
-            const SizedBox(height: 6),
-            ConstrainedBox(
-              constraints: const BoxConstraints(maxWidth: 360),
-              child: Text(
-                body,
-                textAlign: TextAlign.center,
-                style: t.typography.body.sm.copyWith(
-                  color: t.colors.mutedForeground,
-                ),
-              ),
-            ),
-            const SizedBox(height: 20),
-            FButton(
-              size: .sm,
-              mainAxisSize: .min,
-              onPress: onAction,
-              child: Text(action),
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-}
-
 /// One favorite: 2:3 cover (hover lift, actions button, right-click menu),
 /// title on two lines, source underneath. AniList progress as a bar on the
 /// cover's foot, score as a badge.
@@ -626,7 +467,7 @@ class FavoriteDesktopTile extends HookConsumerWidget {
     final showType =
         showTypeBadge &&
         ref.watch(
-          favoritePageProvider.select((s) => s.selectedTypes.length != 1),
+          homeDashboardProvider.select((s) => s.type == ExtensionType.all),
         );
     final menu = useFPopoverController();
     final menuOpen = useListenableSelector(
@@ -724,7 +565,7 @@ class FavoriteDesktopTile extends HookConsumerWidget {
                               imageUrl: favorite.cover,
                               fit: BoxFit.cover,
                               borderRadius: 0,
-                              errChild: _NoCover(
+                              errChild: DesktopNoCover(
                                 title: favorite.title,
                                 type: type,
                               ),
@@ -759,7 +600,9 @@ class FavoriteDesktopTile extends HookConsumerWidget {
                               opacity: showActions ? 1 : 0,
                               child: IgnorePointer(
                                 ignoring: !showActions,
-                                child: _CoverMenuButton(onPress: menu.toggle),
+                                child: DesktopCoverMenuButton(
+                                  onPress: menu.toggle,
+                                ),
                               ),
                             ),
                           ),
@@ -799,7 +642,7 @@ class FavoriteDesktopTile extends HookConsumerWidget {
                         ),
                       ),
                       const Spacer(),
-                      _SourceLine(meta: meta),
+                      DesktopSourceLine(meta: meta),
                     ],
                   ),
                 ),
@@ -819,85 +662,6 @@ class FavoriteDesktopTile extends HookConsumerWidget {
     ExtensionType.fikushon => 'media.novel'.i18n,
     _ => 'common.all'.i18n,
   };
-}
-
-/// Designed stand-in for a missing cover: type glyph and title, centred
-/// (the corners stay free for the badges and the actions button).
-class _NoCover extends StatelessWidget {
-  const _NoCover({required this.title, required this.type});
-
-  final String title;
-  final ExtensionType type;
-
-  @override
-  Widget build(BuildContext context) {
-    final t = context.theme;
-    return DecoratedBox(
-      decoration: BoxDecoration(
-        gradient: LinearGradient(
-          begin: Alignment.topCenter,
-          end: Alignment.bottomCenter,
-          colors: [t.colors.secondary, t.colors.muted],
-        ),
-      ),
-      child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 16),
-        child: Column(
-          mainAxisAlignment: MainAxisAlignment.center,
-          spacing: 10,
-          children: [
-            Icon(
-              extensionTypeIcon(type),
-              size: 28,
-              color: t.colors.mutedForeground,
-            ),
-            Text(
-              title,
-              maxLines: 3,
-              textAlign: TextAlign.center,
-              overflow: TextOverflow.ellipsis,
-              style: t.typography.body.xs.copyWith(
-                color: t.colors.mutedForeground,
-                height: 1.4,
-              ),
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-}
-
-/// Source icon + name; says so when the source is gone (can't open).
-class _SourceLine extends StatelessWidget {
-  const _SourceLine({required this.meta});
-
-  final ExtensionMeta? meta;
-
-  @override
-  Widget build(BuildContext context) {
-    final t = context.theme;
-    final style = t.typography.body.xs.copyWith(
-      color: meta == null ? t.colors.destructive : t.colors.mutedForeground,
-    );
-    return Row(
-      spacing: 6,
-      children: [
-        if (meta case final m?)
-          ExtensionIcon(meta: m, size: 14)
-        else
-          Icon(FLucideIcons.circleAlert, size: 13, color: style.color),
-        Expanded(
-          child: Text(
-            meta?.name ?? 'favorite.source_missing'.i18n,
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-            style: style,
-          ),
-        ),
-      ],
-    );
-  }
 }
 
 /// Dark pill over cover art (readable on any image).
@@ -931,39 +695,6 @@ class _CoverBadge extends StatelessWidget {
             ),
           ),
         ],
-      ),
-    );
-  }
-}
-
-/// 28px "⋯" over the cover; dark so it reads on any art.
-class _CoverMenuButton extends StatelessWidget {
-  const _CoverMenuButton({required this.onPress});
-
-  final VoidCallback onPress;
-
-  @override
-  Widget build(BuildContext context) {
-    return Tooltip(
-      message: 'favorite.more_actions'.i18n,
-      child: FTappable(
-        onPress: onPress,
-        semanticsLabel: 'favorite.more_actions'.i18n,
-        builder: (context, states, _) => Container(
-          width: 28,
-          height: 28,
-          decoration: BoxDecoration(
-            color: Colors.black.withValues(
-              alpha: states.contains(FTappableVariant.hovered) ? 0.85 : 0.66,
-            ),
-            borderRadius: BorderRadius.circular(8),
-          ),
-          child: const Icon(
-            FLucideIcons.ellipsis,
-            size: 16,
-            color: Colors.white,
-          ),
-        ),
       ),
     );
   }

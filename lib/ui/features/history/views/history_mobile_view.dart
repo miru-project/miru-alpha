@@ -5,7 +5,6 @@ import 'package:hooks_riverpod/hooks_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:miru_alpha/model/extension_meta_data.dart';
 import 'package:miru_alpha/model/user_data.dart';
-import 'package:miru_alpha/provider/extension_page_notifier_provider.dart';
 import 'package:miru_alpha/provider/home/history_page_provider.dart';
 import 'package:miru_alpha/ui/core/index.dart';
 import 'package:miru_alpha/ui/core/loading_state.dart';
@@ -13,6 +12,7 @@ import 'package:miru_alpha/ui/features/download/widget/app_chip_rail.dart';
 import 'package:miru_alpha/ui/features/history/view_models/history_browse_view_model.dart';
 import 'package:miru_alpha/ui/features/history/widget/history_grid_tile.dart';
 import 'package:miru_alpha/ui/features/history/widget/history_row.dart';
+import 'package:miru_alpha/ui/features/history/widget/history_shared.dart';
 import 'package:miru_alpha/ui/features/history/widget/history_source_sheet.dart';
 import 'package:miru_alpha/ui/features/history_favorite/shared/list_helpers.dart';
 import 'package:miru_alpha/ui/features/history_favorite/shared/media_type_tabs.dart';
@@ -20,7 +20,6 @@ import 'package:miru_alpha/ui/features/search/widget/search_field.dart';
 import 'package:miru_alpha/ui/features/search/widget/search_filter_controls.dart';
 import 'package:miru_alpha/ui/features/search/widget/search_page_header.dart';
 import 'package:miru_alpha/utils/core/i18n.dart';
-import 'package:miru_alpha/utils/store/miru_settings.dart';
 import 'package:miru_alpha/ui/core/widget/context_menu.dart';
 import 'package:miru_alpha/utils/watch/history_session.dart';
 
@@ -38,60 +37,26 @@ class HistoryMobileView extends HookConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final history = ref.watch(historyPageProvider.select((s) => s.history));
     final loading = ref.watch(historyPageProvider.select((s) => s.loading));
-    final meta = ref.watch(extensionPageProvider.select((s) => s.metaData));
     final filter = ref.watch(historyBrowseProvider);
     final notifier = ref.read(historyBrowseProvider.notifier);
     final searchController = useTextEditingController(text: filter.query);
 
-    final byPackage = useMemoized(
-      () => {for (final m in meta) m.packageName: m},
-      [meta],
+    final (:rows, :result, sources: byPackage, filter: _) = useHistoryBrowse(
+      ref,
     );
-    final rows = useMemoized(() => consolidateLatestBySeries(history), [
-      history,
-    ]);
-    final result = useMemoized(
-      () => browseHistory(
-        rows,
-        filter,
-        sourceName: (package) => byPackage[package]?.name ?? package,
-        now: DateTime.now(),
-      ),
-      [rows, filter, byPackage],
-    );
-    final grid = useState(
-      MiruSettings.getSetting<String>(SettingKey.historyLayout) == 'grid',
-    );
+    final (grid, setGrid) = useHistoryGrid();
     final openRow = useValueNotifier<Object?>(null);
-    void setGrid(bool value) {
-      grid.value = value;
-      MiruSettings.setSettingSync(
-        SettingKey.historyLayout,
-        value ? 'grid' : 'list',
-      );
-    }
-
     void resume(History item) =>
         openHistoryWatchSession(context: context, ref: ref, history: item);
     Widget header(HistorySection section) => _SectionHeader(
       section: section,
       count: section == result.sections.keys.first ? result.count : null,
-      grid: grid.value,
+      grid: grid,
       onGrid: setGrid,
     );
 
-    // Flat, so the list builds lazily.
-    final entries = useMemoized(
-      () => <Object>[
-        for (final MapEntry(:key, :value) in result.sections.entries) ...[
-          key,
-          ...value,
-        ],
-      ],
-      [result],
-    );
+    final entries = useMemoized(() => historyEntries(result), [result]);
 
     void clear() {
       searchController.clear();
@@ -176,7 +141,7 @@ class HistoryMobileView extends HookConsumerWidget {
             action: 'favorite.clear_filters'.i18n,
             onAction: clear,
           )
-        else if (grid.value) ...[
+        else if (grid) ...[
           for (final MapEntry(:key, :value) in result.sections.entries) ...[
             SliverToBoxAdapter(child: header(key)),
             _SectionGrid(
@@ -350,10 +315,7 @@ class _FilterRail extends ConsumerWidget {
           if (bothStatuses || filter.status == status)
             _RailPill(
               key: ValueKey(status),
-              label: switch (status) {
-                HistoryStatus.inProgress => 'history_tools.in_progress'.i18n,
-                HistoryStatus.finished => 'home.finished'.i18n,
-              },
+              label: historyStatusLabel(status),
               count: count,
               selected: filter.status == status,
               onTap: () => notifier.toggleStatus(status),
@@ -434,13 +396,10 @@ class _SectionHeader extends StatelessWidget {
           Expanded(
             child: Semantics(
               header: true,
-              child: Text(switch (section) {
-                HistorySection.today => 'history_tools.today'.i18n,
-                HistorySection.yesterday => 'common.yesterday'.i18n,
-                HistorySection.last7Days => 'history_tools.last_7_days'.i18n,
-                HistorySection.last30Days => 'history_tools.last_30_days'.i18n,
-                HistorySection.earlier => 'history_tools.earlier'.i18n,
-              }, style: style.copyWith(fontWeight: FontWeight.w600)),
+              child: Text(
+                historySectionLabel(section),
+                style: style.copyWith(fontWeight: FontWeight.w600),
+              ),
             ),
           ),
           if (count != null) ...[

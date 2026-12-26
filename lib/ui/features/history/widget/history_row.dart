@@ -5,7 +5,7 @@ import 'package:miru_alpha/provider/home/history_page_provider.dart';
 import 'package:miru_alpha/ui/core/widget/miru_tile.dart';
 import 'package:miru_alpha/ui/core/widget/swipe_reveal.dart';
 import 'package:miru_alpha/ui/features/download/widget/downloads_chrome.dart';
-import 'package:miru_alpha/ui/features/history/view_models/history_browse_view_model.dart';
+import 'package:miru_alpha/ui/features/history/widget/history_shared.dart';
 import 'package:miru_alpha/utils/core/i18n.dart';
 import 'package:miru_alpha/utils/watch/history_label.dart';
 import 'package:miru_alpha/ui/core/widget/context_menu.dart';
@@ -81,15 +81,15 @@ class HistoryRow extends StatelessWidget {
                       crossAxisAlignment: CrossAxisAlignment.stretch,
                       mainAxisSize: MainAxisSize.min,
                       children: [
-                        _Phrase(
+                        HistoryPhrase(
                           lead: historyEpisodeName(item),
                           tail: historyProgressLabel(item),
                           style: muted,
                         ),
                         const SizedBox(height: 4),
-                        _Phrase(
+                        HistoryPhrase(
                           lead: source ?? 'common.package_not_found'.i18n,
-                          tail: _when(context, item.date),
+                          tail: historyWhen(context, item.date),
                           style: muted,
                         ),
                         if (progress > 0 && !isHistoryFinished(item)) ...[
@@ -126,56 +126,4 @@ class HistoryRow extends StatelessWidget {
       ),
     );
   }
-}
-
-/// "lead · tail": only the lead gives way, the short figure always shows.
-class _Phrase extends StatelessWidget {
-  const _Phrase({required this.lead, required this.tail, required this.style});
-
-  final String lead;
-  final String? tail;
-  final TextStyle style;
-
-  @override
-  Widget build(BuildContext context) => LayoutBuilder(
-    builder: (context, constraints) => Row(
-      children: [
-        Flexible(
-          child: Text(
-            lead,
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-            style: style,
-          ),
-        ),
-        if (tail != null)
-          ConstrainedBox(
-            // Large text on a narrow phone: the lead keeps a share.
-            constraints: BoxConstraints(maxWidth: constraints.maxWidth * 0.7),
-            child: Text(
-              ' · $tail',
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: style,
-            ),
-          ),
-      ],
-    ),
-  );
-}
-
-/// What the section label leaves open: the clock for today / yesterday, else
-/// the day, with its year once that differs.
-String _when(BuildContext context, DateTime date) {
-  final now = DateTime.now();
-  final local = date.toLocal();
-  final l10n = MaterialLocalizations.of(context);
-  return switch (historySectionOf(date, now)) {
-    HistorySection.today || HistorySection.yesterday => l10n.formatTimeOfDay(
-      TimeOfDay.fromDateTime(local),
-      alwaysUse24HourFormat: MediaQuery.alwaysUse24HourFormatOf(context),
-    ),
-    _ when local.year == now.year => l10n.formatShortMonthDay(local),
-    _ => l10n.formatShortDate(local),
-  };
 }

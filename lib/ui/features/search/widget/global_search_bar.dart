@@ -175,7 +175,7 @@ class _TypeFilterRow extends StatelessWidget {
     final current = selectedType ?? ExtensionType.all;
     final types = [
       (ExtensionType.all, 'common.all', FLucideIcons.layers),
-      (ExtensionType.bangumi, 'media.bangumi', FLucideIcons.play),
+      (ExtensionType.bangumi, 'media.video', FLucideIcons.play),
       (ExtensionType.manga, 'media.manga', FLucideIcons.bookOpen),
       (ExtensionType.fikushon, 'media.novel', FLucideIcons.bookMarked),
     ];
