@@ -9,6 +9,7 @@ import 'package:hooks_riverpod/hooks_riverpod.dart';
 import 'package:miru_alpha/ui/features/watch/manga_reader/manga_reader.dart';
 import 'package:miru_alpha/ui/features/watch/novel_reader/novel_reader.dart';
 import 'package:miru_alpha/ui/features/watch/video_player/video_player.dart';
+import 'package:miru_alpha/ui/features/watch/video_player/widget/player_window.dart';
 import 'package:miru_alpha/ui/features/watch/widget/title_link.dart';
 import 'package:miru_alpha/provider/application_controller_provider.dart';
 import 'package:miru_alpha/model/index.dart';
@@ -50,6 +51,7 @@ class _WatchLoadEntryState extends ConsumerState<WatchLoadEntry> {
   @override
   void dispose() {
     WakelockPlus.disable();
+    PlayerWindow.leave();
     // Leaving the watch route ends the reader session: the keepAlive window,
     // anchors and flags must not leak into the next entry. A microtask keeps
     // the provider mutation out of the dispose lifecycle; chapter transitions
@@ -171,7 +173,7 @@ class _WatchLoadEntryState extends ConsumerState<WatchLoadEntry> {
                     meta: meta,
                     hasOriented: _hasOriented,
                     epProvider: _epProvider,
-                    torrent: data.torrent,
+                    torrent: watch_data.torrentOf(data),
                     v2watch: value.v2watch,
                   );
                 case ExtensionType.manga:

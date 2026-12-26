@@ -6,9 +6,7 @@ import 'package:miru_alpha/ui/features/watch/video_player/widget/player_button.d
 
 import 'package:miru_alpha/provider/watch/epidsode_provider.dart';
 import 'package:miru_alpha/provider/watch/video_player_provider.dart';
-import 'package:miru_alpha/utils/core/device_util.dart';
 import 'package:miru_alpha/ui/core/index.dart';
-import 'package:window_manager/window_manager.dart';
 
 class PlayerHeader extends ConsumerStatefulWidget {
   const PlayerHeader({
@@ -67,24 +65,14 @@ class _HeaderState extends ConsumerState<PlayerHeader> {
           padding: const EdgeInsets.symmetric(horizontal: 30, vertical: 10),
           child: Row(
             children: [
-              if (DeviceUtil.isMobile) HeaderBack(onTap: widget.onClose),
+              HeaderBack(onTap: widget.onClose),
               const SizedBox(width: 10),
-              Expanded(
-                child: DeviceUtil.isMobile
-                    ? buildcontent(epNotifier)
-                    : DragToMoveArea(child: buildcontent(epNotifier)),
+              Expanded(child: buildcontent(epNotifier)),
+              PlayerButton(
+                onPressed: () =>
+                    ref.read(widget.vidPr.notifier).toggleSettings(),
+                icon: FLucideIcons.settings,
               ),
-              // 置顶
-              if (!DeviceUtil.isMobile)
-                PlayerButton(onPressed: widget.onClose, icon: FLucideIcons.x)
-              else ...[
-                PlayerButton(
-                  onPressed: () {
-                    ref.read(widget.vidPr.notifier).toggleSettings();
-                  },
-                  icon: FLucideIcons.settings,
-                ),
-              ],
             ],
           ),
         ),

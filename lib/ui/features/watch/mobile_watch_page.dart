@@ -332,12 +332,12 @@ class _MobileWatchLoaded extends HookConsumerWidget {
             watch_data.unwrapAll(result.data, param.type),
           );
 
+    final torrent = watch_data.torrentOf(bangumi);
+
     // Multi-variant masters collapse to one variant BEFORE the player is
     // created (see [useResolvedPlayback]); torrent/local skips the resolve.
     final resolveUrl =
-        (vidPr == null &&
-            downloadData?.savePath == null &&
-            bangumi?.torrent == null)
+        (vidPr == null && downloadData?.savePath == null && torrent == null)
         ? bangumi?.url
         : null;
     final resolved = useResolvedPlayback(
@@ -355,7 +355,7 @@ class _MobileWatchLoaded extends HookConsumerWidget {
         videoPlayerProvider(
           resolved?.playbackUrl ?? bangumi?.url,
           headers: bangumi?.headers,
-          torrent: bangumi?.torrent,
+          torrent: torrent,
           localPath: downloadData?.savePath,
           qualityMap: resolved?.qualityMap ?? const {},
         );

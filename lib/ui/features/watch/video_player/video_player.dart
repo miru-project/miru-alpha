@@ -5,11 +5,15 @@ import 'package:go_router/go_router.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
 import 'package:miru_alpha/model/extension_meta_data.dart';
 import 'package:miru_alpha/model/index.dart';
+import 'package:miru_alpha/ui/features/watch/video_player/widget/desktop_player.dart';
 import 'package:miru_alpha/ui/features/watch/video_player/widget/mobile_gesture.dart';
 import 'package:miru_alpha/ui/features/watch/video_player/widget/player_scaffold.dart';
+import 'package:miru_alpha/ui/features/watch/video_player/widget/player_theme.dart';
+import 'package:miru_alpha/ui/features/watch/video_player/widget/player_window.dart';
 import 'package:miru_alpha/ui/features/watch/video_player/widget/side_settings_menu.dart';
 import 'package:miru_alpha/ui/features/watch/video_player/widget/subtitle.dart';
 import 'package:miru_alpha/provider/watch/epidsode_provider.dart';
+import 'package:miru_alpha/provider/watch/player_keymap_provider.dart';
 import 'package:miru_alpha/ui/features/watch/video_player/widget/resolved_playback.dart';
 import 'package:miru_alpha/provider/watch/video_player_provider.dart';
 import 'package:miru_alpha/ui/features/watch/video_player/widget/player_seek_burst.dart';
@@ -108,6 +112,8 @@ class MiruVideoPlayer extends HookConsumerWidget {
             final showSettings = ref.watch(
               vidProvider.select((s) => s.showSettings),
             );
+            final fitWidth =
+                !DeviceUtil.isMobile && ref.watch(playerFitWidthProvider);
             return AnimatedContainer(
               duration: const Duration(milliseconds: 300),
               curve: Curves.easeInOut,
@@ -118,13 +124,18 @@ class MiruVideoPlayer extends HookConsumerWidget {
                           : 400.0)
                     : 0,
               ),
-              child: Center(
-                child: AspectRatio(
-                  aspectRatio: ratio == 0
-                      ? screenRatio.width / screenRatio.height
-                      : ratio,
-                  child: VideoPlayer(
-                    ref.read(vidProvider.notifier).vidController,
+              child: SizedBox.expand(
+                child: FittedBox(
+                  fit: fitWidth ? BoxFit.fitWidth : BoxFit.contain,
+                  clipBehavior: Clip.hardEdge,
+                  child: SizedBox(
+                    // only the proportion counts
+                    height: 1000,
+                    width:
+                        1000 * (ratio == 0 ? screenRatio.aspectRatio : ratio),
+                    child: VideoPlayer(
+                      ref.read(vidProvider.notifier).vidController,
+                    ),
                   ),
                 ),
               ),
@@ -195,11 +206,30 @@ class MiruVideoPlayer extends HookConsumerWidget {
               bottom: 0,
               right: showSettings ? 0 : -width,
               width: width,
-              child: SideSettingsMenu(
-                vidPr: vidProvider,
-                epProvdier: epProvider,
-                width: width,
-                meta: meta,
+              // off screen it takes no focus
+              child: ExcludeFocus(
+                excluding: !showSettings,
+                child: TickerMode(
+                  enabled: showSettings,
+                  child: DeviceUtil.isMobile
+                      ? SideSettingsMenu(
+                          vidPr: vidProvider,
+                          epProvdier: epProvider,
+                          width: width,
+                          meta: meta,
+                        )
+                      // dark beside the picture, like the bars
+                      : PlayerTheme(
+                          touch: false,
+                          child: SideSettingsMenu(
+                            vidPr: vidProvider,
+                            epProvdier: epProvider,
+                            width: width,
+                            meta: meta,
+                            stays: true,
+                          ),
+                        ),
+                ),
               ),
             );
           },
@@ -223,17 +253,12 @@ class _VideoPlayer extends StatefulHookConsumerWidget {
   final ExtensionMeta meta;
   final String name;
   @override
-  _DesktopVideoPlayerState createState() => _DesktopVideoPlayerState();
+  _VideoPlayerState createState() => _VideoPlayerState();
 }
 
-class _DesktopVideoPlayerState extends ConsumerState<_VideoPlayer> {
+class _VideoPlayerState extends ConsumerState<_VideoPlayer> {
   /// The keyboard skip run on screen, if any.
   SeekBurst? _seekBurst;
-
-  void _updateTimer() {
-    // delegate to provider
-    ref.read(widget.vidPr.notifier).setShowControls(true);
-  }
 
   /// Applies one keyboard seek: the configured step, clamped to the stream,
   /// with the shared burst as feedback when the setting is on.
@@ -270,11 +295,6 @@ class _DesktopVideoPlayerState extends ConsumerState<_VideoPlayer> {
     }
   }
 
-  @override
-  void initState() {
-    super.initState();
-  }
-
   void _saveProgress() {
     final playback = ref.read(widget.vidPr);
     ref
@@ -285,6 +305,7 @@ class _DesktopVideoPlayerState extends ConsumerState<_VideoPlayer> {
   void close() {
     if (!DeviceUtil.isMobile) {
       WindowManager.instance.getCurrent()?.isAlwaysOnTop = false;
+      PlayerWindow.leave();
     }
     _saveProgress();
     context.pop();
@@ -297,6 +318,13 @@ class _DesktopVideoPlayerState extends ConsumerState<_VideoPlayer> {
       () => ref.read(widget.epProvider.notifier).onBeforeSwitch(_saveProgress),
       [widget.vidPr],
     );
+    if (!DeviceUtil.isMobile) {
+      return DesktopPlayer(
+        vidPr: widget.vidPr,
+        epProvider: widget.epProvider,
+        onClose: close,
+      );
+    }
     return KeyboardListener(
       focusNode: focusNode,
       onKeyEvent: _onKey,
@@ -309,28 +337,15 @@ class _DesktopVideoPlayerState extends ConsumerState<_VideoPlayer> {
                 onDone: () => setState(() => _seekBurst = null),
               ),
             ),
-          if (DeviceUtil.isMobile)
-            MobileGestureOverlay(
+          MobileGestureOverlay(
+            vidPr: widget.vidPr,
+            child: PlayerScaffold(
               vidPr: widget.vidPr,
-              child: PlayerScaffold(
-                vidPr: widget.vidPr,
-                epProvider: widget.epProvider,
-                hasOriented: widget.hasOriented,
-                close: close,
-              ),
-            )
-          else
-            MouseRegion(
-              onHover: (event) {
-                _updateTimer();
-              },
-              child: PlayerScaffold(
-                vidPr: widget.vidPr,
-                epProvider: widget.epProvider,
-                hasOriented: widget.hasOriented,
-                close: close,
-              ),
+              epProvider: widget.epProvider,
+              hasOriented: widget.hasOriented,
+              close: close,
             ),
+          ),
           // over the footer card
           Positioned(
             left: 20,

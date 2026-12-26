@@ -533,10 +533,14 @@
         "information": "Convert ASS to text so colour and size apply"
       },
       "subtitle_vertical": {
+        "top": "Top",
+        "center": "Center",
+        "bottom": "Bottom",
         "name": "Position",
         "information": "Vertical placement of the cue"
       },
       "subtitle_font": {
+        "default": "Default",
         "name": "Font",
         "information": "Typeface used for the cue"
       },
@@ -1235,6 +1239,47 @@
     "library_empty_subtitle": "Mark anime, manga, or novels as favorites while browsing extensions to build your personal shelf.",
     "favorites_empty_cta": "Browse Extensions"
   },
+  "player_keys": {
+    "title": "Keyboard shortcuts",
+    "information": "See and change the player's keys",
+    "hint": "Pick a key to change it. Esc leaves fullscreen or closes the panel.",
+    "press": "Press a key…",
+    "none": "Not set",
+    "reset_all": "Reset all",
+    "moved": "{key} is now “{action}”. “{other}” has no key.",
+    "group": {
+      "playback": "Playback",
+      "sound": "Sound",
+      "view": "View"
+    },
+    "action": {
+      "playPause": "Play / pause",
+      "seekBack": "Seek back",
+      "seekForward": "Seek forward",
+      "jumpBack": "Back 30 seconds",
+      "jumpForward": "Forward 30 seconds",
+      "previousEpisode": "Previous episode",
+      "nextEpisode": "Next episode",
+      "speedDown": "Slower",
+      "speedUp": "Faster",
+      "speedReset": "Normal speed",
+      "volumeUp": "Volume up",
+      "volumeDown": "Volume down",
+      "mute": "Mute",
+      "fullscreen": "Fullscreen",
+      "fitWidth": "Fit width",
+      "subtitles": "Subtitles on / off",
+      "episodes": "Episode list",
+      "shortcuts": "Keyboard shortcuts"
+    },
+    "unmute": "Unmute",
+    "volume": "Volume",
+    "fit_width": "Fit width",
+    "fit_whole": "Whole picture",
+    "off": "Off",
+    "subtitles_on": "Subtitles on",
+    "subtitles_off": "Subtitles off"
+  },
   "watch": {
     "source": "Source",
     "speed": "Playback speed",
@@ -1254,6 +1299,7 @@
     "resume_from": "Resume {time}",
     "lock_screen": "Lock screen",
     "unlock_screen": "Tap to unlock",
+    "switch_failed": "Couldn't open that stream",
     "tab_mirror": "Mirror",
     "tab_resolution": "Resolution",
     "tab_subtitle": "Subtitle",

@@ -89,10 +89,21 @@ class EpisodeNotifier extends _$EpisodeNotifier {
     return null;
   }
 
+  /// Where the selected episode was left the time before: watching on, and
+  /// saving that, does not move it.
+  Duration? get resumePlace =>
+      _placeBefore == null ? savedPlace(savedRow) : _placeBefore!.place;
+
+  ({Duration? place})? _placeBefore;
+
+  /// The viewer went back to [resumePlace]: past it there is nothing to offer.
+  bool resumed = false;
+
   /// Saves where a video was left. A short look from the start leaves the
   /// saved place alone.
   void saveWatched(Duration position, Duration duration) {
     if (keepsSavedPlace(savedRow, position)) return;
+    _placeBefore ??= (place: savedPlace(savedRow));
     saveHistory(
       progress: position.inSeconds,
       totalProgress: duration.inSeconds,
@@ -255,6 +266,8 @@ class EpisodeNotifier extends _$EpisodeNotifier {
       final save = _beforeSwitch;
       _beforeSwitch = null;
       save?.call();
+      _placeBefore = null;
+      resumed = false;
     }
     state = state.copyWith(
       selectedGroupIndex: groupIndex,

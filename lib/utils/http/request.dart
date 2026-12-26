@@ -48,6 +48,17 @@ class MiruRequest {
     return response.data;
   }
 
+  /// The whole response, body unread: for callers that need its headers.
+  static Future<Response<ResponseBody>> rawStream(
+    String url, {
+    Map<String, dynamic>? headers,
+    CancelToken? cancelToken,
+  }) => _dio.get<ResponseBody>(
+    url,
+    options: Options(headers: headers, responseType: ResponseType.stream),
+    cancelToken: cancelToken,
+  );
+
   static Future<dynamic> rawPost(
     String url,
     Map<String, dynamic> data, {

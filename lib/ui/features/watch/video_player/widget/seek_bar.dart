@@ -28,6 +28,12 @@ class SeekBar extends HookConsumerWidget {
     // exist while the user is on the bar.
     final active = isSliderDraggingRef.value;
 
+    // a rotation can take the bar away mid-drag
+    useEffect(() {
+      final player = ref.read(vidPr.notifier);
+      return () => player.setScrubbing(false);
+    }, [vidPr]);
+
     // Update slider position when player reports position, but only when
     // the user isn't actively dragging the thumb.
     ref.listen<Duration>(vidPr.select((s) => s.position), (previous, next) {

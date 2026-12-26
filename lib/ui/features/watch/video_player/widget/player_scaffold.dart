@@ -4,8 +4,6 @@ import 'package:miru_alpha/ui/features/watch/video_player/widget/player_button.d
 import 'package:miru_alpha/ui/features/watch/video_player/widget/mobile_footer.dart';
 import 'package:miru_alpha/provider/watch/epidsode_provider.dart';
 import 'package:miru_alpha/provider/watch/video_player_provider.dart';
-import 'package:miru_alpha/utils/core/device_util.dart';
-import 'package:miru_alpha/ui/features/watch/video_player/widget/desktop_footer.dart';
 import 'package:miru_alpha/ui/features/watch/video_player/widget/player_header.dart';
 
 class PlayerScaffold extends ConsumerWidget {
@@ -48,10 +46,7 @@ class PlayerScaffold extends ConsumerWidget {
                 ),
         ),
         MainPlayerButton(vidPr: vidPr, size: 30),
-        DeviceUtil.platformWidget(
-          desktop: DesktopPlayerFooter(vidPr: vidPr, epProvider: epProvider),
-          mobile: MobilePlayerFooter(vidPr: vidPr, epProvider: epProvider),
-        ),
+        MobilePlayerFooter(vidPr: vidPr, epProvider: epProvider),
       ],
     );
   }

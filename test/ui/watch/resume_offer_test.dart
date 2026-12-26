@@ -231,19 +231,47 @@ void main() {
     await close(tester);
   });
 
-  testWidgets('gone for an episode without a place, or once watching', (
-    tester,
-  ) async {
+  testWidgets('offered past the place too, until taken', (tester) async {
     final c = await open(tester, const Size(390, 844));
-    (c.read(vid.notifier) as _Player).at(const Duration(seconds: 61));
+    final player = c.read(vid.notifier) as _Player;
+    Future<void> at(Duration position) async {
+      player.at(position);
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 300));
+    }
+
+    await at(const Duration(seconds: 61));
+    expect(offer, findsOneWidget);
+    await at(const Duration(seconds: 700));
+    // watching on saves a new place, the offer keeps the old one
+    c
+        .read(ep.notifier)
+        .saveWatched(const Duration(seconds: 700), const Duration(minutes: 20));
     await tester.pump();
-    await tester.pump(const Duration(milliseconds: 300));
+    await tester.tap(offer);
+    expect(c.read(vid).position, const Duration(seconds: 512));
+    await at(const Duration(seconds: 700));
     expect(offer, findsNothing);
-    (c.read(vid.notifier) as _Player).at(Duration.zero);
+    await at(Duration.zero);
+    expect(offer, findsOneWidget);
     c.read(ep.notifier).selectEpisode(0, 1);
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 300));
     expect(offer, findsNothing);
+    await close(tester);
+  });
+
+  testWidgets('comes and goes with the controls', (tester) async {
+    final c = await open(tester, const Size(390, 844));
+    expect(offer, findsOneWidget);
+    c.read(vid.notifier).setShowControls(false);
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 300));
+    expect(offer, findsNothing);
+    c.read(vid.notifier).setShowControls(true);
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 300));
+    expect(offer, findsOneWidget);
     await close(tester);
   });
 

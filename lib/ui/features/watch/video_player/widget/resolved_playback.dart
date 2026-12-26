@@ -25,7 +25,7 @@ PlaybackSource? useResolvedPlayback(String? url, Map<String, String> headers) {
         logger.warning('playback resolve failed, loading as-is', e);
         if (!cancelled) {
           resolved.value = (
-            qualityMap: <String, String>{'': url},
+            qualityMap: const <String, String>{},
             playbackUrl: url,
           );
         }

@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:io';
 
+import 'package:collection/collection.dart';
 import 'package:dio/dio.dart';
 import 'package:flutter/foundation.dart' show listEquals;
 import 'package:logging/logging.dart';
@@ -11,8 +12,10 @@ import 'package:miru_alpha/model/index.dart';
 import 'package:miru_alpha/provider/cast/dlna_cast_bridge.dart';
 import 'package:miru_alpha/provider/cast/dlna_cast_provider.dart';
 import 'package:miru_alpha/provider/network_provider.dart';
+import 'package:miru_alpha/ui/features/watch/watch_data.dart' as watch_data;
 import 'package:miru_alpha/utils/watch/subtitle.dart';
 import 'package:miru_alpha/utils/watch/subtitle_style.dart';
+import 'package:miru_alpha/utils/core/device_util.dart';
 import 'package:miru_alpha/utils/core/log.dart';
 import 'package:miru_alpha/utils/store/miru_settings.dart';
 import 'package:miru_alpha/utils/http/request.dart';
@@ -35,13 +38,35 @@ part 'video_player_provider.g.dart';
 /// NoSuchMethodError on every property. The per-property catch also keeps a
 /// non-fvp platform (fvp's platform check throws there) a no-op so the
 /// software overlay path still works.
-void applySubtitleStyleToEngine(VideoPlayerController controller) {
-  for (final entry in SubtitleStyle.current().toMdkProperties().entries) {
+///
+/// [ownFile]: the cues come from a file next to the stream, not from inside it.
+void applySubtitleStyleToEngine(
+  VideoPlayerController controller, {
+  bool ownFile = false,
+}) {
+  final style = SubtitleStyle.current();
+  final properties = {
+    ...style.toMdkProperties(),
+    SubtitleProperty.delay:
+        (style.delay + (ownFile ? _streamStart(controller) : 0))
+            .toStringAsFixed(2),
+  };
+  for (final entry in properties.entries) {
     try {
       controller.setProperty(entry.key, entry.value);
     } catch (_) {
       // A single unsupported property must not skip the rest.
     }
+  }
+}
+
+/// Seconds on the stream's own clock at 0:00 (often 1.4 or 10 for HLS).
+/// mdk matches cues against that clock, the files count from 0:00.
+double _streamStart(VideoPlayerController controller) {
+  try {
+    return (controller.getMediaInfo()?.startTime ?? 0) / 1000;
+  } catch (_) {
+    return 0;
   }
 }
 
@@ -99,6 +124,13 @@ class VideoPlayerTickState {
   /// surface watches it so the `VideoPlayer` widget rebinds to the fresh
   /// controller even when the new stream's aspect ratio is unchanged.
   final int playbackEpoch;
+
+  /// Desktop only, 0..1: a phone has its own volume keys.
+  final double volume;
+  final bool muted;
+
+  /// A track is on; [selectedSubtitleIndex] alone keeps the last pick.
+  final bool subtitleOn;
   VideoPlayerTickState({
     this.position = Duration.zero,
     this.isPlaying = false,
@@ -122,6 +154,9 @@ class VideoPlayerTickState {
     this.v2watch,
     this.playerError,
     this.playbackEpoch = 0,
+    this.volume = 1,
+    this.muted = false,
+    this.subtitleOn = false,
   });
 
   VideoPlayerTickState copyWith({
@@ -152,6 +187,9 @@ class VideoPlayerTickState {
     String? playerError,
     bool clearPlayerError = false,
     int? playbackEpoch,
+    double? volume,
+    bool? muted,
+    bool? subtitleOn,
     pb_extension.ExtensionWatch? v2watch,
   }) {
     return VideoPlayerTickState(
@@ -179,6 +217,9 @@ class VideoPlayerTickState {
       // re-request the stream and a healthy tick must clear the card).
       playerError: clearPlayerError ? null : (playerError ?? this.playerError),
       playbackEpoch: playbackEpoch ?? this.playbackEpoch,
+      volume: volume ?? this.volume,
+      muted: muted ?? this.muted,
+      subtitleOn: subtitleOn ?? this.subtitleOn,
       v2watch: v2watch ?? this.v2watch,
     );
   }
@@ -235,6 +276,13 @@ class VideoPlayerNotifier extends _$VideoPlayerNotifier
     String? localPath,
     Map<String, String> qualityMap = const {},
   }) {
+    // However playback starts (button, key, cast, a new stream): the timer may
+    // have run out while it could not hide.
+    listenSelf((before, now) {
+      if (now.showControls && now.isPlaying && before?.isPlaying != true) {
+        _armHide();
+      }
+    });
     defaultSize = initialRatio ?? const Size(0, 0);
     _streamHeaders = headers ?? const {};
     _familyTorrent = torrent;
@@ -253,6 +301,10 @@ class VideoPlayerNotifier extends _$VideoPlayerNotifier
       showControls: false,
       ratio: vidController.value.aspectRatio,
       qualityMap: qualityMap,
+      volume: DeviceUtil.isMobile
+          ? 1
+          : (MiruSettings.getSetting<double>(SettingKey.playerVolume) ?? 1)
+                .clamp(0.0, 1.0),
     );
 
     Future.microtask(() => _init(mediaUrl, headers ?? const {}, qualityMap));
@@ -267,7 +319,7 @@ class VideoPlayerNotifier extends _$VideoPlayerNotifier
       'applySubtitleStyle color=${SubtitleStyle.current().toMdkProperties()[SubtitleProperty.color]} '
       'controller=${vidController.hashCode} init=${vidController.value.isInitialized}',
     );
-    applySubtitleStyleToEngine(vidController);
+    applySubtitleStyleToEngine(vidController, ownFile: state.subtitleOn);
   }
 
   /// Re-loads the current subtitle track — used when the "customize" switch
@@ -296,6 +348,7 @@ class VideoPlayerNotifier extends _$VideoPlayerNotifier
         state.v2watch == v2watch) {
       return;
     }
+    if (state.v2watch != v2watch) _mirrorUrl = null;
     state = state.copyWith(subtitlesRaw: nextSubtitles, v2watch: v2watch);
   }
 
@@ -351,27 +404,28 @@ class VideoPlayerNotifier extends _$VideoPlayerNotifier
       // Auto-hide only while playing: a paused surface keeps its controls —
       // the play/pause affordance stays visible (the reference mock does the
       // same). Pausing cancels this via the tap path re-showing controls.
-      _hideTimer = Timer(const Duration(seconds: 3), () {
-        if (state.isPlaying && !_scrubbing) {
-          state = state.copyWith(showControls: false);
-        }
-      });
+      _armHide();
     }
+  }
+
+  void _armHide() {
+    _hideTimer?.cancel();
+    _hideTimer = Timer(const Duration(seconds: 3), () {
+      if (state.isPlaying && !_scrubbing) {
+        state = state.copyWith(showControls: false);
+      }
+    });
   }
 
   /// Scrub session marker (seekbar drag start/end). While active the
   /// auto-hide is suspended; on end the 3s timer re-arms like a fresh
   /// control reveal.
   void setScrubbing(bool v) {
-    if (_scrubbing == v) return;
+    if (_scrubbing == v || !ref.mounted) return;
     _scrubbing = v;
     _hideTimer?.cancel();
     if (!v && state.showControls && state.isPlaying) {
-      _hideTimer = Timer(const Duration(seconds: 3), () {
-        if (state.isPlaying && !_scrubbing) {
-          state = state.copyWith(showControls: false);
-        }
-      });
+      _armHide();
     }
   }
 
@@ -390,8 +444,11 @@ class VideoPlayerNotifier extends _$VideoPlayerNotifier
   ) {
     ref.onDispose(() {
       _hideTimer?.cancel();
-      vidController.removeListener(_updatePosition);
-      vidController.dispose();
+      _saveVolume();
+      final controller = vidController;
+      controller.removeListener(_updatePosition);
+      // the last page can go while the controller is still notifying
+      scheduleMicrotask(controller.dispose);
       if (torrent?.infoHash.isNotEmpty ?? false) {
         MiruGrpcClient.downloadClient.deleteTorrent(
           proto.DeleteTorrentRequest()..infoHash = torrent!.infoHash,
@@ -400,6 +457,7 @@ class VideoPlayerNotifier extends _$VideoPlayerNotifier
     });
     vidController.initialize().then((_) {
       vidController.addListener(_updatePosition);
+      vidController.setVolume(state.muted ? 0 : state.volume);
       vidController.play();
       // mdk applies subtitle.* properties only once the player is initialized;
       // a setProperty before init (the build-time call) is a silent no-op, so
@@ -408,7 +466,7 @@ class VideoPlayerNotifier extends _$VideoPlayerNotifier
       _log.info(
         'post-init applySubtitleStyle color=${SubtitleStyle.current().toMdkProperties()[SubtitleProperty.color]}',
       );
-      applySubtitleStyleToEngine(vidController);
+      applySubtitleStyleToEngine(vidController, ownFile: state.subtitleOn);
 
       state = state.copyWith(
         isPlaying: true,
@@ -434,9 +492,12 @@ class VideoPlayerNotifier extends _$VideoPlayerNotifier
     // renders "No quality options" while the request is in flight, which
     // reads as a broken source.
     state = state.copyWith(qualityLoading: true);
-    getQuality(url, headers)
-        .then((val) {
-          state = state.copyWith(qualityMap: val, qualityLoading: false);
+    resolvePlayback(url, headers)
+        .then((source) {
+          state = state.copyWith(
+            qualityMap: source.qualityMap,
+            qualityLoading: false,
+          );
         })
         .catchError((Object e) {
           // A failed ladder fetch is not a failed stream: the player keeps
@@ -469,14 +530,17 @@ class VideoPlayerNotifier extends _$VideoPlayerNotifier
   /// the fresh controller is built BESIDE the running one and swapped in
   /// only after it is ready; the old controller is disposed post-frame so
   /// the surface never renders a dead controller.
-  Future<void> changeVideoQuality(String url) async {
+  ///
+  /// The same episode goes on where it was; [fromStart] for another one.
+  Future<void> changeVideoQuality(String url, {bool fromStart = false}) async {
     _seekTarget = null;
     if (_familyTorrent != null || _familyLocalPath != null) return;
+    final ticket = ++_switchTicket;
     final knownVariant = state.qualityMap.containsValue(url);
     final src = knownVariant
         ? (qualityMap: state.qualityMap, playbackUrl: url)
         : await resolvePlayback(url, _streamHeaders);
-    vidController.pause();
+    if (!ref.mounted || ticket != _switchTicket) return;
     final old = vidController;
     final fresh = VideoPlayerController.networkUrl(
       Uri.parse(src.playbackUrl),
@@ -486,10 +550,11 @@ class VideoPlayerNotifier extends _$VideoPlayerNotifier
       // does.
       httpHeaders: _streamHeaders,
     );
-    await fresh.initialize();
+    if (!await _open(fresh, ticket, fromStart: fromStart)) return;
     old.removeListener(_updatePosition);
     vidController = fresh;
     fresh.addListener(_updatePosition);
+    _carryOver(fresh);
     fresh.play();
     state = state.copyWith(
       playbackEpoch: state.playbackEpoch + 1,
@@ -500,9 +565,16 @@ class VideoPlayerNotifier extends _$VideoPlayerNotifier
       qualityMap: src.qualityMap,
       clearPlayerError: true,
     );
+    if (state.subtitleOn) reloadSubtitleTrack();
     WidgetsBinding.instance.addPostFrameCallback((_) {
       old.dispose();
     });
+  }
+
+  /// Speed and volume live on the controller: a fresh one starts without.
+  void _carryOver(VideoPlayerController fresh) {
+    fresh.setPlaybackSpeed(state.speed);
+    fresh.setVolume(state.muted ? 0 : state.volume);
   }
 
   /// Controller listener: pushes the player's value into Riverpod state.
@@ -616,7 +688,13 @@ class VideoPlayerNotifier extends _$VideoPlayerNotifier
   }
 
   void seekBy(int seconds) {
-    seek(state.position + Duration(seconds: seconds));
+    final target = state.position + Duration(seconds: seconds);
+    final end = state.duration;
+    seek(
+      target < Duration.zero
+          ? Duration.zero
+          : (end > Duration.zero && target > end ? end : target),
+    );
   }
 
   // --- DlnaPlayerSurface (the simplified player the cast session drives) ---
@@ -637,7 +715,7 @@ class VideoPlayerNotifier extends _$VideoPlayerNotifier
   Future<void> load(String source) async {
     // Episode/source switch — same machinery as a quality switch: a fresh
     // controller on the new source; the cast session re-pushes it.
-    changeVideoQuality(source);
+    changeVideoQuality(source, fromStart: true);
   }
 
   @override
@@ -655,6 +733,58 @@ class VideoPlayerNotifier extends _$VideoPlayerNotifier
   void setSpeed(double speed) {
     vidController.setPlaybackSpeed(speed);
     state = state.copyWith(speed: speed);
+  }
+
+  /// One step along [speedList].
+  void stepSpeed(int by) {
+    final at = speedList.indexWhere((s) => s >= state.speed);
+    setSpeed(speedList[(at + by).clamp(0, speedList.length - 1)]);
+  }
+
+  Timer? _volumeTimer;
+
+  /// Heard but not stored yet; `state` can't be read on dispose.
+  double? _unsavedVolume;
+
+  /// Any change is heard: it also unmutes.
+  void setVolume(double volume) {
+    final next = volume.clamp(0.0, 1.0);
+    vidController.setVolume(next);
+    state = state.copyWith(volume: next, muted: false);
+    // a drag or a held key is one write
+    _unsavedVolume = next;
+    _volumeTimer?.cancel();
+    _volumeTimer = Timer(const Duration(milliseconds: 500), _saveVolume);
+  }
+
+  void _saveVolume() {
+    _volumeTimer?.cancel();
+    final volume = _unsavedVolume;
+    if (volume == null) return;
+    _unsavedVolume = null;
+    MiruSettings.setSettingSync(
+      SettingKey.playerVolume,
+      volume.toStringAsFixed(2),
+    );
+  }
+
+  void toggleMute() {
+    final muted = !state.muted;
+    vidController.setVolume(muted ? 0 : state.volume);
+    state = state.copyWith(muted: muted);
+  }
+
+  /// Turns the picked track on or off; null = nothing to show.
+  bool? toggleSubtitle() {
+    if (state.subtitlesRaw.isEmpty) return null;
+    if (state.subtitleOn) {
+      closeSubtitle();
+    } else {
+      setSubSelectedIndex(
+        state.selectedSubtitleIndex.clamp(0, state.subtitlesRaw.length - 1),
+      );
+    }
+    return state.subtitleOn;
   }
 
   void setSubtitles(List<Subtitle> subtitles, int index) {
@@ -676,7 +806,12 @@ class VideoPlayerNotifier extends _$VideoPlayerNotifier
     _log.info(
       'setSubSelectedIndex $index customize=${MiruSettings.getSetting<bool>(SettingKey.subtitleCustomized) ?? false} url=$subUrl',
     );
-    state = state.copyWith(selectedSubtitleIndex: index, isShowSubtitle: false);
+    state = state.copyWith(
+      selectedSubtitleIndex: index,
+      isShowSubtitle: false,
+      subtitleOn: true,
+    );
+    _drawSubtitle(true);
     // Customize switch ON: convert the track to SRT (text) so mdk honours
     // subtitle.* color/size/font — mdk ignores them on ASS. The converter
     // passes non-ASS text through unchanged, so this is safe for srt/vtt too;
@@ -700,7 +835,7 @@ class VideoPlayerNotifier extends _$VideoPlayerNotifier
       // style changes being discarded"), so re-push after the track is loaded
       // — otherwise the first cue renders with libass defaults and later
       // setProperty calls look like no-ops.
-      applySubtitleStyleToEngine(vidController);
+      applySubtitleStyleToEngine(vidController, ownFile: state.subtitleOn);
       state = state.copyWith(subtitles: const []);
       return;
     } catch (_) {
@@ -735,14 +870,14 @@ class VideoPlayerNotifier extends _$VideoPlayerNotifier
       await file.writeAsString(srt);
       _log.info('loading converted srt: ${file.path}');
       vidController.setExternalSubtitle(file.path);
-      applySubtitleStyleToEngine(vidController);
+      applySubtitleStyleToEngine(vidController, ownFile: state.subtitleOn);
       // The track decodes asynchronously; a one-shot apply right after
       // setExternalSubtitle races the load and colour/alignment set before the
       // track is ready are dropped (italic, set by a later change, sticks).
       // Re-apply once the decoder has had time to attach.
       Future.delayed(const Duration(milliseconds: 400), () {
         if (vidController.value.isInitialized) {
-          applySubtitleStyleToEngine(vidController);
+          applySubtitleStyleToEngine(vidController, ownFile: state.subtitleOn);
         }
       });
       return;
@@ -753,10 +888,10 @@ class VideoPlayerNotifier extends _$VideoPlayerNotifier
       vidController.setExternalSubtitle(
         MiruRequest.proxyUrl(subUrl).toString(),
       );
-      applySubtitleStyleToEngine(vidController);
+      applySubtitleStyleToEngine(vidController, ownFile: state.subtitleOn);
       Future.delayed(const Duration(milliseconds: 400), () {
         if (vidController.value.isInitialized) {
-          applySubtitleStyleToEngine(vidController);
+          applySubtitleStyleToEngine(vidController, ownFile: state.subtitleOn);
         }
       });
     } catch (_) {
@@ -768,6 +903,13 @@ class VideoPlayerNotifier extends _$VideoPlayerNotifier
     }
   }
 
+  /// Cues mdk has already read stay on screen without the track.
+  void _drawSubtitle(bool on) {
+    try {
+      vidController.setProperty('subtitle', on ? '1' : '0');
+    } catch (_) {}
+  }
+
   void closeSubtitle() {
     // Stop the native (libass) render too: mdk keeps drawing the active
     // external subtitle track until it is disabled. No-op when the fvp
@@ -775,11 +917,17 @@ class VideoPlayerNotifier extends _$VideoPlayerNotifier
     try {
       vidController.setSubtitleTracks(const []);
     } catch (_) {}
-    state = state.copyWith(isShowSubtitle: false);
+    _drawSubtitle(false);
+    state = state.copyWith(
+      isShowSubtitle: false,
+      subtitleOn: false,
+      subtitles: const [],
+    );
   }
 
   void initSubtitle(List<ExtensionBangumiWatchSubtitle>? subtitles) {
     state = state.copyWith(
+      subtitleOn: false,
       subtitlesRaw: subtitles,
       isShowSubtitle: false,
       selectedSubtitleIndex: 0,
@@ -800,6 +948,15 @@ class VideoPlayerNotifier extends _$VideoPlayerNotifier
     state = state.copyWith(showSettings: !state.showSettings);
   }
 
+  /// Same pane again closes it.
+  void togglePane(int tab) {
+    if (state.showSettings && state.settingsTab == tab) {
+      toggleSettings();
+    } else {
+      openSettings(tab);
+    }
+  }
+
   /// Opens the settings surface on a specific pane — the landscape meta
   /// chips deep-link (mirror / resolution / subtitle / speed) instead of
   /// dumping the user on the first tab.
@@ -807,69 +964,97 @@ class VideoPlayerNotifier extends _$VideoPlayerNotifier
     state = state.copyWith(settingsTab: tab, showSettings: true);
   }
 
+  /// The mirror on screen: the last one picked, else the source's default.
+  String? get mirrorUrl {
+    final watch = state.v2watch;
+    if (_mirrorUrl != null || watch == null) return _mirrorUrl;
+    // the rule of the loader (`extension_provider`)
+    final group =
+        watch.groups.firstWhereOrNull((g) => g.title == watch.defaultGroup) ??
+        watch.groups.firstOrNull;
+    final mirrors = group?.mirrors ?? const [];
+    return (mirrors.elementAtOrNull(watch.defaultIndex) ?? mirrors.firstOrNull)
+        ?.url;
+  }
+
+  String? _mirrorUrl;
+
+  /// Throws when the mirror does not open; the old stream then plays on.
   Future<void> switchMirror(
     String packageName,
     pb_extension.ExtensionMirror mirror,
   ) async {
-    final currentPosition = vidController.value.position;
-    final isPlaying = vidController.value.isPlaying;
-
-    vidController.pause();
-
-    try {
-      final watchResult = await MiruCoreEndpoint.mirror(
-        packageName,
-        mirror.url,
-      );
-
-      if (watchResult is pb_extension.ExtensionBangumiWatch) {
-        _seekTarget = null;
-        // The cast engine is fed streamHeaders — keep it in step with the
-        // headers the new controller actually uses, so both engines send the
-        // same requests after a mirror switch.
-        _streamHeaders = watchResult.headers;
-        // A mirror's url may be a multi-variant master — collapse it to one
-        // variant like the initial load. The same fetch also carries the
-        // variant map (no second manifest GET).
-        final src = await resolvePlayback(watchResult.url, watchResult.headers);
-        final old = vidController;
-        final fresh = _getController(
-          src.playbackUrl,
-          watchResult.headers,
-          watchResult.torrent,
-          null,
-        );
-        await fresh.initialize();
-        old.removeListener(_updatePosition);
-        vidController = fresh;
-        fresh.addListener(_updatePosition);
-
-        if (isPlaying) {
-          fresh.play();
-        }
-
-        await fresh.seekTo(currentPosition);
-
-        state = state.copyWith(
-          playbackEpoch: state.playbackEpoch + 1,
-          subtitlesRaw: watchResult.subtitles,
-          duration: fresh.value.duration,
-          isPlaying: isPlaying,
-          position: currentPosition,
-          ratio: fresh.value.aspectRatio,
-          qualityMap: src.qualityMap,
-        );
-
-        initSubtitle(watchResult.subtitles);
-
-        // The old controller stays the bound surface until this state write
-        // rebuilds the video consumer; dispose it after that frame.
-        WidgetsBinding.instance.addPostFrameCallback((_) {
-          old.dispose();
-        });
-      }
-    } catch (e) {
-      // Handle error
+    final ticket = ++_switchTicket;
+    final result = await MiruCoreEndpoint.mirror(packageName, mirror.url);
+    if (result is! pb_extension.ExtensionBangumiWatch) {
+      throw StateError('mirror ${mirror.name} has no video');
     }
+    // A mirror's url may be a multi-variant master — collapse it to one
+    // variant like the initial load. The same fetch also carries the
+    // variant map (no second manifest GET).
+    final src = await resolvePlayback(result.url, result.headers);
+    if (!ref.mounted || ticket != _switchTicket) return;
+    final fresh = _getController(
+      src.playbackUrl,
+      result.headers,
+      watch_data.torrentOf(result),
+      null,
+    );
+    if (!await _open(fresh, ticket)) return;
+    _seekTarget = null;
+    _mirrorUrl = mirror.url;
+    // The cast engine is fed streamHeaders — keep it in step with the
+    // headers the new controller actually uses, so both engines send the
+    // same requests after a mirror switch.
+    _streamHeaders = result.headers;
+    final playing = state.isPlaying;
+    final old = vidController;
+    old.removeListener(_updatePosition);
+    vidController = fresh;
+    fresh.addListener(_updatePosition);
+    _carryOver(fresh);
+    if (playing) fresh.play();
+    state = state.copyWith(
+      playbackEpoch: state.playbackEpoch + 1,
+      duration: fresh.value.duration,
+      isPlaying: playing,
+      ratio: fresh.value.aspectRatio,
+      qualityMap: src.qualityMap,
+      clearPlayerError: true,
+    );
+    initSubtitle(result.subtitles);
+    // The old controller stays the bound surface until this state write
+    // rebuilds the video consumer; dispose it after that frame.
+    WidgetsBinding.instance.addPostFrameCallback((_) => old.dispose());
+  }
+
+  /// Counts the stream switches: only the last one picked may land.
+  int _switchTicket = 0;
+
+  /// Readies [fresh] at the current place while the old stream plays on.
+  /// False = the page closed or a later pick won; [fresh] is gone then.
+  Future<bool> _open(
+    VideoPlayerController fresh,
+    int ticket, {
+    bool fromStart = false,
+  }) async {
+    try {
+      await fresh.initialize();
+      if (ref.mounted && ticket == _switchTicket) {
+        final place = fromStart ? Duration.zero : state.position;
+        if (place > Duration.zero && place < fresh.value.duration) {
+          await fresh.seekTo(place);
+        }
+        if (ref.mounted && ticket == _switchTicket) {
+          vidController.pause();
+          return true;
+        }
+      }
+    } catch (_) {
+      fresh.dispose();
+      rethrow;
+    }
+    fresh.dispose();
+    return false;
   }
 }

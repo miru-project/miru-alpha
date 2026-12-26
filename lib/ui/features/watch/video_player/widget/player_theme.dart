@@ -8,24 +8,33 @@ import 'package:miru_alpha/utils/theme/theme.dart';
 /// A phone on its side is wide enough for the app's desktop theme, whose
 /// sizes are for a mouse.
 class PlayerTheme extends StatelessWidget {
-  const PlayerTheme({super.key, required this.child});
+  const PlayerTheme({super.key, required this.child, this.touch = true});
 
   final Widget child;
 
-  static final _cache = Expando<FThemeData>();
+  /// False for the desktop player: a mouse's sizes.
+  final bool touch;
 
-  static FThemeData of(FThemeData host) {
+  static final _cache = Expando<FThemeData>();
+  static final _mouse = Expando<FThemeData>();
+
+  static FThemeData of(FThemeData host, {bool touch = true}) {
+    if (!touch) {
+      return _mouse[host] ??= host.colors.brightness == Brightness.dark
+          ? host
+          : _dark(host.colors, touch: false);
+    }
     return _cache[host] ??= host.colors.brightness == Brightness.dark
         ? FThemeData(touch: true, colors: host.colors)
         : _dark(host.colors);
   }
 
-  static FThemeData _dark(FColors host) {
+  static FThemeData _dark(FColors host, {bool touch = true}) {
     final dark = ThemeUtils.composeColors('zinc', 'none', false);
     // accent kept when it reads on black, else the dark base's own
     final keep = contrastRatio(host.primary, const Color(0xFF000000)) >= 4.5;
     return FThemeData(
-      touch: true,
+      touch: touch,
       colors: keep
           ? dark.copyWith(
               primary: host.primary,
@@ -36,6 +45,8 @@ class PlayerTheme extends StatelessWidget {
   }
 
   @override
-  Widget build(BuildContext context) =>
-      FTheme(data: of(context.theme), child: child);
+  Widget build(BuildContext context) => FTheme(
+    data: of(context.theme, touch: touch),
+    child: child,
+  );
 }

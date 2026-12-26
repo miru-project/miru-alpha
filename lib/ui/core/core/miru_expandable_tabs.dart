@@ -6,10 +6,17 @@ import 'package:flutter/services.dart';
 import 'package:forui/forui.dart';
 
 class MiruExpandableTabEntry {
-  const MiruExpandableTabEntry({required this.icon, required this.label});
+  const MiruExpandableTabEntry({
+    required this.icon,
+    required this.label,
+    this.wrap,
+  });
 
   final Widget icon;
   final Widget label;
+
+  /// Around the whole tab, e.g. a tooltip while it is only an icon.
+  final Widget Function(Widget tab, {required bool active})? wrap;
 }
 
 class MiruExpandableTabs extends StatelessWidget {
@@ -65,21 +72,24 @@ class MiruExpandableTabs extends StatelessWidget {
           runSpacing: gap,
           children: [
             for (var i = 0; i < children.length; i++)
-              _ExpandableTab(
+              (children[i].wrap ?? _plain)(
+                _ExpandableTab(
+                  active: i == selectedIndex,
+                  icon: children[i].icon,
+                  label: children[i].label,
+                  labelStyle: labelStyle ?? context.theme.typography.body.sm,
+                  onTap: () => onIndexChanged?.call(i),
+                  iconSize: iconSize,
+                  collapsedWidth: collapsedWidth,
+                  expandedWidth: expandedWidth,
+                  height: height,
+                  radius: radius,
+                  focusedOutlineStyle: style.focusedOutlineStyle,
+                  activeColor: colors.foreground,
+                  inactiveColor: colors.mutedForeground,
+                  pillColor: colors.background,
+                ),
                 active: i == selectedIndex,
-                icon: children[i].icon,
-                label: children[i].label,
-                labelStyle: labelStyle ?? context.theme.typography.body.sm,
-                onTap: () => onIndexChanged?.call(i),
-                iconSize: iconSize,
-                collapsedWidth: collapsedWidth,
-                expandedWidth: expandedWidth,
-                height: height,
-                radius: radius,
-                focusedOutlineStyle: style.focusedOutlineStyle,
-                activeColor: colors.foreground,
-                inactiveColor: colors.mutedForeground,
-                pillColor: colors.background,
               ),
           ],
         ),
@@ -87,6 +97,8 @@ class MiruExpandableTabs extends StatelessWidget {
     );
   }
 }
+
+Widget _plain(Widget tab, {required bool active}) => tab;
 
 class _ExpandableTab extends StatefulWidget {
   final bool active;

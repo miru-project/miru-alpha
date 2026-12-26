@@ -9,11 +9,14 @@ import 'package:miru_alpha/provider/home/history_page_provider.dart';
 import 'package:miru_alpha/provider/watch/epidsode_provider.dart';
 import 'package:miru_alpha/provider/watch/video_player_provider.dart';
 import 'package:miru_alpha/ui/core/core/miru_expandable_tabs.dart';
+import 'package:miru_alpha/ui/core/core/toast.dart';
 import 'package:miru_alpha/ui/core/widget/eq_bars.dart';
 import 'package:miru_alpha/ui/features/detail/widget/episode/mobile_detail_tile.dart';
 import 'package:miru_alpha/ui/features/setting/setting_player.dart';
 import 'package:miru_alpha/utils/store/miru_settings.dart';
 import 'package:miru_alpha/ui/features/watch/video_player/widget/player_overlay_atoms.dart';
+import 'package:miru_alpha/ui/features/watch/video_player/widget/player_tip.dart';
+import 'package:miru_alpha/ui/features/setting/widget/setting_base_tile.dart';
 import 'package:miru_alpha/miru_core/proto/generate/proto/extension_model.pb.dart'
     as pb_extension;
 import 'package:miru_alpha/utils/core/device_util.dart';
@@ -83,6 +86,7 @@ class PlayerSettingsTabs extends HookConsumerWidget {
     final v2watch = ref.watch(vidPr.select((s) => s.v2watch));
     // The stream the controller is actually playing — the selection mark
     // for quality and mirror tiles (no dedicated state field exists).
+    ref.watch(vidPr.select((s) => s.playbackEpoch));
     final playingUrl = ref.read(vidPr.notifier).vidController.dataSource;
 
     final entries = [
@@ -93,6 +97,7 @@ class PlayerSettingsTabs extends HookConsumerWidget {
           child: EqBarsPlayback(
             playing: ref.watch(vidPr.select((s) => s.isPlaying)),
             child: _EpisodeSection(
+              vidPr: vidPr,
               epProvider: epProvider,
               meta: meta,
               onClose: onClose,
@@ -107,7 +112,7 @@ class PlayerSettingsTabs extends HookConsumerWidget {
             v2watch: v2watch,
             vidPr: vidPr,
             meta: meta,
-            playingUrl: playingUrl,
+            playingUrl: ref.read(vidPr.notifier).mirrorUrl,
             onClose: onClose,
           ),
         ),
@@ -218,6 +223,12 @@ class PlayerSettingsTabs extends HookConsumerWidget {
                             MiruExpandableTabEntry(
                               icon: Icon(entry.icon),
                               label: Text(entry.label),
+                              wrap: (tab, {required active}) => PlayerTip(
+                                entry.label,
+                                below: true,
+                                enabled: !active,
+                                child: tab,
+                              ),
                             ),
                         ],
                       );
@@ -287,6 +298,15 @@ class _OptionGroup extends StatelessWidget {
   }
 }
 
+/// The old stream plays on when the new one fails: say so.
+Future<void> _trySwitch(Future<void> change) async {
+  try {
+    await change;
+  } catch (_) {
+    showSimpleToast('watch.switch_failed'.i18n);
+  }
+}
+
 /// The picked row's check: forui paints no `selected` state inside a group.
 Widget? _mark(BuildContext context, bool picked) => picked
     ? Icon(FLucideIcons.check, size: 16, color: context.theme.colors.primaryInk)
@@ -334,7 +354,6 @@ class _SpeedSection extends ConsumerWidget {
       padding: const EdgeInsets.only(bottom: 12),
       children: [
         _OptionGroup(
-          title: 'watch.speed'.i18n,
           children: [
             FTileGroup.builder(
               count: speeds.length,
@@ -357,11 +376,13 @@ class _SpeedSection extends ConsumerWidget {
 
 class _EpisodeSection extends HookConsumerWidget {
   const _EpisodeSection({
+    required this.vidPr,
     required this.epProvider,
     required this.meta,
     required this.onClose,
   });
 
+  final VideoPlayerNotifierProvider vidPr;
   final EpisodeNotifierProvider epProvider;
   final ExtensionMeta meta;
   final VoidCallback onClose;
@@ -385,6 +406,20 @@ class _EpisodeSection extends HookConsumerWidget {
       return null;
     }, [ep.selectedGroupIndex]);
     final listed = ep.epGroup[displayGroup.value];
+
+    // a long list opens on the playing episode
+    final playingRow = useMemoized(GlobalKey.new);
+    final open = ref.watch(vidPr.select((s) => s.showSettings));
+    useEffect(() {
+      if (!open) return null;
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        final row = playingRow.currentContext;
+        if (row != null && row.mounted) {
+          Scrollable.ensureVisible(row, alignment: .4);
+        }
+      });
+      return null;
+    }, [open, ep.selectedGroupIndex, ep.selectedEpisodeIndex]);
 
     // Landscape has NO episode list under the fullscreen canvas — group
     // AND individual episode selection both live here, with the SAME rich
@@ -415,39 +450,26 @@ class _EpisodeSection extends HookConsumerWidget {
                 count: ep.epGroup.length,
                 tileBuilder: (context, g) => FTile(
                   selected: g == displayGroup.value,
-                  // Same selected-card treatment as the episode rows below
-                  // (Forui 0.27.6's FItem never paints `selected` variants —
-                  // the delta is emitted unconditionally, the condition lives
-                  // in this build).
-                  style: .delta(
-                    contentDecoration: .delta([
-                      if (g == displayGroup.value)
-                        .base(
-                          DecorationDelta.boxDelta(
-                            color: context.theme.colors.primary.withAlpha(26),
-                            border: Border.all(
-                              color: context.theme.colors.primary.withAlpha(
-                                128,
-                              ),
-                            ),
-                            borderRadius: BorderRadius.circular(10),
-                          ),
-                        ),
-                    ]),
-                  ),
                   title: Text(
                     ep.epGroup[g].title,
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                   ),
-                  suffix: Text(
-                    'media.episodes_count'.i18n.fill({
-                      'count': '${ep.epGroup[g].urls.length}',
-                    }),
-                    maxLines: 1,
-                    style: context.theme.typography.body.xs.copyWith(
-                      color: context.theme.colors.mutedForeground,
-                    ),
+                  suffix: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    spacing: 8,
+                    children: [
+                      Text(
+                        'media.episodes_count'.i18n.fill({
+                          'count': '${ep.epGroup[g].urls.length}',
+                        }),
+                        maxLines: 1,
+                        style: context.theme.typography.body.xs.copyWith(
+                          color: context.theme.colors.mutedForeground,
+                        ),
+                      ),
+                      ?_mark(context, g == displayGroup.value),
+                    ],
                   ),
                   onPress: () => displayGroup.value = g,
                 ),
@@ -465,7 +487,9 @@ class _EpisodeSection extends HookConsumerWidget {
                     displayGroup.value == ep.selectedGroupIndex &&
                     i == ep.selectedEpisodeIndex;
                 return MobileDetailTile(
-                  key: ValueKey('panel-ep-${displayGroup.value}-$i'),
+                  key: active
+                      ? playingRow
+                      : ValueKey('panel-ep-${displayGroup.value}-$i'),
                   item: item,
                   idx: i,
                   position: i + 1,
@@ -502,7 +526,7 @@ class _MirrorSection extends ConsumerWidget {
   final pb_extension.ExtensionWatch v2watch;
   final VideoPlayerNotifierProvider vidPr;
   final ExtensionMeta meta;
-  final String playingUrl;
+  final String? playingUrl;
   final VoidCallback onClose;
 
   @override
@@ -528,7 +552,9 @@ class _MirrorSection extends ConsumerWidget {
                   overflow: TextOverflow.ellipsis,
                 ),
                 onPress: () {
-                  notifier.switchMirror(meta.packageName, group.mirrors[i]);
+                  _trySwitch(
+                    notifier.switchMirror(meta.packageName, group.mirrors[i]),
+                  );
                   onClose();
                 },
               ),
@@ -564,7 +590,6 @@ class _ResolutionSection extends ConsumerWidget {
         padding: const EdgeInsets.only(bottom: 12),
         children: [
           _OptionGroup(
-            title: 'watch.tab_resolution'.i18n,
             children: [
               FTile(
                 enabled: false,
@@ -588,7 +613,6 @@ class _ResolutionSection extends ConsumerWidget {
       padding: const EdgeInsets.only(bottom: 12),
       children: [
         _OptionGroup(
-          title: 'watch.tab_resolution'.i18n,
           children: [
             FTileGroup.builder(
               count: qualityMap.length,
@@ -599,7 +623,7 @@ class _ResolutionSection extends ConsumerWidget {
                   suffix: _mark(context, qualityMap[label] == playingUrl),
                   title: Text(label),
                   onPress: () {
-                    notifier.changeVideoQuality(qualityMap[label]!);
+                    _trySwitch(notifier.changeVideoQuality(qualityMap[label]!));
                     onClose();
                   },
                 );
@@ -654,6 +678,7 @@ class _SubtitleTrackPage extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final subtitles = ref.watch(vidPr.select((s) => s.subtitlesRaw));
     final selected = ref.watch(vidPr.select((s) => s.selectedSubtitleIndex));
+    final on = ref.watch(vidPr.select((s) => s.subtitleOn));
     final kind = ref.watch(vidPr.select((s) => s.subtitleTrackKind));
     final customize = ref.watch(
       vidPr.select(
@@ -669,7 +694,7 @@ class _SubtitleTrackPage extends ConsumerWidget {
           children: [
             FTile(
               title: Text('settings.player.subtitle_appearance.name'.i18n),
-              subtitle: Text(
+              subtitle: SettingDescription(
                 'settings.player.subtitle_appearance.information'.i18n,
               ),
               suffix: Icon(
@@ -685,30 +710,41 @@ class _SubtitleTrackPage extends ConsumerWidget {
           _EmptyOptionList('watch.no_subtitles'.i18n)
         else
           _OptionGroup(
-            title: 'watch.tab_subtitle'.i18n,
             children: [
-              FTileGroup.builder(
-                count: subtitles.length,
-                tileBuilder: (context, i) => FTile(
-                  selected: i == selected,
-                  suffix: _mark(context, i == selected),
-                  enabled:
-                      kind != SubtitleTrackKind.ass ||
-                      customize == true ||
-                      i != selected,
-                  title: Text(
-                    subtitles[i].title,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
+              FTileGroup(
+                children: [
+                  FTile(
+                    selected: !on,
+                    suffix: _mark(context, !on),
+                    title: Text('player_keys.off'.i18n),
+                    onPress: () {
+                      notifier.closeSubtitle();
+                      onClose();
+                    },
                   ),
-                  subtitle: subtitles[i].language.trim().isEmpty
-                      ? null
-                      : Text(subtitles[i].language),
-                  onPress: () {
-                    notifier.setSubSelectedIndex(i);
-                    onClose();
-                  },
-                ),
+                  for (final (i, track) in subtitles.indexed)
+                    FTile(
+                      selected: on && i == selected,
+                      suffix: _mark(context, on && i == selected),
+                      enabled:
+                          !on ||
+                          kind != SubtitleTrackKind.ass ||
+                          customize == true ||
+                          i != selected,
+                      title: Text(
+                        track.title,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                      ),
+                      subtitle: track.language.trim().isEmpty
+                          ? null
+                          : SettingDescription(track.language),
+                      onPress: () {
+                        notifier.setSubSelectedIndex(i);
+                        onClose();
+                      },
+                    ),
+                ],
               ),
             ],
           ),
@@ -914,8 +950,11 @@ class SideSettingsMenu extends ConsumerWidget {
     required this.epProvdier,
     required this.width,
     required this.meta,
+    this.stays = false,
   });
 
+  /// Desktop: a pick shows its check and leaves the panel open.
+  final bool stays;
   final VideoPlayerNotifierProvider vidPr;
   final EpisodeNotifierProvider epProvdier;
   final double width;
@@ -942,14 +981,18 @@ class SideSettingsMenu extends ConsumerWidget {
         meta: meta,
         initialTab: settingsTab,
         onTab: ref.read(vidPr.notifier).openSettings,
-        onClose: ref.read(vidPr.notifier).toggleSettings,
+        onClose: stays ? () {} : ref.read(vidPr.notifier).toggleSettings,
         // Close affordance riding the tab bar's leading edge: without it
         // the panel is a dead end until an episode is picked (the portrait
         // sheet keeps no X — it drags/backs away).
-        leading: PlayerCircleButton(
-          onPress: ref.read(vidPr.notifier).toggleSettings,
-          semanticLabel: 'common.close'.i18n,
-          icon: const Icon(FLucideIcons.x, size: 20),
+        leading: PlayerTip(
+          'common.close'.i18n,
+          below: true,
+          child: PlayerCircleButton(
+            onPress: ref.read(vidPr.notifier).toggleSettings,
+            semanticLabel: 'common.close'.i18n,
+            icon: const Icon(FLucideIcons.x, size: 20),
+          ),
         ),
       ),
     );

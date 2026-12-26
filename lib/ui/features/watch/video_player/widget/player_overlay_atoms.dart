@@ -5,6 +5,7 @@ import 'package:hooks_riverpod/hooks_riverpod.dart';
 import 'package:miru_alpha/provider/watch/video_player_provider.dart';
 import 'package:miru_alpha/utils/core/i18n.dart';
 import 'package:miru_alpha/ui/core/animted_icon/morph/morph.dart';
+import 'package:miru_alpha/ui/features/watch/video_player/widget/play_pause_glyph.dart';
 import 'package:miru_alpha/utils/theme/primary_ink.dart';
 
 /// Shared atoms for the player control overlays (portrait viewport, landscape
@@ -308,12 +309,9 @@ double _pulse(double phase, double amp) {
 /// The primary play/pause anchor on the video — the mock's dark glass
 /// disc: near-black fill, white glyph, hairline white border that
 /// brightens on hover/press. Sized per surface — 64px in fullscreen,
-/// 48px in the compact portrait viewport. The glyph is the lucide font's
-/// own svg geometry (runtime-extracted from the packed forui_lucide font,
-/// see MorphGlyphs) morphing play<->pause on a snappy spring; while the
-/// extraction is in flight the plain icon renders (same look, cached
-/// after the first resolve).
-class PlayerPlayPauseDisc extends HookWidget {
+/// 48px in the compact portrait viewport. The glyph
+/// morphs, see [PlayPauseGlyph].
+class PlayerPlayPauseDisc extends StatelessWidget {
   const PlayerPlayPauseDisc({
     super.key,
     required this.isPlaying,
@@ -329,20 +327,6 @@ class PlayerPlayPauseDisc extends HookWidget {
 
   @override
   Widget build(BuildContext context) {
-    final glyphs = useFuture(
-      useMemoized(
-        () => Future.wait([
-          MorphGlyphs.icon(FLucideIcons.play),
-          MorphGlyphs.icon(FLucideIcons.pause),
-        ]),
-      ),
-    );
-    final extracted = glyphs.data;
-    final glyph = extracted == null
-        ? null
-        : isPlaying
-        ? extracted[1]
-        : extracted[0];
     return Semantics(
       label: 'media.video_player.play'.i18n,
       button: true,
@@ -369,18 +353,11 @@ class PlayerPlayPauseDisc extends HookWidget {
             constraints: BoxConstraints(minWidth: box, minHeight: box),
           ),
         ),
-        child: glyph == null
-            ? Icon(
-                isPlaying ? FLucideIcons.pause : FLucideIcons.play,
-                size: iconSize,
-                color: Colors.white,
-              )
-            : MorphIcon(
-                icon: glyph,
-                size: iconSize,
-                color: Colors.white,
-                spring: SpringPreset.snappy,
-              ),
+        child: PlayPauseGlyph(
+          playing: isPlaying,
+          size: iconSize,
+          color: Colors.white,
+        ),
       ),
     );
   }

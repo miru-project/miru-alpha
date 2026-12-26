@@ -17,7 +17,11 @@ class SettingBaseTile extends StatelessWidget with FTileMixin {
     this.enabled = true,
     this.prefix,
     this.onTap,
+    this.wide = false,
   });
+
+  /// A row of dots that must not wrap in the player's panel.
+  final bool wide;
   final String title;
   final String? subtitle;
   final Widget child;
@@ -28,6 +32,8 @@ class SettingBaseTile extends StatelessWidget with FTileMixin {
 
   static const double _controlMaxWidth = 280;
   static const double _controlShare = 0.45;
+
+  static const double _narrowShare = 0.65;
 
   @override
   Widget build(BuildContext context) {
@@ -64,7 +70,12 @@ class SettingBaseTile extends StatelessWidget with FTileMixin {
         subtitle: description,
         suffix: ConstrainedBox(
           constraints: BoxConstraints(
-            maxWidth: (width * _controlShare).clamp(0.0, _controlMaxWidth),
+            maxWidth:
+                (width *
+                        (wide && width < SettingRowDescription.narrow
+                            ? _narrowShare
+                            : _controlShare))
+                    .clamp(0.0, _controlMaxWidth),
           ),
           child: child,
         ),
@@ -86,7 +97,7 @@ class SettingRowDescription extends StatelessWidget {
   final Widget Function(BuildContext context, double width, Widget? description)
   builder;
 
-  static const double _tooltipBelow = 480;
+  static const double narrow = 480;
 
   /// The rest is the value's: long texts wrap instead of cutting it short.
   static const double _textShare = 0.6;
@@ -97,8 +108,14 @@ class SettingRowDescription extends StatelessWidget {
       final width = constraints.maxWidth;
       final text = this.text;
       if (text == null || text.isEmpty) return builder(context, width, null);
-      if (width < _tooltipBelow) {
-        return Tooltip(message: text, child: builder(context, width, null));
+      if (width < narrow) {
+        return FTooltip(
+          tipBuilder: (_, _) => ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 280),
+            child: Text(text),
+          ),
+          child: builder(context, width, null),
+        );
       }
       return builder(
         context,

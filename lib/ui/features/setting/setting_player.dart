@@ -7,6 +7,7 @@ import 'package:miru_alpha/ui/core/index.dart';
 import 'package:miru_alpha/utils/core/i18n.dart';
 import 'package:miru_alpha/utils/store/miru_settings.dart';
 import 'package:miru_alpha/ui/features/setting/widget/settings_list.dart';
+import 'package:miru_alpha/ui/features/watch/video_player/widget/player_shortcuts_dialog.dart';
 import 'package:miru_alpha/ui/features/setting/widget/subtitle_style_flags_tile.dart';
 
 /// The seek step options, in seconds. 5 is the floor: a smaller step makes a
@@ -187,13 +188,21 @@ List<FTileMixin> buildSubtitleTypographyTiles(
         vidPr: vidPr,
       ),
     ),
-    SettingsRadiosTile(
+    SettingsRadiosTile.detailed(
       isMobileLayout: isMobileLayout,
       enabled: enabled,
       title: 'settings.player.subtitle_font.name',
       subtitle: 'settings.player.subtitle_font.information',
       value: fontFamily.isEmpty ? 'default' : fontFamily,
-      radios: kSubtitleFontChoices,
+      entry: [
+        for (final font in kSubtitleFontChoices)
+          RadioTileEntry(
+            value: font,
+            title: font == 'default'
+                ? 'settings.player.subtitle_font.default'
+                : font,
+          ),
+      ],
       onChanged: (value) => writeSubtitleSetting(
         ref,
         SettingKey.subtitleFontFamily,
@@ -349,13 +358,26 @@ List<FTileMixin> buildSubtitleLayoutTiles(
         vidPr: vidPr,
       ),
     ),
-    SettingsRadiosTile(
+    SettingsRadiosTile.detailed(
       isMobileLayout: isMobileLayout,
       enabled: enabled,
       title: 'settings.player.subtitle_vertical.name',
       subtitle: 'settings.player.subtitle_vertical.information',
       value: verticalAlign,
-      radios: const ['top', 'center', 'bottom'],
+      entry: const [
+        RadioTileEntry(
+          value: 'top',
+          title: 'settings.player.subtitle_vertical.top',
+        ),
+        RadioTileEntry(
+          value: 'center',
+          title: 'settings.player.subtitle_vertical.center',
+        ),
+        RadioTileEntry(
+          value: 'bottom',
+          title: 'settings.player.subtitle_vertical.bottom',
+        ),
+      ],
       onChanged: (value) => writeSubtitleSetting(
         ref,
         SettingKey.subtitleVerticalAlign,
@@ -416,6 +438,12 @@ class SettingPlayer extends HookConsumerWidget {
                   SettingKey.playerSeekFeedback,
                   value.toString(),
                 ),
+              ),
+            if (!isMobileLayout)
+              SettingPressTile(
+                title: 'player_keys.title',
+                subtitle: 'player_keys.information',
+                onPress: () => showPlayerShortcutsDialog(context),
               ),
           ],
         ),
@@ -499,6 +527,7 @@ class SubtitleColorTile extends HookWidget with FTileMixin {
       );
     }
     return SettingBaseTile(
+      wide: true,
       enabled: enabled,
       title: title,
       subtitle: subtitle,

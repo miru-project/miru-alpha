@@ -1,8 +1,7 @@
 import 'package:miru_alpha/model/index.dart';
 import 'package:miru_alpha/utils/watch/history_label.dart';
 
-/// Below this the viewer is only looking in: the saved place still stands,
-/// and is still on offer.
+/// Below this the viewer is only looking in: the saved place still stands.
 const kLookingIn = Duration(minutes: 1);
 
 /// Where to pick [row]'s episode up again; null when there is no place worth

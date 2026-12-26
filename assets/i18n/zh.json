@@ -450,10 +450,14 @@
         "information": "将 ASS 转为文本以应用颜色和大小"
       },
       "subtitle_vertical": {
+        "top": "顶部",
+        "center": "居中",
+        "bottom": "底部",
         "name": "位置",
         "information": "字幕的垂直位置"
       },
       "subtitle_font": {
+        "default": "默认",
         "name": "字体",
         "information": "字幕使用的字体"
       },
@@ -1167,6 +1171,47 @@
     "library_empty_subtitle": "在浏览扩展时将动画、漫画或小说标记为收藏，建立你的个人书架。",
     "favorites_empty_cta": "浏览扩展"
   },
+  "player_keys": {
+    "title": "键盘快捷键",
+    "information": "查看并修改播放器按键",
+    "hint": "点击按键即可修改。Esc 退出全屏或关闭侧栏。",
+    "press": "请按下按键…",
+    "none": "未设置",
+    "reset_all": "全部重置",
+    "moved": "{key} 现为“{action}”，“{other}”已无按键。",
+    "group": {
+      "playback": "播放",
+      "sound": "声音",
+      "view": "界面"
+    },
+    "action": {
+      "playPause": "播放 / 暂停",
+      "seekBack": "快退",
+      "seekForward": "快进",
+      "jumpBack": "后退 30 秒",
+      "jumpForward": "前进 30 秒",
+      "previousEpisode": "上一集",
+      "nextEpisode": "下一集",
+      "speedDown": "减速",
+      "speedUp": "加速",
+      "speedReset": "正常速度",
+      "volumeUp": "增大音量",
+      "volumeDown": "减小音量",
+      "mute": "静音",
+      "fullscreen": "全屏",
+      "fitWidth": "适应宽度",
+      "subtitles": "字幕开 / 关",
+      "episodes": "剧集列表",
+      "shortcuts": "键盘快捷键"
+    },
+    "unmute": "取消静音",
+    "volume": "音量",
+    "fit_width": "适应宽度",
+    "fit_whole": "完整画面",
+    "off": "关闭",
+    "subtitles_on": "字幕已开启",
+    "subtitles_off": "字幕已关闭"
+  },
   "watch": {
     "source": "来源",
     "speed": "播放速度",
@@ -1186,6 +1231,7 @@
     "resume_from": "继续 {time}",
     "lock_screen": "锁定屏幕",
     "unlock_screen": "点按解锁",
+    "switch_failed": "无法打开该视频流",
     "tab_mirror": "线路",
     "tab_resolution": "画质",
     "tab_subtitle": "字幕",

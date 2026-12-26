@@ -20,6 +20,12 @@ ExtensionBangumiWatch toBangumiWatch(dynamic data) {
   throw Exception('Unsupported bangumi watch data type: ${data.runtimeType}');
 }
 
+/// The torrent behind [watch], or null. An unset protobuf field reads as an
+/// empty message, never null: passing it on turns a plain stream into a
+/// "torrent" without resolutions.
+ExtensionBangumiWatchTorrent? torrentOf(ExtensionBangumiWatch? watch) =>
+    watch == null || watch.torrent.infoHash.isEmpty ? null : watch.torrent;
+
 /// The Go engine may resolve a mirror into a list of candidate sources
 /// (e.g. multiple qualities / mirrors). Pick the first usable one.
 ExtensionBangumiWatch bangumiFromList(List list) {

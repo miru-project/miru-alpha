@@ -129,6 +129,9 @@ class MiruSettings {
     SettingKey.playerSeekStep: "10",
     SettingKey.playerSeekFeedback: "true",
     SettingKey.playerPip: "false",
+    SettingKey.playerVolume: "1.0",
+    SettingKey.playerShortcuts: "{}",
+    SettingKey.playerFitWidth: "false",
     SettingKey.mangaReadingMode: "standard",
     SettingKey.aniListToken: '',
     SettingKey.aniListUserId: '',
@@ -467,6 +470,15 @@ class SettingKey {
 
   /// Show the seek feedback overlay on a keyboard seek.
   static const playerSeekFeedback = 'PlayerSeekFeedback';
+
+  /// Desktop player volume, 0..1.
+  static const playerVolume = 'PlayerVolume';
+
+  /// Desktop player: fill the width, crop the height.
+  static const playerFitWidth = 'PlayerFitWidth';
+
+  /// JSON of the keys changed from their defaults (`PlayerKeymap`).
+  static const playerShortcuts = 'PlayerShortcuts';
 
   /// Leaving the watch page floats its video instead of ending it.
   static const playerPip = 'PlayerPip';
