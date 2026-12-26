@@ -1,6 +1,5 @@
 import 'package:flutter_hooks/flutter_hooks.dart';
 import 'package:forui/forui.dart';
-import 'package:go_router/go_router.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
 import 'package:logging/logging.dart';
 import 'package:material_ui/material_ui.dart';
@@ -19,6 +18,7 @@ import 'package:miru_alpha/ui/features/search/widget/search_filter_controls.dart
 import 'package:miru_alpha/ui/features/search/widget/search_page_header.dart';
 import 'package:miru_alpha/ui/features/setting/setting_extension.dart';
 import 'package:miru_alpha/utils/core/device_util.dart';
+import 'package:miru_alpha/ui/features/setting/settings_dialog.dart';
 import 'package:miru_alpha/utils/core/i18n.dart';
 import 'package:miru_alpha/utils/core/log.dart';
 import 'package:miru_alpha/utils/router/router_util.dart';
@@ -418,8 +418,7 @@ class _ExtensionHeaderActions extends StatelessWidget {
 /// shell's tab state and back stack stay intact. Pushing the
 /// `/settings/extension` route instead would stack a page from another
 /// shell branch on top of `/extension`, leaving the bottom nav out of
-/// sync. Desktop keeps the routed navigation to highlight the settings
-/// sidebar item.
+/// sync. Desktop opens the settings dialog at the section.
 void _openRepoSettings(BuildContext context) {
   if (DeviceUtil.isMobileLayout(context)) {
     Navigator.of(context).push(
@@ -432,7 +431,7 @@ void _openRepoSettings(BuildContext context) {
     );
     return;
   }
-  context.go('/settings/general/extension');
+  showSettingsDialog(context, section: .extension);
 }
 
 /// 44x44 header tap target (the mobile touch minimum) around a 20px glyph;

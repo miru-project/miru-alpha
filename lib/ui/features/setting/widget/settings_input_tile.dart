@@ -1,4 +1,5 @@
 import 'package:material_ui/material_ui.dart';
+import 'package:flutter_hooks/flutter_hooks.dart';
 import 'package:forui/forui.dart';
 import 'package:miru_alpha/ui/core/dialog/dialog.dart';
 import 'package:miru_alpha/utils/core/i18n.dart';
@@ -97,12 +98,55 @@ class SettingsInputTile extends StatelessWidget with FTileMixin {
     return SettingBaseTile(
       title: title,
       subtitle: subtitle,
-      child: FTextField(
-        control: FTextFieldControl.managed(
-          initial: TextEditingValue(text: initialValue),
-          onChange: (value) => onChanged(value.text),
-        ),
+      prefix: icon == null ? null : Icon(icon),
+      child: _InlineField(tile: this),
+    );
+  }
+}
+
+/// Desktop: edits in the row; [SettingsInputTile.onTap] becomes a browse
+/// button in the field.
+class _InlineField extends HookWidget {
+  const _InlineField({required this.tile});
+
+  final SettingsInputTile tile;
+
+  @override
+  Widget build(BuildContext context) {
+    final controller = useTextEditingController(text: tile.initialValue);
+    final saved = useRef(tile.initialValue);
+    // written elsewhere (the folder picker): show it
+    useEffect(() {
+      saved.value = tile.initialValue;
+      if (controller.text != tile.initialValue) {
+        controller.text = tile.initialValue;
+      }
+      return null;
+    }, [tile.initialValue]);
+    final browse = tile.onTap;
+    return FTextField(
+      hint: tile.hintText?.i18n,
+      control: FTextFieldControl.managed(
+        controller: controller,
+        onChange: (value) {
+          // selection moves notify too
+          if (value.text == saved.value) return;
+          saved.value = value.text;
+          tile.onChanged(value.text);
+        },
       ),
+      suffixBuilder: browse == null
+          ? null
+          : (_, _, _) => FTooltip(
+              tipBuilder: (_, _) => Text('settings.select_directory'.i18n),
+              child: FButton.icon(
+                variant: .ghost,
+                size: .sm,
+                semanticsLabel: 'settings.select_directory'.i18n,
+                onPress: browse,
+                child: const Icon(FLucideIcons.folderOpen),
+              ),
+            ),
     );
   }
 }

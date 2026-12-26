@@ -8,6 +8,7 @@ import 'package:miru_alpha/ui/features/download/downloads_adapters.dart';
 import 'package:miru_alpha/ui/features/setting/widget/settings_input_tile.dart';
 import 'package:miru_alpha/ui/features/setting/widget/settings_radios_tile.dart';
 import 'package:miru_alpha/ui/features/setting/widget/setting_group.dart';
+import 'package:miru_alpha/ui/features/setting/widget/settings_list.dart';
 
 import 'dart:io';
 
@@ -23,8 +24,6 @@ import 'package:miru_alpha/utils/store/miru_settings.dart';
 import 'package:miru_alpha/utils/store/settings_revision_provider.dart';
 
 /// The Download settings section (`/settings/general/download`).
-///
-/// Desktop: one card per topic. Mobile: a single group.
 class SettingDownload extends HookConsumerWidget {
   const SettingDownload({super.key, this.isMobileLayout = false});
 
@@ -88,9 +87,8 @@ class SettingDownload extends HookConsumerWidget {
           : 'settings.download_directory_information'.i18n,
       initialValue: downloadPath,
       hintText: 'settings.download_directory_unset'.i18n,
-      // Mobile: the tap goes straight to the system picker, seeded
-      // at the current path. Desktop never fires onTap — it edits
-      // through its inline text field.
+      // System picker, seeded at the current path. Mobile: the row;
+      // desktop: a button in the inline field.
       onTap: () => pickDirectory(),
       onChanged: (value) {
         MiruSettings.setSettingSync(SettingKey.downloadPath, value);
@@ -160,26 +158,12 @@ class SettingDownload extends HookConsumerWidget {
           notifier.setMaxConcurrent(downloadSlotsFromFraction(fraction)),
     );
 
-    return ListView(
-      // section page: header owns the insets, only a scroll floor here
-      padding: const .only(bottom: 40),
-      children: isMobileLayout
-          ? [
-              // four rows, one group: no label repeating its only row
-              FTileGroup(children: [directory, network, quality, slots]),
-            ]
-          : [
-              SettingGroup(
-                title: 'settings.group_storage',
-                children: [directory],
-              ),
-              SettingGroup(
-                title: 'settings.group_network',
-                children: [network],
-              ),
-              SettingGroup(title: 'settings.group_video', children: [quality]),
-              SettingGroup(title: 'settings.group_queue', children: [slots]),
-            ],
+    return SettingsList(
+      isMobileLayout: isMobileLayout,
+      children: [
+        // four rows, one group: no label repeating its only row
+        SettingGroup(children: [directory, network, quality, slots]),
+      ],
     );
   }
 }

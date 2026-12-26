@@ -238,7 +238,6 @@
       "url": "Repo URL",
       "url_validation_error": "Repo url must contain .json extension.",
       "remove_confirm_with_name": "Uninstall {name} from repo?",
-      "no_repos_found": "No extension repositories found.",
       "repository": "Repository",
       "load_error": "Error loading repos: {error}"
     },
@@ -378,15 +377,14 @@
       "core": "Core connection",
       "dev_tools": "Developer tools",
       "colors": "Colors",
-      "lists": "Lists"
+      "lists": "Lists",
+      "add_repo": "Add repository",
+      "dev_tools_panel": "Developer panel",
+      "dev_tools_information": "Console and network of JS extensions, docked under the window"
     },
-    "group_storage": "Download",
     "download_directory_information": "Where downloaded files are written",
     "network_policy_information": "Which connections downloads may use",
     "preferred_quality_information": "Quality the download sheet starts on",
-    "group_network": "Download network",
-    "group_video": "Video downloads",
-    "group_queue": "Queue",
     "labels": {
       "content": {
         "name": "Content",
@@ -475,9 +473,6 @@
     },
     "extension": {
       "name": "Repo Settings"
-    },
-    "miru_core": {
-      "name": "Miru Core Settings"
     },
     "player": {
       "name": "Player Settings",
@@ -585,7 +580,6 @@
       "name": "About"
     },
     "network": {
-      "name": "Setting Network",
       "http_address": "HTTP address",
       "grpc_address": "gRPC address",
       "transport": "Backend transport",
@@ -599,12 +593,8 @@
       "priority_tcp": "TCP first"
     },
     "proxy": {
-      "name": "Setting Proxy",
-      "select": "Select",
       "add_proxy": "Add Proxy",
-      "proxy_settings": "Proxy Settings",
       "remove_proxy_count": "Remove {count} Proxy ?",
-      "no_proxy": "No proxy",
       "enable": "Enable"
     },
     "download_directory": "Download Directory",
@@ -620,7 +610,6 @@
     "update": {
       "idle": "Updates",
       "check_now": "Check for updates",
-      "check_now_information": "Look for a newer Miru build",
       "checking": "Checking for updates…",
       "up_to_date": "Miru is up to date",
       "up_to_date_information": "You're running the latest build ({current}).",

@@ -1,6 +1,7 @@
 import 'package:flutter/widgets.dart';
 import 'package:forui/forui.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
+import 'package:miru_alpha/provider/app_update_provider.dart';
 import 'package:miru_alpha/provider/application_controller_provider.dart';
 import 'package:miru_alpha/provider/extension_page_notifier_provider.dart';
 import 'package:miru_alpha/provider/search/search_page_provider.dart';
@@ -8,6 +9,7 @@ import 'package:miru_alpha/ui/features/extension/view_models/extension_view_mode
 import 'package:miru_alpha/ui/features/setting/widget/settings_input_tile.dart';
 import 'package:miru_alpha/ui/features/setting/widget/settings_radios_tile.dart';
 import 'package:miru_alpha/ui/features/setting/widget/settings_toggle_tile.dart';
+import 'package:miru_alpha/ui/features/setting/widget/update_status_icon.dart';
 import 'package:miru_alpha/utils/core/i18n.dart';
 import 'package:miru_alpha/utils/setting_dir_index.dart';
 import 'package:miru_alpha/utils/theme/theme.dart';
@@ -55,7 +57,7 @@ List<FTileMixin> buildAppearanceTiles(
       onChanged: c.changeTheme,
       entry: _themeEntries,
     ),
-    // palettes: wheel on mobile, dropdown on desktop
+    // palettes: wheel on mobile, menu with swatches on desktop
     SettingsRadiosTile.pinwheel(
       isMobileLayout: isMobileLayout,
       title: 'settings.labels.base_color.name',
@@ -94,7 +96,7 @@ FTileMixin buildLanguageTile(WidgetRef ref, {bool isMobileLayout = false}) =>
       isMobileLayout: isMobileLayout,
       icon: FLucideIcons.languages,
       title: 'settings.labels.language.name',
-      subtitle: isMobileLayout ? null : 'settings.labels.language.information',
+      subtitle: null,
       value: MiruSettings.getSettingSync<String>(SettingKey.language),
       onChanged: (value) {
         ref.read(applicationControllerProvider.notifier).changeLanguage(value);
@@ -153,3 +155,34 @@ FTileMixin buildAutoUpdateTile({bool isMobileLayout = false}) =>
       onChanged: (value) =>
           MiruSettings.setSettingSync(SettingKey.autoCheckUpdate, '$value'),
     );
+
+/// [onPress] checks; the answer is the page's update banner.
+FTileMixin buildCheckUpdateTile(WidgetRef ref, VoidCallback onPress) {
+  final version = ref.watch(
+    appUpdateProvider.select((s) => shortVersion(s.currentVersion)),
+  );
+  return FTile(
+    prefix: const Icon(FLucideIcons.refreshCw),
+    title: Text('settings.update.check_now'.i18n),
+    details: version.isEmpty ? null : Text(version),
+    onPress: onPress,
+  );
+}
+
+FTileMixin buildLicensesTile(VoidCallback onPress) => FTile(
+  prefix: const Icon(FLucideIcons.scale),
+  title: Text('common.licenses'.i18n),
+  suffix: const Icon(FLucideIcons.chevronRight),
+  onPress: onPress,
+);
+
+/// Checks for an update and brings the banner on top of [scroll] into view.
+void checkForUpdate(WidgetRef ref, ScrollController scroll) {
+  ref.read(appUpdateProvider.notifier).checkNow();
+  if (!scroll.hasClients) return;
+  scroll.animateTo(
+    0,
+    duration: const Duration(milliseconds: 250),
+    curve: Curves.easeOut,
+  );
+}

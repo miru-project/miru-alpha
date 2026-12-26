@@ -39,8 +39,8 @@ class SettingsRadiosTile extends HookWidget with FTileMixin {
   /// bottom sheet whose pinwheel holds the whole option list (swatches
   /// beside the labels). The wheel is for MOBILE single-value selections
   /// over MANY DISCRETE options — one option has nothing to spin, and the
-  /// desktop surface always keeps the inline dropdown — so both fall back
-  /// to the plain radios shape.
+  /// desktop surface always keeps the menu (with the swatches) — so both
+  /// fall back to the plain radios shape.
   const SettingsRadiosTile.pinwheel({
     super.key,
     required this.title,
@@ -108,65 +108,62 @@ class SettingsRadiosTile extends HookWidget with FTileMixin {
         suffix: const Icon(FLucideIcons.chevronRight, size: 14),
       );
     }
-    if (isMobileLayout) {
-      return FSelectMenuTile(
-        prefix: icon == null ? null : Icon(icon),
-        enabled: enabled,
-        // `initial` seeds the tile's OWN notifier: without it the internal
-        // selection starts empty, and — worse — the tile keeps its own
-        // controller across rebuilds, so a value persisted elsewhere never
-        // shows. The mirror below is updated in onChange for the label.
-        selectControl: FMultiValueControl<String>.managedRadio(
-          initial: selected.value,
-          onChange: (value) {
-            selected.value = value.first;
-            onChanged(value.first);
-          },
-        ),
+    final options =
+        entry ?? [for (final e in radios) RadioTileEntry(value: e, title: e)];
+    // 'wifiOnly', 'en': stored values are raw, the label comes from the menu
+    final current = options.where((e) => e.value == selected.value).firstOrNull;
+    final label = current?.title.i18n ?? selected.value.i18n;
 
-        // The stored value is often a RAW enum/string ('wifiOnly', 'en') —
-        // look the LABEL up through the same map the menu builds, falling
-        // back to .i18n so an unknown stored value still renders something.
-        detailsBuilder: (_, val, _) {
-          final entries = (entry == null)
-              ? {for (final e in radios) e: e.i18n}
-              : {for (final e in entry!) e.value: e.title.i18n};
-          final label = entries[selected.value] ?? selected.value.i18n;
-          return Text(label);
+    Widget tile(Widget? description) => FSelectMenuTile<String>(
+      prefix: icon == null ? null : Icon(icon),
+      enabled: enabled,
+      // `initial` seeds the tile's own notifier, kept across rebuilds
+      selectControl: FMultiValueControl<String>.managedRadio(
+        initial: selected.value,
+        onChange: (value) {
+          final next = value.first;
+          if (next == selected.value) return;
+          selected.value = next;
+          onChanged(next);
         },
-        subtitle: subtitle == null ? null : Text(subtitle!.i18n),
-        menu: (entry == null)
-            ? radios
-                  .map((e) => FSelectTile(title: Text(e.i18n), value: e))
-                  .toList()
-            : entry!
-                  .map(
-                    (e) =>
-                        FSelectTile(title: Text(e.title.i18n), value: e.value),
-                  )
-                  .toList(),
-        title: Text(title.i18n),
-      );
-    }
-    return SettingBaseTile(
-      title: title,
-      subtitle: subtitle,
-      child: FSelect<String>(
-        enabled: enabled,
-        control: FSelectControl.managed(
-          initial: selected.value,
-          onChange: (value) {
-            if (value == null) return;
-            selected.value = value;
-            onChanged(value);
-          },
-        ),
-        items: (entry == null)
-            ? {for (final item in radios) item.i18n: item}
-            : {for (final e in entry!) e.title.i18n: e.value},
       ),
+      detailsBuilder: (_, _, _) => switch (current?.swatch) {
+        final swatch? when !isMobileLayout => Row(
+          mainAxisSize: MainAxisSize.min,
+          spacing: 8,
+          children: [
+            ColorDot(color: swatch, size: 14),
+            Text(label),
+          ],
+        ),
+        _ => Text(label),
+      },
+      title: Text(title.i18n),
+      subtitle: description,
+      // long palettes scroll inside the window
+      maxHeight: isMobileLayout ? double.infinity : _desktopMenuHeight,
+      menu: [
+        for (final e in options)
+          FSelectTile(
+            title: Text(e.title.i18n),
+            value: e.value,
+            details: e.swatch == null || isMobileLayout
+                ? null
+                : ColorDot(color: e.swatch!, size: 14),
+          ),
+      ],
+    );
+
+    if (isMobileLayout) {
+      return tile(subtitle == null ? null : Text(subtitle!.i18n));
+    }
+    return SettingRowDescription(
+      text: subtitle?.i18n,
+      builder: (_, _, description) => tile(description),
     );
   }
+
+  static const double _desktopMenuHeight = 300;
 }
 
 class RadioTileEntry {

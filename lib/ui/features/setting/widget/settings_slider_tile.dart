@@ -147,6 +147,7 @@ class SettingsSliderTile extends HookWidget with FTileMixin {
     final typography = context.theme.typography;
     final colors = context.theme.colors;
     return SettingBaseTile(
+      enabled: enabled,
       title: title,
       subtitle: subtitle,
       child: Row(

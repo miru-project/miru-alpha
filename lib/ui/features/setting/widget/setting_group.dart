@@ -1,55 +1,18 @@
-import 'package:material_ui/material_ui.dart';
+import 'package:flutter/widgets.dart';
 import 'package:forui/forui.dart';
 import 'package:miru_alpha/utils/core/i18n.dart';
-import 'package:miru_alpha/ui/core/core/outter_card.dart';
 
+/// A titled tile group, the same on phone and desktop.
 class SettingGroup extends StatelessWidget {
-  const SettingGroup({
-    super.key,
-    required this.title,
-    required this.children,
-    this.trailing,
-    this.isMobileLayout = false,
-  });
+  const SettingGroup({super.key, this.title, required this.children});
+
+  /// `null` when it would only repeat the page title or the one row.
+  final String? title;
   final List<FTileMixin> children;
-  final String title;
-  final Widget? trailing;
-  final bool isMobileLayout;
 
   @override
-  Widget build(BuildContext context) {
-    final name = '$title.name'.i18n;
-    final information = '$title.information'.i18n;
-
-    // Check if the keys actually returned translated values or just the key string
-    final hasProperI18n = name != '$title.name';
-    final titleText = hasProperI18n ? name : title.i18n;
-    final descriptionText = hasProperI18n && information != '$title.information'
-        ? information
-        : null;
-
-    if (isMobileLayout) {
-      return FTileGroup(
-        label: Text(titleText),
-        description: descriptionText != null ? Text(descriptionText) : null,
-        children: children,
-      );
-    }
-    return OutterCard(
-      title: title,
-      trailing: trailing,
-      child: Column(children: _withDividers(children)),
-    );
-  }
-
-  List<Widget> _withDividers(List<FTileMixin> tiles) {
-    final result = <Widget>[];
-    for (var i = 0; i < tiles.length; i++) {
-      result.add(tiles[i]);
-      if (i != tiles.length - 1) {
-        result.add(const FDivider());
-      }
-    }
-    return result;
-  }
+  Widget build(BuildContext context) => FTileGroup(
+    label: title == null ? null : Text(title!.i18n),
+    children: children,
+  );
 }

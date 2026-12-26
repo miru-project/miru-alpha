@@ -147,6 +147,7 @@ class _SubtitleStyleFlagsTileState extends State<SubtitleStyleFlagsTile> {
       );
     }
     return SettingBaseTile(
+      enabled: widget.enabled,
       title: 'settings.player.subtitle_style_flags',
       child: buttons,
     );

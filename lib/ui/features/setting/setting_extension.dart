@@ -3,16 +3,16 @@ import 'package:material_ui/material_ui.dart';
 import 'package:flutter_hooks/flutter_hooks.dart';
 import 'package:forui/forui.dart';
 import 'package:miru_alpha/ui/core/widget/miru_dialog.dart';
-import 'package:forui_hooks/forui_hooks.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
 import 'package:miru_alpha/miru_core/network.dart';
 import 'package:miru_alpha/model/model.dart';
 import 'package:miru_alpha/provider/setting_page_provider.dart';
 import 'package:miru_alpha/ui/features/extension/view_models/extension_view_model.dart';
 import 'package:miru_alpha/utils/core/log.dart';
-import 'package:miru_alpha/ui/core/core/outter_card.dart';
-import 'package:miru_alpha/ui/core/core/seperator.dart';
 import 'package:miru_alpha/ui/core/dialog/dialog.dart';
+import 'package:miru_alpha/ui/features/setting/widget/removable_tile.dart';
+import 'package:miru_alpha/ui/features/setting/widget/setting_group.dart';
+import 'package:miru_alpha/ui/features/setting/widget/settings_list.dart';
 
 class MobileRepoDialog extends HookConsumerWidget {
   const MobileRepoDialog({
@@ -74,7 +74,7 @@ class MobileRepoDialog extends HookConsumerWidget {
         ),
         actions: [
           FButton(
-            onPress: (name.value.isEmpty && !url.value.contains('.json'))
+            onPress: (name.value.isEmpty || !url.value.contains('.json'))
                 ? null
                 : () async {
                     await MiruCoreEndpoint.setRepo(url.value, name.value);
@@ -153,7 +153,7 @@ class RepoDialog extends HookConsumerWidget {
       ),
       actions: [
         FButton(
-          onPress: (name.value.isEmpty && !url.value.contains('.json'))
+          onPress: (name.value.isEmpty || !url.value.contains('.json'))
               ? null
               : () async {
                   await MiruCoreEndpoint.setRepo(url.value, name.value);
@@ -185,55 +185,11 @@ class RepoDialog extends HookConsumerWidget {
 class SettingExtension extends HookConsumerWidget {
   const SettingExtension({super.key, this.isMobile = false});
   final bool isMobile;
-  List<Widget> buildRepoSetting(
-    ValueNotifier<bool> selectAll,
-    ValueNotifier<Set<String>> selected,
-    List<RepoConfig> repos,
-  ) {
-    return repos.map((repo) {
-      final name = repo.name;
-      final url = repo.link;
-      return Column(
-        children: [
-          Row(
-            crossAxisAlignment: CrossAxisAlignment.center,
-            children: [
-              SizedBox(
-                width: 40,
-                child: FCheckbox(
-                  value: selectAll.value || selected.value.contains(url),
-                  label: const Text(""),
-                  onChange: (v) {
-                    logger.info('Checkbox changed: $v for $url');
-                    if (v) {
-                      selected.value = Set.from(selected.value)..add(url);
-                    } else {
-                      selected.value = Set.from(selected.value)..remove(url);
-                    }
-                  },
-                ),
-              ),
-              const SizedBox(width: 12),
-              Expanded(
-                flex: 2,
-                child: Text(name, overflow: TextOverflow.ellipsis),
-              ),
-              const SizedBox(width: 12),
-              Expanded(
-                flex: 3,
-                child: Text(url, overflow: TextOverflow.ellipsis),
-              ),
-            ],
-          ),
-        ],
-      );
-    }).toList();
-  }
 
   void showRepoRemoveDialog(
     BuildContext context,
     WidgetRef ref,
-    Set<String> selected,
+    List<RepoConfig> repos,
   ) {
     showMiruDialog(
       context: context,
@@ -244,15 +200,16 @@ class SettingExtension extends HookConsumerWidget {
           animation: animation,
           body: Text(
             'extension.repo.remove_confirm_with_name'.fill({
-              'name': selected.toString(),
+              'name': repos.map((r) => r.name).join(', '),
             }),
           ),
           actions: [
             FButton(
+              variant: .destructive,
               onPress: () async {
-                for (var url in selected) {
-                  final res = await MiruCoreEndpoint.deleteRepo(url);
-                  logger.info('Deleted repo $url: $res');
+                for (final repo in repos) {
+                  final res = await MiruCoreEndpoint.deleteRepo(repo.link);
+                  logger.info('Deleted repo ${repo.link}: $res');
                 }
                 if (!context.mounted) {
                   return;
@@ -267,7 +224,7 @@ class SettingExtension extends HookConsumerWidget {
                     .loadRepos(force: true);
                 Navigator.of(context).pop();
               },
-              child: Text('common.continue_text'.i18n),
+              child: Text('common.remove'.i18n),
             ),
             FButton(
               variant: .outline,
@@ -283,195 +240,90 @@ class SettingExtension extends HookConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final selected = useState(<String>{});
-    final selectAll = useState(false);
     final reposAsync = ref.watch(extensionRepoProvider);
-    return (ListView(
-      padding: .all(0),
+    return SettingsList(
+      isMobileLayout: isMobile,
       children: [
-        if (isMobile)
-          reposAsync.when(
-            loading: () => const Center(child: FCircularProgress()),
-            error: (err, st) => Text(
-              'extension.repo.load_error'.fill({'error': err.toString()}),
-            ),
-            data: (repos) {
-              // final selectController = useFSelectGroupController<String>();
-              return FTileGroup(
-                // selectController: selectController,
-                label: Text('extension.repo.management'.i18n),
-                children: [
-                  ...repos.map((repo) {
-                    final name = repo.name;
-                    final url = repo.link;
-
-                    return FTile(
-                      prefix: selected.value.contains(url)
-                          ? Icon(FLucideIcons.check)
-                          : SizedBox(width: 18),
-                      title: Text(
-                        name,
-                        style: TextStyle(fontWeight: FontWeight.w500),
-                      ),
-                      subtitle: Text(url),
-                      onPress: () {
-                        final val = selected.value;
-                        if (val.contains(url)) {
-                          val.remove(url);
-                          selected.value = Set.from(val);
-                          return;
-                        }
-                        val.add(url);
-                        selected.value = Set.from(val);
-                      },
-                    );
-                  }),
-                  if (selected.value.isEmpty)
-                    FTile(
-                      title: Text('common.add'.i18n),
-                      prefix: Icon(FLucideIcons.plus),
-                      onPress: () {
-                        showFDialog(
-                          context: context,
-                          builder: (context, style, animation) {
-                            return MobileRepoDialog(
-                              style: style.call,
-                              animation: animation,
-                            );
-                          },
-                        );
-                      },
-                    )
-                  else
-                    FTile(
-                      title: Text('common.remove'.i18n),
-                      prefix: Icon(FLucideIcons.trash),
-                      onPress: () {
-                        showRepoRemoveDialog(context, ref, selected.value);
-                      },
-                    ),
-                  // FTile.raw(, child: Icon(FLucideIcons.plus), onPress: () {}),
-                  // FSelectTile(title: Text(''), value: 'Text('')'),
-                ],
-              );
-            },
-          )
-        else
-          OutterCard(
-            title: 'extension.repo.management',
-            trailing: isMobile
-                ? null
-                : Row(
-                    children: [
-                      if (selected.value.isNotEmpty) ...[
-                        FButton(
-                          onPress: () => showRepoRemoveDialog(
-                            context,
-                            ref,
-                            selected.value,
-                          ),
-                          child: Text('extension.uninstall'.i18n),
-                        ),
-                        SizedBox(width: 10),
-                      ],
-                      FButton(
-                        onPress: () => showMiruDialog(
-                          context: context,
-                          builder: (context, style, animation) {
-                            return RepoDialog(
-                              animation: animation,
-                              style: style,
-                            );
-                          },
-                        ),
-                        child: Text('common.add'.i18n),
-                      ),
-                    ],
-                  ),
-            child: reposAsync.when(
-              loading: () => const Center(child: FCircularProgress()),
-              error: (err, st) => Text(
-                'extension.repo.load_error'.fill({'error': err.toString()}),
-              ),
-              data: (repos) {
-                if (isMobile) {
-                  final selectController = useFMultiValueNotifier<String>();
-                  return FSelectTileGroup(
-                    control: .managed(controller: selectController),
-                    children: repos.map((repo) {
-                      final name = repo.name;
-                      final url = repo.link;
-                      return FSelectTile(
-                        title: Text(name),
-                        value: url,
-                        // suffix: Text(url),
-                      );
-                    }).toList(),
-                  );
-                }
-                return Column(
-                  children: [
-                    Row(
-                      crossAxisAlignment: CrossAxisAlignment.center,
-                      children: [
-                        SizedBox(
-                          width: 40,
-                          child: FCheckbox(
-                            value: selectAll.value,
-                            label: const Text(""),
-                            onChange: (value) {
-                              selectAll.value = value;
-                              if (value) {
-                                for (var repo in repos) {
-                                  final url = repo.link;
-                                  selected.value = Set.from(selected.value)
-                                    ..add(url);
-                                }
-                              } else {
-                                selected.value = {};
-                              }
-                            },
-                          ),
-                        ),
-                        const SizedBox(width: 12),
-                        Expanded(
-                          flex: 2,
-                          child: Text(
-                            "common.name".i18n,
-                            overflow: TextOverflow.ellipsis,
-                            style: TextStyle(
-                              color: context.theme.colors.mutedForeground,
-                            ),
-                          ),
-                        ),
-                        const SizedBox(width: 12),
-                        Expanded(
-                          flex: 3,
-                          child: Text(
-                            "extension.repo.url".i18n,
-                            overflow: TextOverflow.ellipsis,
-                            style: TextStyle(
-                              color: context.theme.colors.mutedForeground,
-                            ),
-                          ),
-                        ),
-                      ],
-                    ),
-                    FDivider(),
-                    if (repos.isEmpty)
-                      Padding(
-                        padding: const EdgeInsets.symmetric(vertical: 8.0),
-                        child: Text('extension.repo.no_repos_found'.i18n),
-                      )
-                    else
-                      ...buildSeparators(
-                        buildRepoSetting(selectAll, selected, repos),
-                      ),
-                  ],
-                );
-              },
-            ),
-          ),
+        reposAsync.when(
+          loading: () => const Center(child: FCircularProgress()),
+          error: (err, st) =>
+              Text('extension.repo.load_error'.fill({'error': err.toString()})),
+          data: (repos) => isMobile
+              ? _mobile(context, ref, repos, selected)
+              : _desktop(context, ref, repos),
+        ),
       ],
-    ));
+    );
   }
+
+  /// A remove button per row, adding last.
+  Widget _desktop(
+    BuildContext context,
+    WidgetRef ref,
+    List<RepoConfig> repos,
+  ) => SettingGroup(
+    children: [
+      for (final repo in repos)
+        RemovableTile(
+          key: ValueKey(repo.link),
+          title: repo.name,
+          subtitle: repo.link,
+          onRemove: () => showRepoRemoveDialog(context, ref, [repo]),
+        ),
+      FTile(
+        prefix: const Icon(FLucideIcons.plus),
+        title: Text('settings.landing.add_repo'.i18n),
+        onPress: () => showMiruDialog(
+          context: context,
+          builder: (context, style, animation) =>
+              RepoDialog(animation: animation, style: style),
+        ),
+      ),
+    ],
+  );
+
+  /// Taps tick rows; the last row adds, or removes the ticked ones.
+  Widget _mobile(
+    BuildContext context,
+    WidgetRef ref,
+    List<RepoConfig> repos,
+    ValueNotifier<Set<String>> selected,
+  ) => SettingGroup(
+    title: 'extension.repo.management',
+    children: [
+      for (final repo in repos)
+        FTile(
+          prefix: selected.value.contains(repo.link)
+              ? const Icon(FLucideIcons.check)
+              : const SizedBox(width: 18),
+          title: Text(
+            repo.name,
+            style: const TextStyle(fontWeight: FontWeight.w500),
+          ),
+          subtitle: Text(repo.link),
+          onPress: () => selected.value = selected.value.contains(repo.link)
+              ? selected.value.difference({repo.link})
+              : {...selected.value, repo.link},
+        ),
+      if (selected.value.isEmpty)
+        FTile(
+          title: Text('common.add'.i18n),
+          prefix: const Icon(FLucideIcons.plus),
+          onPress: () => showFDialog(
+            context: context,
+            builder: (context, style, animation) =>
+                MobileRepoDialog(style: style.call, animation: animation),
+          ),
+        )
+      else
+        FTile(
+          title: Text('common.remove'.i18n),
+          prefix: const Icon(FLucideIcons.trash),
+          onPress: () => showRepoRemoveDialog(context, ref, [
+            for (final repo in repos)
+              if (selected.value.contains(repo.link)) repo,
+          ]),
+        ),
+    ],
+  );
 }

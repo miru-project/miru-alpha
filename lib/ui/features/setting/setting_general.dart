@@ -1,46 +1,45 @@
-import 'package:material_ui/material_ui.dart';
-import 'package:forui/forui.dart';
+import 'package:flutter/widgets.dart';
+import 'package:flutter_hooks/flutter_hooks.dart';
+import 'package:go_router/go_router.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
-import 'package:miru_alpha/provider/app_update_provider.dart';
-import 'package:miru_alpha/ui/core/index.dart';
 import 'package:miru_alpha/ui/features/setting/widget/general_setting_tiles.dart';
+import 'package:miru_alpha/ui/features/setting/widget/setting_group.dart';
+import 'package:miru_alpha/ui/features/setting/widget/settings_list.dart';
 import 'package:miru_alpha/ui/features/setting/widget/settings_update_alert.dart';
 
-/// Desktop General pane; mobile spreads the same tiles over the landing list.
-class SettingGeneral extends ConsumerWidget {
+/// Desktop General pane: the phone landing list's one-step rows.
+class SettingGeneral extends HookConsumerWidget {
   const SettingGeneral({super.key});
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    return ListView(
-      // last tile clear of the pane's floor
-      padding: const .only(bottom: 40),
+    final scroll = useScrollController();
+    return SettingsList(
+      controller: scroll,
       children: [
-        const SettingsUpdateAlert(),
-        SettingGroup(
-          title: 'settings.labels.content.name',
+        Column(
           children: [
-            buildTmdbKeyTile(),
-            buildLanguageTile(ref),
-            buildNsfwTile(ref),
+            const SettingsUpdateAlert(),
+            SettingGroup(children: [buildLanguageTile(ref)]),
           ],
         ),
         SettingGroup(
-          title: 'settings.labels.appearance.name',
-          children: buildAppearanceTiles(context, ref),
+          title: 'settings.labels.content.name',
+          children: [buildTmdbKeyTile(), buildNsfwTile(ref)],
         ),
         SettingGroup(
-          title: 'settings.labels.others.name',
+          title: 'settings.about.name',
           children: [
+            buildCheckUpdateTile(ref, () => checkForUpdate(ref, scroll)),
             buildAutoUpdateTile(),
-            // manual check: the automatic one runs at launch only
-            SettingPressTile(
-              title: 'settings.update.check_now',
-              subtitle: 'settings.update.check_now_information',
-              prefix: const Icon(FLucideIcons.refreshCw),
-              onPress: () => ref.read(appUpdateProvider.notifier).checkNow(),
-            ),
-            buildPageNumberTile(),
+            buildLicensesTile(() {
+              final router = GoRouter.of(context);
+              // the page opens under the settings dialog
+              if (ModalRoute.of(context) is PopupRoute) {
+                Navigator.of(context).pop();
+              }
+              router.push('/license');
+            }),
           ],
         ),
       ],

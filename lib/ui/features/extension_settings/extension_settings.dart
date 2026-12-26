@@ -75,7 +75,6 @@ class ExtensionSettingPage extends HookConsumerWidget {
             delegate: SliverChildListDelegate([
               if (settings.isNotEmpty)
                 SettingGroup(
-                  isMobileLayout: isMobile,
                   title: 'common.settings'.i18n,
                   children: settings
                       .map((s) => _buildSettingItem(context, s, isMobile))
@@ -84,11 +83,9 @@ class ExtensionSettingPage extends HookConsumerWidget {
                 ),
               SizedBox(height: 10),
               SettingGroup(
-                isMobileLayout: isMobile,
                 title: 'common.advanced',
                 children: [
                   SettingPressTile(
-                    isMobileLayout: isMobile,
                     title: 'extension.source_code'.i18n,
                     subtitle: 'extension.source_code_description'.i18n,
                     prefix: Icon(FLucideIcons.code),
@@ -102,7 +99,6 @@ class ExtensionSettingPage extends HookConsumerWidget {
                     },
                   ),
                   SettingPressTile(
-                    isMobileLayout: isMobile,
                     subtitle: 'extension.cookie_clear_description'.i18n,
                     title: 'extension.cookie_clear'.i18n,
                     prefix: Icon(FLucideIcons.cookie),

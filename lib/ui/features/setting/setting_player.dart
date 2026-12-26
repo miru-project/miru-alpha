@@ -6,6 +6,7 @@ import 'package:miru_alpha/provider/watch/video_player_provider.dart';
 import 'package:miru_alpha/ui/core/index.dart';
 import 'package:miru_alpha/utils/core/i18n.dart';
 import 'package:miru_alpha/utils/store/miru_settings.dart';
+import 'package:miru_alpha/ui/features/setting/widget/settings_list.dart';
 import 'package:miru_alpha/ui/features/setting/widget/subtitle_style_flags_tile.dart';
 
 /// The seek step options, in seconds. 5 is the floor: a smaller step makes a
@@ -374,14 +375,11 @@ class SettingPlayer extends HookConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final step = MiruSettings.getSettingSync<int>(SettingKey.playerSeekStep);
 
-    return ListView(
-      padding: const EdgeInsets.only(bottom: 40),
+    return SettingsList(
+      isMobileLayout: isMobileLayout,
       children: [
         SettingGroup(
-          isMobileLayout: isMobileLayout,
-          title: isMobileLayout
-              ? 'settings.landing.playing'
-              : 'settings.player.name',
+          title: 'settings.landing.playing',
           children: [
             SettingsRadiosTile(
               isMobileLayout: isMobileLayout,
@@ -421,9 +419,7 @@ class SettingPlayer extends HookConsumerWidget {
               ),
           ],
         ),
-        if (isMobileLayout) const SizedBox(height: 16),
         SettingGroup(
-          isMobileLayout: isMobileLayout,
           title: 'settings.player.subtitle.name',
           children: buildSubtitleStyleTiles(
             ref,
@@ -473,25 +469,20 @@ class SubtitleColorTile extends HookWidget with FTileMixin {
       }
     }
     final selected = useState(initialKey);
-    final swatches = Row(
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        for (final entry in choices.entries) ...[
-          _Swatch(
-            color: Color(entry.value),
-            selected: selected.value == entry.key,
-            enabled: enabled,
-            size: isMobileLayout ? 36 : 28,
-            isNone: entry.key == kSubtitleColorNone,
-            onPress: () {
-              selected.value = entry.key;
-              onChanged(entry.key);
-            },
-          ),
-          const SizedBox(width: 6),
-        ],
-      ],
-    );
+    final swatches = [
+      for (final entry in choices.entries)
+        _Swatch(
+          color: Color(entry.value),
+          selected: selected.value == entry.key,
+          enabled: enabled,
+          size: isMobileLayout ? 36 : 28,
+          isNone: entry.key == kSubtitleColorNone,
+          onPress: () {
+            selected.value = entry.key;
+            onChanged(entry.key);
+          },
+        ),
+    ];
 
     if (isMobileLayout) {
       return FTile(
@@ -502,17 +493,21 @@ class SubtitleColorTile extends HookWidget with FTileMixin {
           padding: const EdgeInsets.only(top: 8),
           child: SingleChildScrollView(
             scrollDirection: Axis.horizontal,
-            child: swatches,
+            child: Row(mainAxisSize: .min, spacing: 6, children: swatches),
           ),
         ),
       );
     }
     return SettingBaseTile(
+      enabled: enabled,
       title: title,
       subtitle: subtitle,
-      child: SingleChildScrollView(
-        scrollDirection: Axis.horizontal,
-        child: swatches,
+      // a mouse can't scroll sideways: wrap in the narrow player panel
+      child: Wrap(
+        alignment: .end,
+        spacing: 6,
+        runSpacing: 6,
+        children: swatches,
       ),
     );
   }

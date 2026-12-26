@@ -15,6 +15,7 @@ import 'package:miru_alpha/ui/features/extension/widget/extension_store_card.dar
 import 'package:miru_alpha/ui/features/search/widget/extension_load_status.dart';
 import 'package:miru_alpha/ui/features/search/widget/search_field.dart';
 import 'package:miru_alpha/ui/features/search/widget/search_scope.dart';
+import 'package:miru_alpha/ui/features/setting/settings_dialog.dart';
 import 'package:miru_alpha/utils/core/i18n.dart';
 import 'package:miru_alpha/utils/core/version_util.dart';
 import 'package:miru_alpha/utils/store/miru_settings.dart';
@@ -256,8 +257,10 @@ class ExtensionDesktopView extends HookConsumerWidget {
                               size: 15,
                             ),
                             title: Text('extension.repos'.i18n),
-                            onPress: () =>
-                                context.go('/settings/general/extension'),
+                            onPress: () => showSettingsDialog(
+                              context,
+                              section: .extension,
+                            ),
                           ),
                           FTile(
                             prefix: const Icon(FLucideIcons.link, size: 15),

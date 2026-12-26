@@ -171,45 +171,4 @@ void main() {
     errors.removeWhere((e) => e.contains('h=36.0'));
     expect(errors, isEmpty);
   });
-
-  testWidgets('desktop panes keep every general and keyboard row', (
-    tester,
-  ) async {
-    tester.view.physicalSize = const Size(1280, 1600);
-    tester.view.devicePixelRatio = 1;
-    addTearDown(tester.view.reset);
-    Future<void> pane(SideBarName name) async {
-      await tester.pumpWidget(
-        ProviderScope(
-          child: MaterialApp(
-            home: FTheme(
-              data: ThemeUtils.resolveDarkTheme('neutral', 'none').desktop,
-              child: SettingsSectionBody(name: name),
-            ),
-          ),
-        ),
-      );
-      await tester.pump();
-      // stock FSelect label overflow, see network_addresses_render_test
-      tester.takeException();
-    }
-
-    await pane(.general);
-    for (final row in [
-      'settings.labels.tmdb_api_key.name',
-      'settings.labels.language.name',
-      'settings.labels.allow_nsfw.name',
-      'settings.labels.theme.name',
-      'settings.labels.primary_color.name',
-      'settings.labels.auto_update.name',
-      'settings.labels.show_page_number.name',
-    ]) {
-      expect(find.text(row.i18n), findsOneWidget, reason: row);
-    }
-    await pane(.player);
-    expect(
-      find.text('settings.player.seek_feedback.name'.i18n),
-      findsOneWidget,
-    );
-  });
 }

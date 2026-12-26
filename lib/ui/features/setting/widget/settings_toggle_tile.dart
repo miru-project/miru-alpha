@@ -12,7 +12,6 @@ class SettingsToggleTile extends HookWidget with FTileMixin {
     required this.value,
     required this.onChanged,
     this.isMobileLayout = false,
-    this.onTap,
     this.icon,
     this.enabled = true,
   });
@@ -21,7 +20,6 @@ class SettingsToggleTile extends HookWidget with FTileMixin {
   final String? subtitle;
   final bool value;
   final Function(bool) onChanged;
-  final void Function()? onTap;
   final IconData? icon;
   final bool isMobileLayout;
 
@@ -30,37 +28,42 @@ class SettingsToggleTile extends HookWidget with FTileMixin {
   @override
   Widget build(BuildContext context) {
     final val = useState(value);
+    void set(bool next) {
+      val.value = next;
+      onChanged(next);
+    }
+
+    final prefix = icon == null ? null : Icon(icon);
     if (isMobileLayout) {
-      // The tile's own onPress would steal the switch's taps before the FSwitch
-      // sees them, so the parent stays inert and the switch owns the gesture.
+      // inert tile: its own onPress would steal the switch's taps
       return FTile(
-        prefix: icon == null ? null : Icon(icon),
+        prefix: prefix,
         title: Text(title.i18n),
         subtitle: subtitle == null ? null : Text(subtitle!.i18n),
-        suffix: FSwitch(
-          value: val.value,
-          enabled: enabled,
-          onChange: (value) {
-            val.value = value;
-            onChanged(value);
-          },
-        ),
+        suffix: FSwitch(value: val.value, enabled: enabled, onChange: set),
       );
     }
-    // Desktop: right-aligned in the control slot, flush with the selects'
-    // and the slider badge's right edge (it sat centred in the 300px slot).
-    return SettingBaseTile(
-      title: title,
-      subtitle: subtitle,
-      child: Align(
-        alignment: Alignment.centerRight,
-        child: FSwitch(
-          value: val.value,
+    // Desktop: the row is the switch, for pointer, keyboard and reader alike.
+    return MergeSemantics(
+      child: Semantics(
+        toggled: val.value,
+        child: SettingBaseTile(
           enabled: enabled,
-          onChange: (value) {
-            val.value = value;
-            onChanged(value);
-          },
+          prefix: prefix,
+          title: title,
+          subtitle: subtitle,
+          onTap: () => set(!val.value),
+          child: IgnorePointer(
+            child: ExcludeFocus(
+              child: ExcludeSemantics(
+                child: FSwitch(
+                  value: val.value,
+                  enabled: enabled,
+                  onChange: (_) {},
+                ),
+              ),
+            ),
+          ),
         ),
       ),
     );

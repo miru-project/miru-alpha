@@ -155,7 +155,6 @@
       "url": "仓库链接",
       "url_validation_error": "仓库链接必须包含 .json 扩展名。",
       "remove_confirm_with_name": "从仓库中卸载 {name}?",
-      "no_repos_found": "未找到扩展仓库。",
       "repository": "仓库",
       "load_error": "加载仓库时出错: {error}"
     },
@@ -295,15 +294,14 @@
       "core": "核心连接",
       "dev_tools": "开发者工具",
       "colors": "颜色",
-      "lists": "列表"
+      "lists": "列表",
+      "add_repo": "添加仓库",
+      "dev_tools_panel": "开发者面板",
+      "dev_tools_information": "JS 扩展的控制台与网络请求，停靠在窗口底部"
     },
-    "group_storage": "下载",
     "download_directory_information": "下载文件的存储位置",
     "network_policy_information": "下载可使用的网络",
     "preferred_quality_information": "下载面板默认选中的画质",
-    "group_network": "下载网络",
-    "group_video": "视频下载",
-    "group_queue": "队列",
     "labels": {
       "content": {
         "name": "内容",
@@ -392,9 +390,6 @@
     },
     "extension": {
       "name": "仓库设置"
-    },
-    "miru_core": {
-      "name": "Miru 核心设置"
     },
     "player": {
       "name": "播放器设置",
@@ -502,7 +497,6 @@
       "name": "关于"
     },
     "network": {
-      "name": "设置网络",
       "http_address": "HTTP 地址",
       "grpc_address": "gRPC 地址",
       "transport": "后端传输方式",
@@ -516,12 +510,8 @@
       "priority_tcp": "TCP 优先"
     },
     "proxy": {
-      "name": "设置代理",
-      "select": "选择",
       "add_proxy": "添加代理",
-      "proxy_settings": "代理设置",
       "remove_proxy_count": "移除 {count} 个代理 ?",
-      "no_proxy": "无代理",
       "enable": "启用"
     },
     "download_directory": "下载目录",
@@ -537,7 +527,6 @@
     "update": {
       "idle": "更新",
       "check_now": "检查更新",
-      "check_now_information": "查找更新版本的 Miru",
       "checking": "正在检查更新…",
       "up_to_date": "已是最新版本",
       "up_to_date_information": "当前已是最新版本（{current}）。",
