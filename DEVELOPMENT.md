@@ -182,11 +182,9 @@ cannot resume the wrong one.
 
 ## 11. Known limitations
 
-- Persisted-but-unconsumed settings: TTS (novel reader), hardware
-  acceleration, subtitle font size/colour, auto-play-next, auto-download,
-  auto-sync tracking.
-- iOS/macOS scaffolding exists; Android, Linux and Windows are the
-  shipped targets.
+- The auto-sync tracking switch is persisted but nothing consumes it.
+- iOS/macOS project folders exist, but `hook/build.dart` has no native build
+  for them; Android, Linux and Windows are the supported targets.
 
 ## 12. Code generation
 
@@ -223,5 +221,5 @@ missing. `prbuild.yml` additionally publishes per-push dev artifacts through
 `actions/upload-artifact`.
 
 Toolchains are pinned in the workflow `env` block and match the README
-prerequisites: Flutter `3.50.0`, Go `1.27.3`. No Rust toolchain is required —
+prerequisites: Flutter `3.50.4`, Go `1.27.5`. No Rust toolchain is required —
 the native layer is Go (backend shared library) and C++ (`ffmpeg_merge`).
