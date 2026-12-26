@@ -7,6 +7,14 @@ import 'package:miru_alpha/miru_core/grpc_failure.dart';
 import 'package:miru_alpha/provider/application_controller_provider.dart';
 import 'package:miru_alpha/ui/core/index.dart';
 
+/// Stack traces line up in a fixed-width font.
+const _traceStyle = TextStyle(
+  fontFamily: 'monospace',
+  fontFamilyFallback: ['Consolas', 'Menlo', 'Courier New'],
+  fontSize: 13,
+  height: 1.45,
+);
+
 class ErrorDisplay extends ConsumerWidget {
   final Object err;
   final StackTrace stack;
@@ -80,7 +88,9 @@ class ErrorDisplay extends ConsumerWidget {
             child: SingleChildScrollView(
               child: Text(
                 errContent,
-                style: TextStyle(color: context.theme.colors.mutedForeground),
+                style: _traceStyle.copyWith(
+                  color: context.theme.colors.mutedForeground,
+                ),
               ),
             ),
           ),
@@ -159,7 +169,9 @@ class ErrorDisplay extends ConsumerWidget {
                   ),
                   child: ConstrainedBox(
                     constraints: const BoxConstraints(maxHeight: 320),
-                    child: SingleChildScrollView(child: Text(errContent)),
+                    child: SingleChildScrollView(
+                      child: Text(errContent, style: _traceStyle),
+                    ),
                   ),
                 ),
               ],

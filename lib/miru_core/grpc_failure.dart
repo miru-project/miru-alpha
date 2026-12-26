@@ -95,8 +95,9 @@ class GrpcFailure {
     if (stackLines.isNotEmpty) {
       b
         ..writeln()
-        ..writeln('--- miru-core stack ---')
-        ..writeln(stackLines.join('\n'));
+        ..writeln('--- stack trace ---')
+        // A tab is drawn as one narrow space.
+        ..writeln(stackLines.join('\n').replaceAll('\t', '    '));
     }
     return b.toString();
   }
