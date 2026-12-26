@@ -13,8 +13,8 @@ concurrency:
   cancel-in-progress: false
 
 env:
-  FLUTTER_VERSION: "3.50.0"
-  GO_VERSION: "1.27.3"
+  FLUTTER_VERSION: "3.50.4"
+  GO_VERSION: "1.27.5"
 
 jobs:
   prepare:
