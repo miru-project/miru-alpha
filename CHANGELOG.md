@@ -3,12 +3,7 @@
 All notable changes to this project will be documented in this file.
 
 
-## Unreleased
-
-### Other Changes
-- Add bump target for version-bump commits (make)
-- Bump version to 2.0.3-alpha
-## 2.0.3-alpha - 2026-11-14
+## 2.0.6-alpha - 2026-12-26
 
 ### Bug Fixes
 - Prevent CI overwrite (CI/release)
@@ -24,18 +19,161 @@ All notable changes to this project will be documented in this file.
 - Two-phase pop for the toggle glyph, not a path morph (sidebar)
 - Give the re-created tag a CI identity, not just the commit (release)
 - Stop build-job uploads from wiping the release notes (release)
+- Use flutter 3.50 (CI)
+- Fix the bug that cannot refresh the mobile detail page (mobile/detail)
+- Fix zooming and wrong positioning on infinite scroll (mobile/manga/webtoon)
+- Pick the asset the running build can actually install (update)
+- Card the card size from `sm` to `xs2` for more text allocation and less crowded (mobile/favorites)
+- Reserve the decoded page height so the strip stops reflowing (manga/webtoon)
+- Stable infinite scroll and history resume across chapter flips (manga/webtoon)
+- End the reader session when the watch route is left (manga/webtoon)
+- Value-equality joins, key-matched tags, awaited deletes (favorite)
+- Bound the release body to the tagged range with git-cliff --current (release)
+- Align the hero with the sections below and stabilise its loading state (desktop/home)
+- Write history for the chapter a chain crossing lands on (reader)
+- Restore the compact badge size on tag chips (mobile/detail)
+- Sync reader fakes with prepareHistorySave signature (widgetbook)
+- Give debug builds their own applicationId (android)
+- Decode SAF directory URIs instead of crashing (android)
+- Separate tap from scroll by contact duration, to prevent HUD pop up accidentally (reader)
+- Use chapter wording and a remaining-pages badge on the play CTA (detail)
+- Render the player pane with the mobile layout (setting/player)
+- Live readout and bounded mobile tile (setting/slider)
+- Incorrect usage for the foregroud color (mobile/favorite)
+- Add msvc  and unzip commmand before `flutter-action` (CI/windows)
+- A cap change never resumes a paused download (download)
+- Keep light tints legible and muted text at 4.5:1 (theme)
+- Desktop dialog legibility, alignment and inline sliders (settings)
+- Load the next chapter from its .cbz when it is downloaded (reader)
+- Pressing an episode's download button no longer opens the row (detail)
+- Remove the play glyph from desktop episode tiles (detail)
+- Add the missing text for a failed removal (favorite)
+- Keep the search and tag header from overflowing (favorite)
+- Make removing from Continue Playing undoable (home)
+- Sort global results correctly and tighten the mobile page (search)
+- Repair broken segments instead of failing the conversion (download)
+- End the cast session when leaving the mobile watch page (watch)
+- Run debug and release side by side (core)
+
+### Build
+- Link libmiru_core.so with 16 KiB page alignment (android)
+- Build miru_core via the dart build hook (windows)
+
+### Documentation
+- Unify zh-Hant terminology (readme)
 
 ### Features
 - Smooth horizontal scroll , double tap zoom(unzoom) and image loading progress (mobille/manga)
 - Reader overhaul - scroll-together chapter sheet, scrubber rework, zoom tap fix (watch/manga)
 - Unified shell, hero banner and dashboard overhaul (desktop)
 - Collapsed rail keeps Frequent Extensions as icon rows (sidebar)
+- TMDB movie/show selectable next to AniList (banner)
+- Resume-where-you-left + zoom/HUD fixes on Android touch (reader)
+- Make title and desciption text selectable (mobile/detail)
+- Hide hidden extensions in home rails, feeds and tags (home)
+- Add infinite scroll for manga(tested) and novel (mobile/manga & mobile/novel)
+- Cutomize page indicator with lower left ,lower right , center by drag and drop (mobile/manga)
+- Add book flip animation on the "current reading" episode list (mobile/manga)
+- Seamless desktop self-update applied on next launch (update)
+- Top-level tab, overlaid cards, single service provider (favorite)
+- Rebuild launch dialog with status chip, version delta and technical changelog (update)
+- Subtitle styling controls with ASS conversion and delay (player)
+- Rebuild the desktop search surface with a page-scoped result cache (search)
+- Split the store card and table into their own files (desktop/extension)
+- Icon-only segmented control, search routing, and surface polish (desktop)
+- Mobile content page catalog with loading/error/content states (widgetbook/mobile)
+- Staged failure states with retry, trace, and loading transitions (mobile/detail)
+- Render miru-core gRPC failures with code, cause and stack (ui)
+- Quality-first download sheet with size estimates (mobile/download)
+- Change the app name to `Miru Alpha Debug` when the app stays at debug config (android/debug)
+- Offline reading with cbz streaming and direct page downloads (mobile/manga)
+- Rebuild the download ui as hub, queue, library and offline series (download)
+- Local-resolve guard and grpc test seam (download)
+- Ctrl+shift+d/w layout and chrome toggles, story-only captures (widgetbook)
+- Adaptive leaf icon for android and windows (icon)
+- Download settings section, network-policy gate and value fixes (setting/download)
+- Connect to miru-core over unix domain sockets (client)
+- Pinwheel sheet picker for colour settings, slider tile de-wheeled (setting/mobile)
+- Consolidate list surfaces to latest episode per series (history)
+- Show HTTP/gRPC endpoints and the live gRPC transport (setting/network)
+- AniList-only tracker panel on the core tile pair (detail)
+- Hub screen with entry-keyed slots, queue rows and prefs sheet (download)
+- Hub start order, choose-a-slot sheet and offline series rows (download)
+- Rework the four mobile download pages for touch (download)
+- Forui mobile search, single-source filters and paging (search)
+- Unified section actions, trending source picker, editable Quick Access (home)
+- Draggable group sheet with drop-to-delete and persisted adds (favorite)
+- Page-aware desktop search, forui filter panel, richer global search (search)
+- Desktop favorites page with tags, sort and card actions (favorite)
+- Desktop detail redesign with forui hero, episode grid/list and sticky tracking (detail)
+- Desktop single-source grid, new result tile and synced skeleton (search)
+- Per-episode download state and actions on every episode list (detail)
+- Rebuild the desktop home around resuming (home)
+- Batch download and refresh feedback on desktop (detail)
+- Launcher-style shortcut arranging in Quick Access (home)
+- Snap group chips into place in the group sheet (favorite)
+- Rebuild the mobile page around finding and resuming (history)
+- Two-stage swipe to remove (lists)
+- Context menu instead of action sheets on mobile (ui)
+- Batch editing on mobile (favorite)
+- Fuller menu on Continue Playing cards (home)
+- Show the user's own lists from AniList and TMDB (tracking)
+- Mark saved titles in results and tighten the spacing (search)
+- Readable accent text and shared menu, scroll and sheet fixes (ui)
+- Progress on the tiles and tags that save at once (favorite)
+- Rebuild the mobile page and split it by section (detail)
+- Long-press menu on single-source results (search)
+- Mini player switch and subtitle sliders for the player panel (settings)
+- Mini player, resume button and a touch-sized mobile player (watch)
+- Episode ranges follow the scroll (detail)
+- Track titles on TMDB and keep the state with the detail (tracking)
+- Rework the mobile reader's HUD, chapter list and brightness (reader)
+- Show stack traces in a fixed-width font (ui)
 
 ### Other Changes
 - Extend slide time to 800ms (ui/home)
+- Add bump target for version-bump commits (make)
+- Bump version to 2.0.3-alpha
+- Sync CHANGELOG.md with v2.0.3-alpha
+- Update to flutter 3.50 and `flutter pub upgrade` (flutter&dependencies)
+- 增加繁中簡中翻譯 (readme)
+- Catalog stories for the update flow, real phone frame (widgetbook)
+- Update deps (deps)
+- Bump version to 2.0.4-alpha
+- Update deps
+- Bump miru-core to the UDS transport build (submodule)
+- Regenerate flutter plugin registrants
+- Sync pubspec.lock with the app's connectivity_plus dependency (widgetbook)
+- Bump version to 2.0.5-alpha
+- Search design mockups folder (widgetbook)
+- Drop unused strings and align en/zh keys (i18n)
+- Regenerate the shortcuts provider (home)
+- Regenerate provider hashes
+- Update deps (CI)
+- Bump version to 2.0.6-alpha
 
 ### Refactor
 - Single-session riverpod watch content to prevent OOM (ui/watch)
+- Remove some messy comment (code-comment)
+- Remove the orphaned DomainAppSettings stack (settings)
+- Mobile list without dead or irrelevant rows (settings)
+- One wheel picker for all bottom sheets (ui)
+
+### Styling
+- Reflow untouched files with dart format
+- Apply dart format to files left unformatted in the tree
+- Regroup the sidebar nav and lift header/sidebar text sizes (desktop)
+- Format files and refresh generated hashes
+
+### Tests
+- Add more test on widgetbook for previewing (widget_book)
+- EndSession wipes the window so re-entry reloads fresh (manga/webtoon)
+- Replace the render suite with pure-logic assertions
+- Un-wedge the suite, share the fakes, drop duplicate cases (download)
+- Table-drive the per-media-type provider cases (download)
+
+### Dev
+- Adding flag for noising loggin (logging)
 ## 2.0.2-alpha - 2026-10-31
 
 ### Bug Fixes
@@ -68,16 +206,12 @@ All notable changes to this project will be documented in this file.
 ## 2.0.1-alpha+100002 - 2026-10-15
 
 ### Bug Fixes
+- Migrate from flutter_in_app_webview to webview_all (CI)
+- Shrink-wrap desktop detail action buttons (ui)
 - Drive pubspec from the tag instead of guarding against it (ci)
-## 2.0.1-alpha1 - 2026-10-15
 
 ### CI
 - Automate versioning and changelog generation (release)
-## 2.0.1-alpha - 2026-10-15
-
-### Bug Fixes
-- Migrate from flutter_in_app_webview to webview_all (CI)
-- Shrink-wrap desktop detail action buttons (ui)
 ## 2.0.0-alpha1 - 2026-05-02
 
 ### Bug Fixes
