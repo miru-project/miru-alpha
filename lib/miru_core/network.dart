@@ -130,7 +130,7 @@ class MiruCoreEndpoint {
     }
 
     Map<String, String>? headers;
-    if (p.hasHeaders()) {
+    if (p.headers.isNotEmpty) {
       try {
         final decoded = jsonDecode(p.headers);
         if (decoded is Map) {

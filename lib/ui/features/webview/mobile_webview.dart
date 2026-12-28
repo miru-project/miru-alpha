@@ -30,7 +30,6 @@ class _MobileWebViewPageState extends ConsumerState<MobileWebViewPage> {
   Future<void> _setCookie() async {
     final cookies = await cookieManager.getCookies(domain: loadUri);
     final cookieString = cookies.map((e) => '${e.name}=${e.value}').join(';');
-    debugPrint('$websiteUri $cookieString');
     MiruCoreEndpoint.setCookie(cookieString, loadUri.toString());
   }
 

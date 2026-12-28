@@ -252,13 +252,9 @@ class _App extends ConsumerState<App> with WidgetsBindingObserver {
         'platforms': ['windows', 'linux', 'macos', 'android', 'ios'],
         'video.decoders': ['D3D11', 'NVDEC', 'FFmpeg'],
         'player': {'buffer': '2000+600000'},
-        // mdk's own verbosity: 'all' (fvp's default) emits a per-frame
-        // "VideoFrame@… to be destroyed is not rendered" FINEST line while a
-        // hidden surface plays — ~15 lines/s into miru.log. 'info' drops the
-        // FINE/FINEST flood (per-frame, demuxer, FFmpeg hls chatter) and keeps
-        // only INFO+ milestones. fvp applies the 'global' options AFTER its
-        // own hardcoded log:"all", so this wins.
-        'global': {'log': 'info'},
+        // mdk's own verbosity: fvp's default 'all' logs every frame, 'info'
+        // every buffering step. Applied after fvp's own log:"all", so it wins.
+        'global': {'log': 'warning'},
       },
     );
 
@@ -302,6 +298,13 @@ class _App extends ConsumerState<App> with WidgetsBindingObserver {
     } else {
       logger.info('Unknown data type received: $data');
     }
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    // Background: the system may kill the app without notice
+    if (state != AppLifecycleState.resumed) MiruLog.flush();
+    super.didChangeAppLifecycleState(state);
   }
 
   @override

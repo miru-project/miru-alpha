@@ -13,6 +13,7 @@ import 'package:share_plus/share_plus.dart';
 /// On desktop a save dialog is presented via [FilePicker]; on mobile the
 /// system share sheet is used instead.
 Future<void> exportLogFile(String name, String sourcePath) async {
+  MiruLog.flush();
   final file = File(sourcePath);
   if (!file.existsSync()) {
     showSimpleToast('settings.logging.file_missing'.i18n);
@@ -71,6 +72,7 @@ Future<void> exportCrashLog() =>
 
 /// bundle every available log into a single file and export it
 Future<void> exportAllLogs() async {
+  MiruLog.flush();
   final files = MiruLog.availableLogFiles();
   if (files.isEmpty) {
     showSimpleToast('settings.logging.file_missing'.i18n);

@@ -1,3 +1,4 @@
+import 'dart:convert';
 import 'dart:io';
 import 'dart:isolate';
 
@@ -6,6 +7,7 @@ import 'package:logging/logging.dart';
 import 'package:path/path.dart' as path;
 
 import '../store/storage_index.dart';
+import 'log_file.dart';
 
 final logger = Logger('Miru_alpha');
 
@@ -55,22 +57,36 @@ class MiruLog {
   );
   static bool hasInit = false;
 
+  static const _level = kReaderDiagnostics ? Level.FINE : Level.INFO;
+
   // Write log to the dir that contains the executable file
   static void defaultError(Object error, StackTrace stack) {
     File(defaultLogFilePath)
         .writeAsStringSync('${error.toString()}\n${stack.toString()}');
   }
 
+  static final _file = LogFile(logFilePath);
+
   static void _recordLog(LogRecord record) {
     try {
-      final log =
-          '${record.loggerName} ${record.level.name} ${record.time}: ${record.message} ${record.error ?? ''} ${record.stackTrace ?? ''}';
-      debugPrint(log);
-      Future.microtask(() => writeLogToFile(log)).catchError((e, s) {
-        debugPrint('Failed to write log to file: $e');
-        debugPrint(s.toString());
-        defaultError(e, s);
-      });
+      final text = [
+        record.message,
+        ?record.error,
+        ?record.stackTrace,
+      ].join(' ');
+      // Console: everything while developing, problems only in a release
+      if (kDebugMode || record.level >= Level.WARNING) {
+        debugPrint(
+          '${record.loggerName} ${record.level.name}: ${LogFile.slim(text)}',
+        );
+      }
+      if (!(MiruSettings.getSetting<bool>(SettingKey.saveLog) ?? true)) return;
+      final time = record.time.toIso8601String().substring(0, 19);
+      _file.add(
+        '$time ${record.level.name} ${record.loggerName}: ',
+        text,
+        flushNow: record.level >= Level.SEVERE,
+      );
     } catch (e, s) {
       debugPrint('Logging listener error: $e');
       debugPrint(s.toString());
@@ -78,14 +94,23 @@ class MiruLog {
     }
   }
 
+  /// Writes the waiting lines: app goes to the background, log export
+  static void flush() {
+    try {
+      _file.flush();
+    } catch (e) {
+      debugPrint('Failed to write log to file: $e');
+    }
+  }
+
   static void ensureInitialized() {
-    Logger.root.level = Level.ALL;
+    Logger.root.level = _level;
     Logger.root.onRecord.listen(_recordLog);
     hasInit = true;
   }
 
   static void initForIsolate(SendPort sendPort) {
-    Logger.root.level = Level.ALL;
+    Logger.root.level = _level;
     Logger.root.onRecord.listen((record) {
       sendPort.send({
         'level': record.level.name,
@@ -113,11 +138,7 @@ class MiruLog {
           'error: $error\n'
           'stack:\n$stack\n'
           '----------------------------------------\n';
-      File(crashLogFilePath)
-          .writeAsStringSync(entry, mode: FileMode.append, flush: true);
-      if (File(crashLogFilePath).lengthSync() > 1024 * 1024 * 5) {
-        File(crashLogFilePath).deleteSync();
-      }
+      LogFile.append(crashLogFilePath, utf8.encode(redactUrls(entry)));
     } catch (e, s) {
       debugPrint('Failed to record crash: $e');
       debugPrint(s.toString());
@@ -136,16 +157,5 @@ class MiruLog {
       for (final e in candidates.entries)
         if (File(e.value).existsSync()) (name: e.key, path: e.value),
     ];
-  }
-
-  static void writeLogToFile(String log) {
-    if (!(MiruSettings.getSetting<bool>(SettingKey.saveLog) ?? true)) {
-      return;
-    }
-    final file = File(logFilePath);
-    file.writeAsStringSync('$log\n', mode: FileMode.append);
-    if (file.lengthSync() > 1024 * 1024 * 10) {
-      file.deleteSync();
-    }
   }
 }
