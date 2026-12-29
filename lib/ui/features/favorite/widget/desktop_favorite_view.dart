@@ -611,8 +611,8 @@ class FavoriteDesktopTile extends HookConsumerWidget {
                               left: 0,
                               right: 0,
                               bottom: 0,
-                              child: Tooltip(
-                                message: a.progressLabel,
+                              child: FTooltip(
+                                tipBuilder: (_, _) => Text(a.progressLabel),
                                 child: _ProgressBar(
                                   value: (a.progress / a.total).clamp(0.0, 1.0),
                                 ),

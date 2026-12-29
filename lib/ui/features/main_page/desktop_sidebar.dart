@@ -1,4 +1,3 @@
-import 'package:material_ui/material_ui.dart' show Tooltip;
 import 'package:flutter/widgets.dart';
 import 'package:forui/forui.dart';
 import 'package:go_router/go_router.dart';
@@ -448,11 +447,14 @@ class _CollapsedRail extends ConsumerWidget {
         for (final (i, item) in sidebarNavItems.indexed)
           Padding(
             padding: const EdgeInsets.symmetric(vertical: 2),
-            child: Tooltip(
-              message: item.text.i18n,
+            child: FTooltip(
+              tipAnchor: .centerLeft,
+              childAnchor: .centerRight,
+              tipBuilder: (_, _) => Text(item.text.i18n),
               child: FButton.icon(
                 variant: selected == i ? .secondary : .ghost,
                 size: .sm,
+                semanticsLabel: item.text.i18n,
                 onPress: item.page != null
                     ? () => context.go(item.page!)
                     : null,
@@ -472,11 +474,14 @@ class _CollapsedRail extends ConsumerWidget {
           for (final (meta, _) in frequent)
             Padding(
               padding: const EdgeInsets.symmetric(vertical: 2),
-              child: Tooltip(
-                message: meta.name,
+              child: FTooltip(
+                tipAnchor: .centerLeft,
+                childAnchor: .centerRight,
+                tipBuilder: (_, _) => Text(meta.name),
                 child: FButton.icon(
                   variant: .ghost,
                   size: .sm,
+                  semanticsLabel: meta.name,
                   onPress: () => context.push(
                     '/search/single',
                     extra: SearchPageParam(meta: meta),
@@ -489,46 +494,52 @@ class _CollapsedRail extends ConsumerWidget {
         const Spacer(),
         Padding(
           padding: const EdgeInsets.only(bottom: 10),
-          child: Tooltip(
-            message: 'common.webdav'.i18n,
-            child: GestureDetector(
-              onTap: () => iconsMessageToast(
-                title: 'common.wip'.i18n,
-                icon: FLucideIcons.construction,
-              ),
-              child: Stack(
-                clipBehavior: Clip.none,
-                children: [
-                  Container(
-                    width: 28,
-                    height: 28,
-                    decoration: BoxDecoration(
-                      color: colors.muted.withAlpha(120),
-                      borderRadius: BorderRadius.circular(6),
-                    ),
-                    alignment: Alignment.center,
-                    child: Icon(
-                      FLucideIcons.cloud,
-                      size: 15,
-                      color: colors.mutedForeground,
-                    ),
-                  ),
-                  Positioned(
-                    top: -3,
-                    right: -3,
-                    child: Container(
-                      width: 9,
-                      height: 9,
+          child: FTooltip(
+            tipAnchor: .centerLeft,
+            childAnchor: .centerRight,
+            tipBuilder: (_, _) => Text('common.webdav'.i18n),
+            child: Semantics(
+              button: true,
+              label: 'common.webdav'.i18n,
+              child: GestureDetector(
+                onTap: () => iconsMessageToast(
+                  title: 'common.wip'.i18n,
+                  icon: FLucideIcons.construction,
+                ),
+                child: Stack(
+                  clipBehavior: Clip.none,
+                  children: [
+                    Container(
+                      width: 28,
+                      height: 28,
                       decoration: BoxDecoration(
-                        shape: BoxShape.circle,
-                        color: kSidebarEmerald,
-                        border: Border.fromBorderSide(
-                          BorderSide(color: colors.background, width: 1.5),
+                        color: colors.muted.withAlpha(120),
+                        borderRadius: BorderRadius.circular(6),
+                      ),
+                      alignment: Alignment.center,
+                      child: Icon(
+                        FLucideIcons.cloud,
+                        size: 15,
+                        color: colors.mutedForeground,
+                      ),
+                    ),
+                    Positioned(
+                      top: -3,
+                      right: -3,
+                      child: Container(
+                        width: 9,
+                        height: 9,
+                        decoration: BoxDecoration(
+                          shape: BoxShape.circle,
+                          color: kSidebarEmerald,
+                          border: Border.fromBorderSide(
+                            BorderSide(color: colors.background, width: 1.5),
+                          ),
                         ),
                       ),
                     ),
-                  ),
-                ],
+                  ],
+                ),
               ),
             ),
           ),

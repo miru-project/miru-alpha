@@ -28,18 +28,26 @@ class DesktopLibraryHeader extends StatelessWidget {
     final t = context.theme;
     return Row(
       children: [
-        Text(
-          title,
-          style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 28),
+        Flexible(
+          child: Text(
+            title,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 28),
+          ),
         ),
         const SizedBox(width: 12),
-        Padding(
-          padding: const EdgeInsets.only(top: 6),
-          child: Text(
-            count ?? '',
-            style: t.typography.body.sm.copyWith(
-              color: t.colors.mutedForeground,
-              fontFeatures: const [FontFeature.tabularFigures()],
+        Flexible(
+          child: Padding(
+            padding: const EdgeInsets.only(top: 6),
+            child: Text(
+              count ?? '',
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: t.typography.body.sm.copyWith(
+                color: t.colors.mutedForeground,
+                fontFeatures: const [FontFeature.tabularFigures()],
+              ),
             ),
           ),
         ),
@@ -244,8 +252,8 @@ class DesktopCoverMenuButton extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Tooltip(
-      message: 'favorite.more_actions'.i18n,
+    return FTooltip(
+      tipBuilder: (_, _) => Text('favorite.more_actions'.i18n),
       child: FTappable(
         onPress: onPress,
         semanticsLabel: 'favorite.more_actions'.i18n,

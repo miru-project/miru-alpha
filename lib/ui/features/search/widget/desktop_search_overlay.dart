@@ -162,9 +162,8 @@ class SearchTrigger extends HookConsumerWidget {
       onPress: activate,
       builder: (context, states, _) => body(states),
     );
-    return Tooltip(
-      message: '$hint ($shortcut)',
-      waitDuration: const Duration(milliseconds: 600),
+    return FTooltip(
+      tipBuilder: (_, _) => Text('$hint ($shortcut)'),
       child: trigger,
     );
   }
