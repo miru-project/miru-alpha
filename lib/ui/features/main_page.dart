@@ -51,7 +51,7 @@ class NavItem {
 }
 
 /// Header context slot rule: one format switcher scopes the library pages
-/// (home, History, Favorites) — never Settings, Extension, Tracking or a
+/// (home, History, Favorites, Downloads) — never Settings, Extension, Tracking or a
 /// page below these. Pure so the contract is unit-testable like
 /// [sidebarIndexForLocation].
 bool headerShowsFormatPills(String location) => const {
@@ -59,6 +59,10 @@ bool headerShowsFormatPills(String location) => const {
   '/home',
   '/home/history',
   '/home/favorite',
+  '/home/download',
+  '/home/download/queue',
+  '/home/download/library',
+  '/home/download/library/series',
 }.contains(Uri.parse(location).path);
 
 /// The unified 44px header (refined desktop mock): brand + Desktop tag, the

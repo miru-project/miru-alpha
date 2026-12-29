@@ -1,5 +1,6 @@
 import 'dart:io';
 
+import 'package:hooks_riverpod/hooks_riverpod.dart';
 import 'package:miru_alpha/miru_core/event_service.dart';
 import 'package:miru_alpha/miru_core/network.dart';
 import 'package:miru_alpha/miru_core/proto/proto.dart' as proto;
@@ -41,10 +42,25 @@ class DownloadSizeIndex {
 
 @Riverpod(keepAlive: true)
 class DownloadSizesNotifier extends _$DownloadSizesNotifier {
+  /// Found covers, kept across builds.
+  final _covers = <String, String>{};
+
   @override
   Future<DownloadSizeIndex> build() async {
-    final state = ref.watch(downloadProvider).value;
-    final history = state?.history ?? const <proto.Download>[];
+    // Rows and titles only: a progress tick changes neither, and each build
+    // stats files and asks the DB for covers.
+    final (history, live) = ref.watch(
+      downloadProvider.select((s) {
+        final state = s.value;
+        return (
+          state?.history ?? const <proto.Download>[],
+          {
+            for (final t in state?.active ?? const <proto.DownloadProgress>[])
+              if (t.detailUrl.isNotEmpty) '${t.package}|${t.detailUrl}',
+          }.join('\n'),
+        );
+      }),
+    );
 
     // The installed-extension snapshot the core pushes: the display name of
     // a download's source is the extension's NAME, not its package id.
@@ -66,8 +82,9 @@ class DownloadSizesNotifier extends _$DownloadSizesNotifier {
     final detailUrlRows = <(String, String)>[
       for (final d in history)
         if (d.detailUrl.isNotEmpty) (d.package, d.detailUrl),
-      for (final t in (state?.active ?? const <proto.DownloadProgress>[]))
-        if (t.detailUrl.isNotEmpty) (t.package, t.detailUrl),
+      for (final key in live.split('\n'))
+        if (key.indexOf('|') case final cut when cut > 0)
+          (key.substring(0, cut), key.substring(cut + 1)),
     ];
     final seenGroups = <String>{};
     for (final (package, url) in detailUrlRows) {
@@ -82,6 +99,8 @@ class DownloadSizesNotifier extends _$DownloadSizesNotifier {
     // missing detail row just means the placeholder tile stays.
     final detailResults = await Future.wait(
       missingDetailRows.map(((String, String) key) async {
+        final known = _covers['${key.$1}|${key.$2}'];
+        if (known != null) return MapEntry('${key.$1}|${key.$2}', known);
         try {
           final detail = await _dbDetail(key.$1, key.$2);
           return MapEntry('${key.$1}|${key.$2}', detail?.cover ?? '');
@@ -91,7 +110,9 @@ class DownloadSizesNotifier extends _$DownloadSizesNotifier {
       }),
     );
     for (final entry in detailResults) {
-      if (entry.value.isNotEmpty) covers[entry.key] = entry.value;
+      if (entry.value.isNotEmpty) {
+        covers[entry.key] = _covers[entry.key] = entry.value;
+      }
     }
 
     await Future.wait(

@@ -8,6 +8,7 @@ library;
 
 import 'package:widgetbook/widgetbook.dart';
 
+import 'desktop_downloads_use_cases.dart';
 import 'downloads_hub_use_cases.dart';
 import 'full_queue_use_cases.dart';
 import 'offline_library_use_cases.dart';
@@ -17,6 +18,7 @@ WidgetbookFolder buildDownloadsFolder() {
   return WidgetbookFolder(
     name: 'Downloads screens',
     children: [
+      buildDesktopDownloadsComponent(),
       buildDownloadsHubComponent(),
       buildFullQueueComponent(),
       buildOfflineLibraryComponent(),

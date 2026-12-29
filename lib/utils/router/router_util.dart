@@ -1,6 +1,7 @@
 import 'package:logging/logging.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:go_router/go_router.dart';
+import 'package:miru_alpha/ui/features/download/desktop/desktop_downloads_page.dart';
 import 'package:miru_alpha/ui/features/download/widget/mobile_finish_download.dart';
 import 'package:miru_alpha/ui/features/extension_settings/extension_settings.dart';
 import 'package:miru_alpha/ui/features/license/license_page.dart';
@@ -23,7 +24,6 @@ import 'package:miru_alpha/ui/features/favorite/views/favorite_view.dart';
 import 'package:miru_alpha/ui/features/history/views/history_view.dart';
 import 'package:miru_alpha/ui/features/search/mobile_search_input_page.dart';
 import 'package:miru_alpha/ui/features/search/search.dart';
-import 'package:miru_alpha/ui/features/download/widget/desktop_finish_download.dart';
 import 'package:miru_alpha/ui/features/download/views/downloads_hub_host.dart';
 import 'package:miru_alpha/ui/features/download/views/full_queue_view.dart';
 import 'package:miru_alpha/ui/features/download/views/full_queue_host.dart';
@@ -199,7 +199,11 @@ class RouterUtil {
                     path: 'download',
                     pageBuilder: (context, state) => noTransitionPage(
                       state: state,
-                      child: const DownloadsHubHost(),
+                      child: DeviceUtil.deviceWidget(
+                        context: context,
+                        desktop: const DesktopDownloadsPage(),
+                        mobile: const DownloadsHubHost(),
+                      ),
                     ),
                     routes: [
                       GoRoute(
@@ -208,7 +212,7 @@ class RouterUtil {
                           state: state,
                           child: DeviceUtil.deviceWidget(
                             context: context,
-                            desktop: const DesktopFinishedDownloadSection(),
+                            desktop: const DesktopDownloadsPage(tab: .saved),
                             mobile: MobileFinishedDownloadSection(),
                           ),
                         ),
@@ -217,21 +221,34 @@ class RouterUtil {
                         path: 'queue',
                         pageBuilder: (context, state) => noTransitionPage(
                           state: state,
-                          child: FullQueueHost(
-                            // The hub's attention banner deep-links to
-                            // `?tab=attention`, so the user lands on the
-                            // failed downloads the banner is talking
-                            // about instead of the queue's default "All"
-                            // tab and having to find them.
-                            initialTab:
-                                state.uri.queryParameters['tab'] == 'attention'
-                                ? QueueTab.attention
-                                : QueueTab.all,
-                            // The hub's slot-card backlog figure deep-links
-                            // here with `?scrollTo=<batchId>`; the queue
-                            // opens already positioned at that batch.
-                            initialScrollTo:
-                                state.uri.queryParameters['scrollTo'],
+                          child: DeviceUtil.deviceWidget(
+                            context: context,
+                            desktop: DesktopDownloadsPage(
+                              tab: .queue,
+                              filter:
+                                  state.uri.queryParameters['tab'] ==
+                                      'attention'
+                                  ? .failed
+                                  : null,
+                              entry: state.uri.queryParameters['scrollTo'],
+                            ),
+                            mobile: FullQueueHost(
+                              // The hub's attention banner deep-links to
+                              // `?tab=attention`, so the user lands on the
+                              // failed downloads the banner is talking
+                              // about instead of the queue's default "All"
+                              // tab and having to find them.
+                              initialTab:
+                                  state.uri.queryParameters['tab'] ==
+                                      'attention'
+                                  ? QueueTab.attention
+                                  : QueueTab.all,
+                              // The hub's slot-card backlog figure deep-links
+                              // here with `?scrollTo=<batchId>`; the queue
+                              // opens already positioned at that batch.
+                              initialScrollTo:
+                                  state.uri.queryParameters['scrollTo'],
+                            ),
                           ),
                         ),
                       ),
@@ -241,7 +258,7 @@ class RouterUtil {
                           state: state,
                           child: DeviceUtil.deviceWidget(
                             context: context,
-                            desktop: const DesktopFinishedDownloadSection(),
+                            desktop: const DesktopDownloadsPage(tab: .saved),
                             mobile: const OfflineLibraryHost(),
                           ),
                         ),
@@ -252,7 +269,11 @@ class RouterUtil {
                               state: state,
                               child: DeviceUtil.deviceWidget(
                                 context: context,
-                                desktop: const DesktopFinishedDownloadSection(),
+                                desktop: DesktopDownloadsPage(
+                                  tab: .saved,
+                                  entry:
+                                      '${state.uri.queryParameters['package']}|${state.uri.queryParameters['detailUrl']}',
+                                ),
                                 mobile: OfflineSeriesHost(
                                   package:
                                       state.uri.queryParameters['package'] ??

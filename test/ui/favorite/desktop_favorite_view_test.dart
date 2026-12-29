@@ -362,6 +362,9 @@ void main() {
       '/home?x=1',
       '/home/history',
       '/home/favorite?type=manga',
+      '/home/download',
+      '/home/download/queue?tab=attention',
+      '/home/download/library/series?package=a',
     ]) {
       expect(headerShowsFormatPills(on), isTrue, reason: on);
     }

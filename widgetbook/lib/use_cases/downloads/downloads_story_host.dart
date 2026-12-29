@@ -80,6 +80,15 @@ class FakeDownloadNotifier extends DownloadNotifier {
   }) async => true;
 
   @override
+  Future<void> removeHistoryEntries(
+    List<proto.Download> rows, {
+    required bool deleteFiles,
+  }) async {}
+
+  @override
+  Future<void> retryFailedTask(proto.DownloadProgress task) async {}
+
+  @override
   Future<void> requeueDownload({
     required String url,
     required String package,
@@ -140,11 +149,7 @@ class DownloadsHost extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return _DownloadsRouterScope(
-      state: state,
-      sizes: sizes,
-      child: child,
-    );
+    return _DownloadsRouterScope(state: state, sizes: sizes, child: child);
   }
 }
 
@@ -177,9 +182,7 @@ class _DownloadsRouterScopeState extends State<_DownloadsRouterScope> {
     // Only the DATA is overridden. The screens, their providers and their
     // adapters are the app's own.
     overrides: [
-      downloadProvider.overrideWith(
-        () => FakeDownloadNotifier(widget.state()),
-      ),
+      downloadProvider.overrideWith(() => FakeDownloadNotifier(widget.state())),
       downloadSizesProvider.overrideWith(
         () => FakeDownloadSizesNotifier(widget.sizes()),
       ),

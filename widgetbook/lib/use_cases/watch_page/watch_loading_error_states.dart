@@ -466,6 +466,6 @@ class _FakeErrorVideoPlayer extends VideoPlayerNotifier {
   }
 
   @override
-  Future<void> changeVideoQuality(String url) async =>
+  Future<void> changeVideoQuality(String url, {bool fromStart = false}) async =>
       state = state.copyWith(clearPlayerError: true);
 }

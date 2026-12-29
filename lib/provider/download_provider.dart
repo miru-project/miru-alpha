@@ -573,12 +573,22 @@ class DownloadNotifier extends _$DownloadNotifier {
     try {
       final currentState = state.value;
       if (currentState == null) return;
-      final page = await fetchHistoryPage(1);
+      // every page already shown: a refresh must not shrink the list
+      final rows = <proto.Download>[];
+      var number = 0;
+      var more = true;
+      while (more && (number == 0 || number < currentState.page)) {
+        final page = await fetchHistoryPage(++number);
+        rows.addAll(page.downloads);
+        more = page.hasMore;
+      }
+      final latest = state.value;
+      if (!ref.mounted || latest == null) return;
       state = AsyncData(
-        currentState.copyWith(
-          history: page.downloads,
-          page: 1,
-          hasMore: page.hasMore,
+        latest.copyWith(
+          history: rows,
+          page: number,
+          hasMore: more,
           isLoadingMoreHistory: false,
         ),
       );
@@ -638,6 +648,29 @@ class DownloadNotifier extends _$DownloadNotifier {
     proto.Download download, {
     required bool deleteFile,
   }) async {
+    final removed = await _removeRecord(download, deleteFile: deleteFile);
+    if (removed) await _refreshHistory();
+    return removed;
+  }
+
+  /// Many at once, one list refresh. A file already gone is no failure.
+  Future<void> removeHistoryEntries(
+    List<proto.Download> rows, {
+    required bool deleteFiles,
+  }) async {
+    for (final row in rows) {
+      await _removeRecord(
+        row,
+        deleteFile: deleteFiles && DownloadUtils.existsOnDisk(row.savePath),
+      );
+    }
+    await _refreshHistory();
+  }
+
+  Future<bool> _removeRecord(
+    proto.Download download, {
+    required bool deleteFile,
+  }) async {
     if (deleteFile) {
       final removed = await DownloadUtils.deleteSavedFile(download.savePath);
       if (!removed) {
@@ -659,8 +692,6 @@ class DownloadNotifier extends _$DownloadNotifier {
       );
       return false;
     }
-
-    await _refreshHistory();
     return true;
   }
 

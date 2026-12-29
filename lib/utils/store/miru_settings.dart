@@ -176,6 +176,7 @@ class MiruSettings {
     SettingKey.pinnedFilters: '{}',
     SettingKey.detailEpisodeLayout: 'grid',
     SettingKey.historyLayout: 'list',
+    SettingKey.downloadsSplit: '0.6',
     SettingKey.detailNewestFirst: 'false',
     SettingKey.showPageNumber: "false",
     SettingKey.novelReadingMode: "webToon",
@@ -584,6 +585,8 @@ class SettingKey {
   static const detailEpisodeLayout = 'DetailEpisodeLayout';
   // Mobile History layout: 'list' (default) or 'grid'.
   static const historyLayout = 'HistoryLayout';
+  // Desktop Downloads: the list's share of the width beside an open title.
+  static const downloadsSplit = 'DownloadsSplit';
   // Mobile detail: last episode first.
   static const detailNewestFirst = 'DetailNewestFirst';
 }
