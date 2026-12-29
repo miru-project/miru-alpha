@@ -69,7 +69,7 @@ class MiruMangaViewPort extends ConsumerWidget {
     // `reader.open(urls:)`, now living in the anchor segment.
     final urls =
         data?.urls ??
-        (state.segments.isNotEmpty ? state.segments.first.items : null) ??
+        state.segments.elementAtOrNull(state.trackedSegmentIndex)?.items ??
         const <String>[];
     final gap = state.pageGap.toDouble();
 
@@ -80,6 +80,7 @@ class MiruMangaViewPort extends ConsumerWidget {
         gap: gap,
         reverse: state.readMode == MangaReadMode.rightToLeft,
         pageController: reader.pageController,
+        pendingJump: reader.pendingJumpSlot,
         onPageChanged: reader.setPageNumber,
         onStep: reader.stepPage,
         onTapCenter: onTapCenter,
@@ -144,6 +145,7 @@ class _PagedPages extends HookConsumerWidget {
     required this.gap,
     required this.reverse,
     required this.pageController,
+    required this.pendingJump,
     required this.onPageChanged,
     required this.onStep,
     required this.onTapCenter,
@@ -160,6 +162,10 @@ class _PagedPages extends HookConsumerWidget {
 
   final bool reverse;
   final PageController pageController;
+
+  /// Set when a session opens: this canvas starts on page one, or still sits
+  /// on the page of the chapter before.
+  final ValueNotifier<int?> pendingJump;
   final ValueChanged<int> onPageChanged;
   final ValueChanged<int> onStep;
   final VoidCallback onTapCenter;
@@ -173,6 +179,16 @@ class _PagedPages extends HookConsumerWidget {
     // The page turn resets the magnification, so the surface needs a handle on
     // the zoom; there is nothing else stateful here to justify a State class.
     final pageZoom = useMemoized(ReaderZoomController.new, const []);
+    if (pendingJump.value != null && urls.isNotEmpty) {
+      pendingJump.value = null;
+      final page = state.itemPosition;
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (!context.mounted || !pageController.hasClients) return;
+        if (pageController.page?.round() != page) {
+          pageController.jumpToPage(page);
+        }
+      });
+    }
     return Padding(
       padding: EdgeInsets.symmetric(vertical: gap),
       child: ReaderZoomSurface(

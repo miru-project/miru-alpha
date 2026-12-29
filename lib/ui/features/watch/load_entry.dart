@@ -13,6 +13,7 @@ import 'package:miru_alpha/ui/features/watch/video_player/widget/player_window.d
 import 'package:miru_alpha/ui/features/watch/widget/title_link.dart';
 import 'package:miru_alpha/provider/application_controller_provider.dart';
 import 'package:miru_alpha/model/index.dart';
+import 'package:miru_alpha/model/watch_result.dart';
 import 'package:miru_alpha/provider/watch/epidsode_provider.dart';
 import 'package:miru_alpha/provider/watch/manga_reader_provider.dart';
 import 'package:miru_alpha/utils/core/device_util.dart';
@@ -40,6 +41,10 @@ class _WatchLoadEntryState extends ConsumerState<WatchLoadEntry> {
   /// touching `ref` (a ref read in dispose throws). The notifier is kept
   /// alive, so this reference stays valid after the route is gone.
   MangaReader? _reader;
+
+  /// The manga chapter shown last. The reader stays up while the next one
+  /// loads, HUD and all.
+  ({WatchResult result, String? url})? _manga;
 
   @override
   void initState() {
@@ -123,11 +128,17 @@ class _WatchLoadEntryState extends ConsumerState<WatchLoadEntry> {
     return Consumer(
       builder: (context, ref, child) {
         final snapshot = ref.watch(watchSessionProvider);
+        if (snapshot.value case final result?
+            when widget.param.type == ExtensionType.manga) {
+          final session = ref.read(watchSessionProvider.notifier);
+          _manga = (result: result, url: session.loadedUrl);
+        }
         return FTheme(
           data: ref.watch(applicationControllerProvider).themeData,
           child: snapshot.when(
             data: (value) {
               final extra = widget.param;
+              if (_manga case final manga?) return _mangaReader(manga, url);
               if (value.data is proto.Download) {
                 final downloadData = value.data as proto.Download;
                 switch (extra.type) {
@@ -138,17 +149,6 @@ class _WatchLoadEntryState extends ConsumerState<WatchLoadEntry> {
                       epProvider: _epProvider,
                       hasOriented: _hasOriented,
                       localPath: downloadData.savePath,
-                    );
-                  case ExtensionType.manga:
-                    // The backend packages the chapter's pages into a .cbz;
-                    // read it into page paths and render them as the anchor
-                    // chapter (local first, the network is never touched).
-                    return MiruMangaReader.local(
-                      name: extra.name,
-                      meta: meta,
-                      epProvider: _epProvider,
-                      localPath: downloadData.savePath,
-                      detailUrl: extra.detailUrl,
                     );
                   default:
                     return MiruNovelReader.local(
@@ -175,18 +175,6 @@ class _WatchLoadEntryState extends ConsumerState<WatchLoadEntry> {
                     epProvider: _epProvider,
                     torrent: watch_data.torrentOf(data),
                     v2watch: value.v2watch,
-                  );
-                case ExtensionType.manga:
-                  final data = watch_data.toMangaWatch(
-                    watch_data.unwrapAll(value.data, extra.type),
-                  );
-                  return MiruMangaReader(
-                    name: extra.name,
-                    value: data,
-                    url: url,
-                    meta: meta,
-                    detailUrl: extra.detailUrl,
-                    epProvider: _epProvider,
                   );
                 default:
                   final data = watch_data.toNovelWatch(
@@ -225,10 +213,38 @@ class _WatchLoadEntryState extends ConsumerState<WatchLoadEntry> {
                 child: ErrorDisplay.grpc(err: error, stack: trace),
               ),
             ),
-            loading: () => const Center(child: FCircularProgress()),
+            loading: () => switch (_manga) {
+              final manga? => _mangaReader(manga, url),
+              null => const Center(child: FCircularProgress()),
+            },
           ),
         );
       },
+    );
+  }
+
+  Widget _mangaReader(({WatchResult result, String? url}) manga, String url) {
+    final WatchParams(:name, :meta, :detailUrl, :type) = widget.param;
+    final data = manga.result.data;
+    if (data is proto.Download) {
+      // the chapter's pages, packed into a .cbz: the network is never touched
+      return MiruMangaReader.local(
+        name: name,
+        meta: meta,
+        epProvider: _epProvider,
+        localPath: data.savePath,
+        detailUrl: detailUrl,
+        loadedUrl: manga.url,
+      );
+    }
+    return MiruMangaReader(
+      name: name,
+      value: watch_data.toMangaWatch(watch_data.unwrapAll(data, type)),
+      url: url,
+      meta: meta,
+      detailUrl: detailUrl,
+      epProvider: _epProvider,
+      loadedUrl: manga.url,
     );
   }
 }

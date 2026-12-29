@@ -40,6 +40,11 @@ class WatchSession extends _$WatchSession {
   ExtensionMeta? _meta;
   String? _mirrorUrl;
 
+  /// Watch url the data in [state] belongs to: right after a switch it is
+  /// still the chapter before. Null = nothing loaded.
+  String? get loadedUrl => _loadedUrl;
+  String? _loadedUrl;
+
   /// Bumped per fetch; a stale completion never overwrites a newer one.
   int _fetchToken = 0;
 
@@ -50,6 +55,7 @@ class WatchSession extends _$WatchSession {
       _detailUrl = null;
       _meta = null;
       _mirrorUrl = null;
+      _loadedUrl = null;
     });
     return const AsyncLoading();
   }
@@ -84,6 +90,7 @@ class WatchSession extends _$WatchSession {
     // is mounted at all.
     final cached = WatchChapterCache.peek(watchUrl, mirrorUrl: _mirrorUrl);
     if (cached != null) {
+      _loadedUrl = watchUrl;
       state = AsyncData(cached);
       return;
     }
@@ -96,6 +103,7 @@ class WatchSession extends _$WatchSession {
         mirrorUrl: _mirrorUrl,
       );
       if (token != _fetchToken) return;
+      _loadedUrl = watchUrl;
       state = AsyncData(result);
     } catch (error, stack) {
       if (token != _fetchToken) return;

@@ -99,6 +99,20 @@ class MangaReaderState {
   /// position stream attributes pages to.
   final int trackedSegmentIndex;
 
+  /// Episode group [segments] come from.
+  final int groupIndex;
+
+  /// Whether the canvas can show [episode] of [group] as it stands: any loaded
+  /// chapter of the webtoon window, only the open one on a paged canvas.
+  bool holds(int group, int episode) =>
+      group == groupIndex &&
+      segments.indexed.any(
+        (at) =>
+            at.$2.episodeIndex == episode &&
+            (at.$2.items?.isNotEmpty ?? false) &&
+            (at.$1 == trackedSegmentIndex || readMode == MangaReadMode.webToon),
+      );
+
   /// Bookmarked episodes, keyed `"<groupIndex>:<episodeIndex>"`.
   ///
   /// The reference's chapter list marks the open chapter and bookmarks it from
@@ -133,6 +147,7 @@ class MangaReaderState {
     this.bookmarks = const <String>{},
     this.segments = const <ChapterSegment<String>>[],
     this.trackedSegmentIndex = 0,
+    this.groupIndex = 0,
   });
 
   MangaReaderState copyWith({
@@ -152,6 +167,7 @@ class MangaReaderState {
     Set<String>? bookmarks,
     List<ChapterSegment<String>>? segments,
     int? trackedSegmentIndex,
+    int? groupIndex,
   }) {
     return MangaReaderState(
       totalPage: totalPage ?? this.totalPage,
@@ -170,6 +186,7 @@ class MangaReaderState {
       bookmarks: bookmarks ?? this.bookmarks,
       segments: segments ?? this.segments,
       trackedSegmentIndex: trackedSegmentIndex ?? this.trackedSegmentIndex,
+      groupIndex: groupIndex ?? this.groupIndex,
     );
   }
 }
@@ -238,7 +255,7 @@ class MangaReader extends _$MangaReader {
   /// Detail URL of the open series; required for adjacent-chapter fetches.
   String? _detailUrl;
 
-  int _groupIndex = 0;
+  int get _groupIndex => state.groupIndex;
 
   /// Invoked with (groupIndex, episodeIndex) when the infinite window flips
   /// the tracked chapter to another one mid-session.
@@ -440,7 +457,8 @@ class MangaReader extends _$MangaReader {
   ///
   /// Re-opening the episode that is already open is a no-op — a refetch of the
   /// same chapter must not throw the reader back to page one. A different
-  /// episode starts a fresh session: position and HUD reset, the display
+  /// episode starts a fresh session: position reset (the HUD stays as it is for
+  /// the next press), the display
   /// preferences re-read from the store (they are persisted, so this only
   /// re-syncs them).
   void open({
@@ -518,7 +536,7 @@ class MangaReader extends _$MangaReader {
     // first open carries totalPage 0; when the page list arrives the shell
     // re-runs its open effect, and the guard here MUST let that re-open
     // replace the empty anchor instead of parking the reader on 0/0 forever.
-    if (ref.mounted && state.segments.isNotEmpty) {
+    if (ref.mounted && state.holds(groupIndex, episodeIndex)) {
       final existingIndex = state.segments.indexWhere(
         (s) => s.episodeIndex == episodeIndex,
       );
@@ -561,7 +579,6 @@ class MangaReader extends _$MangaReader {
     _sessionId++;
     _readerMoved = false;
 
-    _groupIndex = groupIndex;
     _episodes = List<ExtensionEpisode>.unmodifiable(episodes);
     _meta = meta;
     _detailUrl = detailUrl;
@@ -597,8 +614,13 @@ class MangaReader extends _$MangaReader {
       items: anchorUrls,
     );
 
-    final session = _sessionState(totalPage: anchorTotal)
-        .copyWith(segments: [anchor], trackedSegmentIndex: 0);
+    // a switch from the HUD leaves it up, for the next press
+    final session = _sessionState(totalPage: anchorTotal).copyWith(
+      groupIndex: groupIndex,
+      segments: [anchor],
+      trackedSegmentIndex: 0,
+      hudVisible: state.segments.isNotEmpty && state.hudVisible,
+    );
     // Seed the backward-hysteresis anchor at the resume position so resumes
     // do not suppress attribution above it. The list re-anchors relative to
     // the resume slot, so this seeds the flat index we would expect.
@@ -994,6 +1016,38 @@ class MangaReader extends _$MangaReader {
       // completed marker a forward crossing wrote.
       _onChapterLeft?.call(_groupIndex, fromEpisode, fromPage, fromTotal);
     }
+  }
+
+  /// Goes to a chapter picked by the reader (Next, Previous, chapter list)
+  /// that the window already holds; the window stays as it is.
+  void switchTo(int episodeIndex, {int page = 0}) {
+    final index = state.segments.indexWhere(
+      (s) => s.episodeIndex == episodeIndex,
+    );
+    if (index < 0 || index == state.trackedSegmentIndex) return;
+    final total = state.segments[index].items?.length ?? 0;
+    if (total == 0) return;
+    // a jump still running belongs to the chapter left
+    _jumpGeneration++;
+    isAdjusting = false;
+    _internalChapterFlip = false;
+    // picked, not resumed: history has no say in it later
+    _readerMoved = true;
+    _openKey = '$_groupIndex:$episodeIndex:$total';
+    final target = page.clamp(0, total - 1);
+    state = state.copyWith(
+      trackedSegmentIndex: index,
+      totalPage: total,
+      itemPosition: target,
+      jumpSettling: false,
+    );
+    final slot = _flatIndexOfPage(index, target);
+    _stableFirstVisible = slot;
+    _backwardFrames = 0;
+    // detached: the canvas opens there by itself (initialScrollSlot)
+    if (!itemScrollController.isAttached) return;
+    itemScrollController.jumpTo(index: slot);
+    webtoonZoom.reanchor();
   }
 
   /// One-shot: returns true when the reader itself flipped the tracked

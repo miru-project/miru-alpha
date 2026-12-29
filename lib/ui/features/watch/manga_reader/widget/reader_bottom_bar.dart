@@ -6,6 +6,7 @@ import 'package:miru_alpha/model/model.dart';
 import 'package:miru_alpha/provider/watch/epidsode_provider.dart';
 import 'package:miru_alpha/provider/watch/manga_reader_provider.dart';
 import 'package:miru_alpha/ui/features/watch/manga_reader/widget/reader_button.dart';
+import 'package:miru_alpha/ui/features/watch/manga_reader/widget/reader_chapter_label.dart';
 import 'package:miru_alpha/ui/features/watch/manga_reader/widget/reader_page_scrubber.dart';
 import 'package:miru_alpha/ui/features/watch/manga_reader/widget/reader_top_bar.dart';
 import 'package:miru_alpha/utils/core/i18n.dart';
@@ -77,10 +78,15 @@ class ReaderBottomBar extends ConsumerWidget {
               const SizedBox(width: 8),
               Expanded(
                 child: _ChapterButton(
-                  label: episodes.isEmpty
-                      ? 'reader.manga.chapters'.i18n
-                      : episodes[index.clamp(0, episodes.length - 1)].name,
                   onPress: onOpenChapters,
+                  child: ReaderChapterLabel(
+                    label: episodes.isEmpty
+                        ? 'reader.manga.chapters'.i18n
+                        : episodes[index.clamp(0, episodes.length - 1)].name,
+                    group: group,
+                    index: index,
+                    reversed: reversed,
+                  ),
                 ),
               ),
               const SizedBox(width: 8),
@@ -95,9 +101,9 @@ class ReaderBottomBar extends ConsumerWidget {
 
 /// The open chapter; opens the chapter list.
 class _ChapterButton extends StatelessWidget {
-  const _ChapterButton({required this.label, required this.onPress});
+  const _ChapterButton({required this.child, required this.onPress});
 
-  final String label;
+  final Widget child;
   final VoidCallback onPress;
 
   @override
@@ -107,15 +113,6 @@ class _ChapterButton extends StatelessWidget {
     onPress: onPress,
     icon: const Icon(FLucideIcons.tableOfContents, size: 18),
     suffix: const Icon(FLucideIcons.chevronsUpDown, size: 16),
-    child: Align(
-      alignment: AlignmentDirectional.centerStart,
-      child: ReaderLabel(
-        label,
-        style: context.theme.typography.body.xs.copyWith(
-          fontWeight: FontWeight.w600,
-          color: context.theme.colors.foreground,
-        ),
-      ),
-    ),
+    child: child,
   );
 }

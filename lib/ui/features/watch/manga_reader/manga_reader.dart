@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:flutter_hooks/flutter_hooks.dart';
+import 'package:forui/forui.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:miru_alpha/model/extension_meta_data.dart';
@@ -11,6 +12,7 @@ import 'package:miru_alpha/provider/watch/manga_reader_provider.dart';
 import 'package:miru_alpha/ui/features/watch/manga_reader/widget/chapter_drawer.dart';
 import 'package:miru_alpha/ui/features/watch/manga_reader/widget/manga_viewport.dart';
 import 'package:miru_alpha/ui/features/watch/manga_reader/widget/reader_bottom_bar.dart';
+import 'package:miru_alpha/ui/features/watch/manga_reader/widget/reader_canvas_theme.dart';
 import 'package:miru_alpha/ui/features/watch/manga_reader/widget/reader_overlay.dart';
 import 'package:miru_alpha/ui/features/watch/manga_reader/widget/reader_settings_sheet.dart';
 import 'package:miru_alpha/ui/features/watch/manga_reader/widget/reader_position_pill.dart';
@@ -36,6 +38,7 @@ class MiruMangaReader extends HookConsumerWidget {
     required this.url,
     required this.epProvider,
     this.detailUrl,
+    this.loadedUrl,
   }) : localPath = null;
 
   const MiruMangaReader.local({
@@ -45,6 +48,7 @@ class MiruMangaReader extends HookConsumerWidget {
     required this.epProvider,
     required this.localPath,
     this.detailUrl,
+    this.loadedUrl,
   }) : url = null,
        value = null;
 
@@ -58,6 +62,10 @@ class MiruMangaReader extends HookConsumerWidget {
   /// Detail URL of the series; the infinite webtoon window needs it to
   /// lazily fetch sibling chapters (downloaded ones read from their .cbz).
   final String? detailUrl;
+
+  /// Watch url [value] / [localPath] belongs to: right after a switch these are
+  /// still the chapter before. Null = always the selected one.
+  final String? loadedUrl;
 
   @override
   Widget build(BuildContext context, WidgetRef container) {
@@ -82,8 +90,11 @@ class MiruMangaReader extends HookConsumerWidget {
     // HUD toggle no longer rebuilds the canvas gate and vice versa. Selecting
     // derived getters (page, progress) keeps the HUD arithmetic in the
     // notifier, so widgets below compare primitives.
-    final segmentsEmpty = container.watch(
-      mangaProvider.select((s) => s.segments.isEmpty),
+    final holds = container.watch(
+      mangaProvider.select((s) => s.holds(groupIndex, episodeIndex)),
+    );
+    final canvasBackground = container.watch(
+      mangaProvider.select((s) => s.canvasBackground),
     );
     final hudVisible = container.watch(
       mangaProvider.select((s) => s.hudVisible),
@@ -104,17 +115,18 @@ class MiruMangaReader extends HookConsumerWidget {
     // in the backend-packaged .cbz. The singleton loader streams each page
     // out of the archive on demand; here only the page count is needed, and
     // it feeds open() as soon as it is known.
-    final localPageCount = useState<int?>(null);
-    useEffect(() {
-      final path = localPath;
-      if (path == null) return null;
-      localPageCount.value = LocalPageLoader.instance.pageCount(path);
-      return null;
-    }, [localPath]);
+    final localPageCount = useMemoized(
+      () => LocalPageLoader.instance.pageCount(localPath),
+      [localPath],
+    );
     // A network watch carries the page URLs; a local download carries only a
     // count — the pages themselves are addressed by index (LocalPageImageProvider).
-    final totalPages = value?.urls.length ?? localPageCount.value ?? 0;
+    final totalPages = value?.urls.length ?? localPageCount;
     final chapterLabel = episodes.isEmpty ? '' : episodes[episodeIndex].name;
+    final pagesReady =
+        loadedUrl == null ||
+        episodes.isEmpty ||
+        loadedUrl == episodes[episodeIndex].url;
 
     // Session injection on entry: the single reader state opens the selected
     // episode fresh — position and HUD reset, the display preferences re-read
@@ -183,7 +195,9 @@ class MiruMangaReader extends HookConsumerWidget {
       // A chapter flip initiated by the infinite webtoon itself must not
       // reset the canvas — the effect would otherwise jump the scroller
       // back to the top and reload the chapter.
-      if (reader.consumeChapterFlip()) return null;
+      final flipped = reader.consumeChapterFlip();
+      final tracked = holds && reader.tracksEpisode(episodeIndex);
+      if (flipped && tracked) return null;
       final episodeUrl = episodes.isEmpty ? '' : episodes[episodeIndex].url;
       final saved = findSavedReadingProgress(
         history: container.read(historyPageProvider).history,
@@ -220,10 +234,19 @@ class MiruMangaReader extends HookConsumerWidget {
         'openKey=${reader.debugOpenKey}',
       );
       diag('SHELL effect STACK\n${StackTrace.current}');
-      if (reader.tracksEpisode(episodeIndex) &&
-          !reader.needsResumeAdopt(resumePage)) {
+      if (tracked && !reader.needsResumeAdopt(resumePage)) return null;
+      // Picked by the reader and already in the window (crossed before, or
+      // loaded ahead): go there. A finished one starts over, its last page
+      // would be the very junction the reader came from.
+      if (holds && !tracked) {
+        final done = saved == null || saved.progress >= saved.totalProgress;
+        Future.microtask(
+          () => reader.switchTo(episodeIndex, page: done ? 0 : resumePage!),
+        );
         return null;
       }
+      // still the pages of the chapter before
+      if (!pagesReady) return null;
       // An open session with a PAGE-LESS anchor (a local .cbz chapter opened
       // before its archive loaded) must still re-open: the guard below would
       // otherwise swallow the effect re-run that fires when localPages lands,
@@ -300,7 +323,7 @@ class MiruMangaReader extends HookConsumerWidget {
         // flash before the page they had left.
       });
       return null;
-    }, [groupIndex, episodeIndex, totalPages, historyCount, localPageCount.value]);
+    }, [groupIndex, episodeIndex, totalPages, historyCount, loadedUrl, holds]);
 
     // Screen preferences are a side effect of the settings, so they are an
     // effect rather than a build side effect: the applied values are remembered
@@ -380,19 +403,23 @@ class MiruMangaReader extends HookConsumerWidget {
           },
           child: KeyedSubtree(
             key: ValueKey('manga-canvas-$groupIndex'),
-            child: segmentsEmpty
-                // The session is not open yet: `open` runs from the shell's
-                // effect, one microtask after this build. Mounting the canvas
-                // here would make the list read `initialScrollIndex` while
-                // `itemPosition` is still 0, pinning it to page one — and the
-                // fork reads that value only in initState, so the correct slot
-                // the session adopts a frame later never reaches the list.
-                //
-                // Holding off one frame is what makes a history resume land on
-                // the saved page: the canvas mounts on the build where
-                // `segments` first has content, which is the same build that
-                // carries the adopted `itemPosition`.
-                ? const SizedBox.shrink()
+            // Not open yet (`open` runs a microtask after this build), or the
+            // picked chapter is still loading. The canvas must not mount
+            // before that: the list reads `initialScrollIndex` once, and a
+            // resume page adopted a frame later would never reach it.
+            child: !holds
+                ? ColoredBox(
+                    color: MiruMangaViewPort.canvasColor(canvasBackground),
+                    child: ReaderCanvasTheme(
+                      canvas: canvasBackground,
+                      child: Center(
+                        // loaded, with no page in it: nothing to wait for
+                        child: pagesReady && totalPages == 0
+                            ? null
+                            : const FCircularProgress(),
+                      ),
+                    ),
+                  )
                 : MiruMangaViewPort(
                     data: value,
                     epProvider: epProvider,
