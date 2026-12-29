@@ -44,7 +44,7 @@ BoxDecoration _shade({required bool top}) => BoxDecoration(
   ),
 );
 
-/// Way out, title, episode. The empty part drags the window.
+/// Title, episode, way out at the far right. The empty part drags the window.
 class DesktopPlayerHeader extends ConsumerWidget {
   const DesktopPlayerHeader({
     super.key,
@@ -64,20 +64,9 @@ class DesktopPlayerHeader extends ConsumerWidget {
       decoration: _shade(top: true),
       child: WindowDragBar(
         child: Padding(
-          padding: const EdgeInsets.fromLTRB(12, 10, 20, 28),
+          padding: const EdgeInsets.fromLTRB(20, 10, 12, 28),
           child: Row(
             children: [
-              PlayerTip(
-                'common.back'.i18n,
-                below: true,
-                child: FButton.icon(
-                  variant: .ghost,
-                  semanticsLabel: 'common.back'.i18n,
-                  onPress: onClose,
-                  child: const Icon(FLucideIcons.arrowLeft, size: 20),
-                ),
-              ),
-              const SizedBox(width: 8),
               Expanded(
                 child: IgnorePointer(
                   child: Column(
@@ -102,6 +91,17 @@ class DesktopPlayerHeader extends ConsumerWidget {
                       ),
                     ],
                   ),
+                ),
+              ),
+              const SizedBox(width: 8),
+              PlayerTip(
+                'common.back'.i18n,
+                below: true,
+                child: FButton.icon(
+                  variant: .ghost,
+                  semanticsLabel: 'common.back'.i18n,
+                  onPress: onClose,
+                  child: const Icon(FLucideIcons.chevronDown, size: 20),
                 ),
               ),
             ],

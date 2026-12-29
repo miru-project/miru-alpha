@@ -72,6 +72,44 @@ class RouterUtil {
     );
   }
 
+  /// Up on push, down on pop. Black behind the page: its loading state paints
+  /// no background of its own.
+  static Page slideUpPage({
+    required Widget child,
+    required GoRouterState state,
+  }) => CustomTransitionPage<void>(
+    key: state.pageKey,
+    transitionDuration: const Duration(milliseconds: 320),
+    reverseTransitionDuration: const Duration(milliseconds: 260),
+    transitionsBuilder: (context, animation, _, child) =>
+        MediaQuery.disableAnimationsOf(context)
+        ? child
+        : SlideTransition(
+            position: animation.drive(
+              Tween(
+                begin: const Offset(0, 1),
+                end: Offset.zero,
+              ).chain(CurveTween(curve: Curves.easeOutCubic)),
+            ),
+            child: child,
+          ),
+    child: ColoredBox(color: Colors.black, child: child),
+  );
+
+  /// Desktop video: [slideUpPage]. By platform, not width: a resize must not
+  /// swap the page under a playing video.
+  static Page _watchPage(GoRouterState state) {
+    final param = state.extra! as WatchParams;
+    final child = WatchView(param: param);
+    return !DeviceUtil.isMobile && param.type == ExtensionType.bangumi
+        ? slideUpPage(state: state, child: child)
+        : MaterialPage<void>(
+            key: state.pageKey,
+            name: state.name ?? state.path,
+            child: child,
+          );
+  }
+
   /// Phone: slides in like [createRoute]; desktop: instant.
   static Page _sectionPage({
     required BuildContext context,
@@ -144,10 +182,7 @@ class RouterUtil {
       ),
       GoRoute(
         path: '/watch',
-        builder: (context, state) {
-          final extra = state.extra! as WatchParams;
-          return WatchView(param: extra);
-        },
+        pageBuilder: (context, state) => _watchPage(state),
       ),
       GoRoute(
         path: '/mobileWebView',
