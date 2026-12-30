@@ -24,6 +24,7 @@ import 'package:miru_alpha/ui/features/watch/widget/watch_content_body.dart';
 import 'package:miru_alpha/ui/features/watch/widget/watch_error_viewport.dart';
 import 'package:miru_alpha/ui/features/watch/widget/watch_video_viewport.dart';
 import 'package:miru_alpha/utils/core/episode_label.dart';
+import 'package:miru_alpha/utils/core/i18n.dart';
 import 'package:miru_alpha/utils/router/page_entry.dart';
 import 'package:miru_alpha/utils/store/miru_settings.dart';
 import 'package:miru_alpha/utils/theme/primary_ink.dart';
@@ -581,6 +582,33 @@ void main() {
     await tester.pump();
     await tester.pump();
     expect(tester.getTopLeft(find.text('Show')).dy, greaterThanOrEqualTo(0));
+  });
+
+  testWidgets('sharpening picked in the player is not stored', (tester) async {
+    MiruSettings.seedDefaultsForTest();
+    await _pump(
+      tester,
+      PlayerSettingsTabs(
+        vidPr: _vid,
+        epProvider: _ep,
+        meta: _meta,
+        onClose: () {},
+        initialTab: 1,
+      ),
+      size: const Size(412, 800),
+    );
+    await tester.pumpAndSettle();
+    final medium = find.widgetWithText(
+      FTile,
+      'settings.player.upscale.medium.name'.i18n,
+    );
+    await tester.tap(medium);
+    await tester.pumpAndSettle();
+    expect(
+      find.descendant(of: medium, matching: find.byIcon(FLucideIcons.check)),
+      findsOneWidget,
+    );
+    expect(MiruSettings.getSetting<String>(SettingKey.playerUpscale), 'off');
   });
 
   testWidgets('speed pane checks the current speed only', (tester) async {

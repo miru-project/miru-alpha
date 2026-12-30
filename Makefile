@@ -9,7 +9,12 @@ TAG_PREFIX := v
 # Release flow: `make release VERSION=...` pushes the tag, and the Alpha
 # Release CI regenerates CHANGELOG.md, commits it, retags and builds.
 
-.PHONY: help tag-commit tag push-tag release untag changelog version pubspec-version bump
+.PHONY: help setup tag-commit tag push-tag release untag changelog version pubspec-version bump
+
+# Once per checkout, and after a change in patches/.
+setup:
+	dart tool/patch_fvp.dart
+	flutter pub get
 
 gen-proto:
 	@echo "Generating protobuf..."
@@ -37,6 +42,7 @@ help:
 	@echo "Version rule: X.Y.Z or X.Y.Z-<word> — no -alphaN, no +N."
 	@echo ""
 	@echo "Targets:"
+	@echo "  make setup                        Patch fvp + flutter pub get"
 	@echo "  make release VERSION=2.0.3-alpha  Tag HEAD + push -> CI releases"
 	@echo "  make tag TAG=v2.0.3-alpha         Tag current commit (local only)"
 	@echo "  make tag-commit TAG=v2.0.3-alpha  Same as tag"

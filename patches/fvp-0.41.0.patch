@@ -1,0 +1,1475 @@
+diff --git a/android/CMakeLists.txt b/android/CMakeLists.txt
+index b638b8e..c2da752 100644
+--- a/android/CMakeLists.txt
++++ b/android/CMakeLists.txt
+@@ -55,7 +55,7 @@ endif()
+ include(../cmake/deps.cmake)
+ fvp_setup_deps()
+ target_link_libraries(${PLUGIN_NAME} PRIVATE mdk
+-        android log)
++        android log EGL GLESv3)
+ 
+ # List of absolute paths to libraries that should be bundled with the plugin.
+ # This list could contain prebuilt libraries, or libraries created by an
+diff --git a/android/fvp_plugin.cpp b/android/fvp_plugin.cpp
+index 2e0997c..590e607 100644
+--- a/android/fvp_plugin.cpp
++++ b/android/fvp_plugin.cpp
+@@ -14,6 +14,8 @@
+ #include <unordered_map>
+ #include <iostream>
+ #include <sys/system_properties.h>
++#include <android/native_window_jni.h>
++#include "shader_renderer.h"
+ 
+ using namespace std;
+ 
+@@ -32,10 +34,11 @@ public:
+     bool directSurface = false; // decoder renders into the surface, no GL renderer
+     bool vulkan = false;
+     jlong handle = 0;
+-private:
++    unique_ptr<ShaderRenderer> shader; // draws instead of mdk's own renderer
+ };
+ 
+ static unordered_map<int64_t, shared_ptr<TexturePlayer>> players;
++static unordered_map<int64_t, ShaderConfig> shaders; // by texture, outlives a lost surface
+ 
+ static shared_ptr<TexturePlayer> FindPlayer(jlong tex_id, jlong handle)
+ {
+@@ -54,14 +57,23 @@ static shared_ptr<TexturePlayer> FindPlayer(jlong tex_id, jlong handle)
+ 
+ // Same sequence as mdk-android MDKPlayerJNI ApplySurface: drop the current
+ // surface, select Vulkan or GL, then attach again.
+-static void ApplySurface(TexturePlayer& player, bool destroySurface = false)
++static void ApplySurface(JNIEnv* env, int64_t tex_id, TexturePlayer& player, bool destroySurface = false)
+ {
+     if (player.directSurface || !player.surface) {
+         return;
+     }
++    player.shader.reset();
+     if (destroySurface) {
+         player.updateNativeSurface(nullptr, 0, 0);
+     }
++    if (auto it = shaders.find(tex_id); it != shaders.end()) {
++        auto c = it->second;
++        if (auto win = ANativeWindow_fromSurface(env, player.surface)) {
++            player.shader = make_unique<ShaderRenderer>(&player, win, std::move(c));
++            player.vo_opaque = player.shader.get();
++            return;
++        }
++    }
+     if (player.vulkan) {
+         player.setProperty("video.decoder", "surface=1:image=1"); // Import decoder AHardwareBuffers into Vulkan.
+         mdk::VulkanRenderAPI api{};
+@@ -113,8 +125,12 @@ Java_com_mediadevkit_fvp_FvpPlugin_nativeSetSurface(JNIEnv *env, jobject thiz, j
+                 // surfaceDestroyed.
+                 player->setDecoders(mdk::MediaType::Video, {});
+             }
++            player->shader.reset(); // stops drawing before the surface dies
+             player->updateNativeSurface(nullptr);
+             players.erase(it);
++            if (w < 0) { // released, not just hidden
++                shaders.erase(tex_id);
++            }
+             if (s) {
+                 env->DeleteGlobalRef(s);
+             }
+@@ -142,7 +158,7 @@ Java_com_mediadevkit_fvp_FvpPlugin_nativeSetSurface(JNIEnv *env, jobject thiz, j
+         player->surface = env->NewGlobalRef(surface);
+         player->width = w;
+         player->height = h;
+-        ApplySurface(*player);
++        ApplySurface(env, tex_id, *player);
+     }
+     player->width = w;
+     player->height = h;
+@@ -159,13 +175,48 @@ Java_com_mediadevkit_fvp_FvpPlugin_nativeSetVulkan(JNIEnv *env, jobject thiz, jl
+         }
+         player->vulkan = vulkan;
+         if (player->surface) {
+-            ApplySurface(*player, true);
++            ApplySurface(env, tex_id, *player, true);
+         }
+     } else {
+         clog << "player not found for SetVulkan textureId " + std::to_string(tex_id) << endl;
+     }
+ }
+ 
++extern "C"
++JNIEXPORT void JNICALL
++Java_com_mediadevkit_fvp_FvpPlugin_nativeSetShader(JNIEnv *env, jobject thiz, jlong tex_id, jstring glsl,
++                                                   jint src_w, jint src_h, jint w, jint h)
++{
++    const char* s = env->GetStringUTFChars(glsl, nullptr);
++    ShaderConfig c{s ? s : "", src_w, src_h, w, h};
++    if (s) {
++        env->ReleaseStringUTFChars(glsl, s);
++    }
++    const bool on = !c.glsl.empty() && src_w > 0 && src_h > 0;
++    if (w <= 0 || h <= 0) {
++        auto it = players.find(tex_id);
++        c.w = it != players.end() ? it->second->width : src_w;
++        c.h = it != players.end() ? it->second->height : src_h;
++    }
++    if (auto it = players.find(tex_id); it != players.end() && it->second->shader && it->second->shader->update(c)) {
++        if (on) {
++            shaders[tex_id] = std::move(c);
++        } else {
++            shaders.erase(tex_id);
++        }
++        return;
++    }
++    if (on) {
++        shaders[tex_id] = std::move(c);
++    } else {
++        shaders.erase(tex_id);
++        return; // was never on
++    }
++    if (auto it = players.find(tex_id); it != players.end()) {
++        ApplySurface(env, tex_id, *it->second, true);
++    }
++}
++
+ extern "C"
+ JNIEXPORT void JNICALL
+ Java_com_mediadevkit_fvp_FvpPlugin_nativeSetSurfaceSize(JNIEnv *env, jobject thiz, jlong tex_id,
+@@ -179,7 +230,7 @@ Java_com_mediadevkit_fvp_FvpPlugin_nativeSetSurfaceSize(JNIEnv *env, jobject thi
+     player->height = h;
+     // Only the GL renderer draws at the surface size; with tunnel the decoder
+     // owns the geometry and the compositor scales its layer.
+-    if (!player->directSurface && player->surface) {
++    if (!player->directSurface && player->surface && !player->shader) {
+         player->updateNativeSurface(player->surface, w, h);
+     }
+ }
+diff --git a/android/shader_renderer.h b/android/shader_renderer.h
+new file mode 100644
+index 0000000..2db2dd4
+--- /dev/null
++++ b/android/shader_renderer.h
+@@ -0,0 +1,166 @@
++// Draws a player through UserShaderGL into an ANativeWindow, on its own GL thread.
++// mdk renders the video-sized frame into our texture (foreign GL context).
++#pragma once
++#include <EGL/egl.h>
++#include <GLES3/gl3.h>
++#include <android/native_window.h>
++#include <chrono>
++#include <condition_variable>
++#include <mutex>
++#include <string>
++#include <thread>
++#include "../lib/src/user_shader_gl.h"
++#include "mdk/Player.h"
++#include "mdk/RenderAPI.h"
++
++struct ShaderConfig { std::string glsl; int srcW = 0, srcH = 0, w = 0, h = 0; };
++
++class ShaderRenderer {
++public:
++  // Takes over the reference to win.
++  ShaderRenderer(mdk::Player* player, ANativeWindow* win, ShaderConfig c)
++    : player_(player), win_(win), cfg_(std::move(c)), thread_([this] { loop(); }) {}
++
++  // The window is free for another producer when this returns.
++  ~ShaderRenderer() {
++    player_->setRenderCallback(nullptr);
++    {
++      const std::lock_guard<std::mutex> lock(mtx_);
++      stop_ = true;
++    }
++    cv_.notify_one();
++    thread_.join();
++    ANativeWindow_setBuffersGeometry(win_, 0, 0, 0);
++    ANativeWindow_release(win_);
++  }
++
++  // Changes shader and size on the last frame, so it also works while paused.
++  // Empty glsl only scales. False for another video size: a new renderer is
++  // needed.
++  bool update(const ShaderConfig& c) {
++    if (!c.glsl.empty() && (c.srcW != cfg_.srcW || c.srcH != cfg_.srcH)) return false;
++    {
++      const std::lock_guard<std::mutex> lock(mtx_);
++      next_ = c;
++      reload_ = dirty_ = true;
++    }
++    cv_.notify_one();
++    return true;
++  }
++
++private:
++  bool init() {
++    dpy_ = eglGetDisplay(EGL_DEFAULT_DISPLAY);
++    if (!eglInitialize(dpy_, nullptr, nullptr)) return false;
++    const EGLint ca[] = {EGL_RENDERABLE_TYPE, EGL_OPENGL_ES3_BIT, EGL_SURFACE_TYPE, EGL_WINDOW_BIT,
++      EGL_RED_SIZE, 8, EGL_GREEN_SIZE, 8, EGL_BLUE_SIZE, 8, EGL_ALPHA_SIZE, 8, EGL_NONE};
++    EGLint n = 0;
++    if (!eglChooseConfig(dpy_, ca, &config_, 1, &n) || n < 1) return false;
++    const EGLint xa[] = {EGL_CONTEXT_CLIENT_VERSION, 3, EGL_NONE};
++    ctx_ = eglCreateContext(dpy_, config_, EGL_NO_CONTEXT, xa);
++    return ctx_ != EGL_NO_CONTEXT && attach(cfg_.w, cfg_.h);
++  }
++
++  // The window at this size, current on this thread.
++  bool attach(int w, int h) {
++    if (sfc_ != EGL_NO_SURFACE) {
++      eglMakeCurrent(dpy_, EGL_NO_SURFACE, EGL_NO_SURFACE, EGL_NO_CONTEXT);
++      eglDestroySurface(dpy_, sfc_);
++      sfc_ = EGL_NO_SURFACE;
++    }
++    w_ = w;
++    h_ = h;
++    ANativeWindow_setBuffersGeometry(win_, w, h, WINDOW_FORMAT_RGBA_8888);
++    // mdk lets go of the window on its own render thread, some ms after
++    // updateNativeSurface(nullptr) returns. Until then this is EGL_BAD_ALLOC.
++    for (int i = 0; i < 400; ++i) {
++      sfc_ = eglCreateWindowSurface(dpy_, config_, win_, nullptr);
++      if (sfc_ != EGL_NO_SURFACE || eglGetError() != EGL_BAD_ALLOC) break;
++      std::unique_lock<std::mutex> lock(mtx_);
++      if (cv_.wait_for(lock, std::chrono::milliseconds(5), [this] { return stop_; })) break;
++    }
++    if (sfc_ == EGL_NO_SURFACE || !eglMakeCurrent(dpy_, sfc_, sfc_, ctx_)) return false;
++    // mdk already paces the frames; 0 also means a hidden app can not block us.
++    eglSwapInterval(dpy_, 0);
++    return true;
++  }
++
++  void loop() {
++    if (init()) {
++      UserShaderGL shader;
++      shader.load(cfg_.glsl, true); // on failure run() only scales
++      UserShaderGL::Tex src;
++      GLuint fbo = 0;
++      glGenFramebuffers(1, &fbo);
++      UserShaderGL::allocate(src, fbo, cfg_.srcW, cfg_.srcH, GL_RGBA8, GL_UNSIGNED_BYTE);
++      mdk::GLRenderAPI ra{};
++      ra.fbo = (int)fbo;
++      player_->setRenderAPI(&ra, this);
++      player_->scale(1, -1, this); // top row first, like the shaders expect
++      player_->setRenderCallback([this](void*) {
++        {
++          const std::lock_guard<std::mutex> lock(mtx_);
++          dirty_ = true;
++        }
++        cv_.notify_one();
++      });
++      player_->setVideoSurfaceSize(cfg_.srcW, cfg_.srcH, this);
++      // A paused player sends nothing by itself, and a frame sent before this
++      // point is lost.
++      if (player_->state() == mdk::State::Paused)
++        player_->seek(player_->position(), mdk::SeekFlag::FromStart);
++      bool seen = false;
++      for (;;) {
++        ShaderConfig c;
++        bool swap = false;
++        {
++          std::unique_lock<std::mutex> lock(mtx_);
++          cv_.wait(lock, [this] { return stop_ || dirty_; });
++          if (stop_) break;
++          dirty_ = false;
++          if (reload_) {
++            reload_ = false;
++            c = std::move(next_);
++            swap = true;
++          }
++        }
++        if (swap) {
++          if ((c.w != w_ || c.h != h_) && !attach(c.w, c.h)) {
++            FVP_SHADER_LOG("fvp shader: no surface at " << c.w << "x" << c.h);
++            break;
++          }
++          if (c.glsl.empty()) shader.release(); else shader.load(c.glsl, true);
++        }
++        seen = player_->renderVideo(this) >= 0 || seen;
++        if (!seen) continue; // nothing decoded yet, keep what is on screen
++        shader.run(src, 0, w_, h_, true);
++        eglSwapBuffers(dpy_, sfc_);
++      }
++      player_->setVideoSurfaceSize(-1, -1, this);
++      shader.release();
++      glDeleteFramebuffers(1, &fbo);
++      glDeleteTextures(1, &src.id);
++    } else {
++      FVP_SHADER_LOG("fvp shader: EGL init error 0x" << std::hex << eglGetError());
++    }
++    eglMakeCurrent(dpy_, EGL_NO_SURFACE, EGL_NO_SURFACE, EGL_NO_CONTEXT);
++    if (sfc_ != EGL_NO_SURFACE) eglDestroySurface(dpy_, sfc_);
++    if (ctx_ != EGL_NO_CONTEXT) eglDestroyContext(dpy_, ctx_);
++    eglReleaseThread();
++  }
++
++  mdk::Player* player_;
++  ANativeWindow* win_;
++  ShaderConfig cfg_;
++  EGLDisplay dpy_ = EGL_NO_DISPLAY;
++  EGLContext ctx_ = EGL_NO_CONTEXT;
++  EGLSurface sfc_ = EGL_NO_SURFACE;
++  std::mutex mtx_;
++  std::condition_variable cv_;
++  ShaderConfig next_;
++  EGLConfig config_ = nullptr;
++  int w_ = 0, h_ = 0; // of the window, GL thread only
++  bool reload_ = false;
++  bool stop_ = false, dirty_ = true;
++  std::thread thread_; // last: starts when everything above is ready
++};
+diff --git a/android/src/main/java/com/mediadevkit/fvp/FvpPlugin.java b/android/src/main/java/com/mediadevkit/fvp/FvpPlugin.java
+index f3f1a0d..95dd81a 100644
+--- a/android/src/main/java/com/mediadevkit/fvp/FvpPlugin.java
++++ b/android/src/main/java/com/mediadevkit/fvp/FvpPlugin.java
+@@ -154,6 +154,11 @@ public class FvpPlugin implements FlutterPlugin, MethodCallHandler {
+         view.setVulkan(vulkan);
+       }
+       result.success(null);
++    } else if (call.method.equals("SetShader")) {
++      nativeSetShader(((Number)call.argument("texture")).longValue(), (String)call.argument("glsl"),
++              ((Number)call.argument("srcWidth")).intValue(), ((Number)call.argument("srcHeight")).intValue(),
++              ((Number)call.argument("width")).intValue(), ((Number)call.argument("height")).intValue());
++      result.success(null);
+     } else if (call.method.equals("MixWithOthers")) {
+       // TODO: Implement actual business.
+       result.success(null);
+@@ -181,6 +186,11 @@ public class FvpPlugin implements FlutterPlugin, MethodCallHandler {
+ 
+   static native void nativeSetVulkan(long texId, long playerHandle, boolean vulkan);
+ 
++  /*!
++    \param glsl mpv-style user shaders, empty to turn off. w, h: size to draw at, 0 for the texture size
++   */
++  static native void nativeSetShader(long texId, String glsl, int srcW, int srcH, int w, int h);
++
+   /*!
+     Surface size change (SurfaceHolder.Callback.surfaceChanged). Only the GL
+     render path needs it; with "tunnel" the decoder owns the buffer geometry.
+diff --git a/lib/src/controller.dart b/lib/src/controller.dart
+index 152ae8b..eb0c7a0 100644
+--- a/lib/src/controller.dart
++++ b/lib/src/controller.dart
+@@ -219,6 +219,13 @@ extension FVPControllerExtensions on VideoPlayerController {
+     _platform.onSubtitleText(_getId(this), callback);
+   }
+ 
++  /// Linux, Android and Windows only. Run mpv-style user shaders (e.g. Anime4K) on every
++  /// frame. [glsl] is the file content, null turns it off. [width] and [height]
++  /// are the size to draw at, 0 keeps the texture size.
++  Future<void> setShader(String? glsl, {int width = 0, int height = 0}) {
++    return _platform.setShader(_getId(this), glsl, width, height);
++  }
++
+   /// Android and OHOS only. Switch video rendering between Vulkan and OpenGL at runtime.
+   /// No-op on other platforms. The initial value is the `vulkan` option in [registerWith].
+   /// On Android, tunnel mode is unchanged because the decoder renders to the surface directly.
+diff --git a/lib/src/fvp_method_channel.dart b/lib/src/fvp_method_channel.dart
+index 2effb7a..df957c3 100644
+--- a/lib/src/fvp_method_channel.dart
++++ b/lib/src/fvp_method_channel.dart
+@@ -54,6 +54,19 @@ class MethodChannelFvp extends FvpPlatform {
+     await methodChannel.invokeMethod('MixWithOthers', {"value": mixWithOthers});
+   }
+ 
++  @override
++  Future<void> setShader(int playerHandle, int textureId, String glsl, int srcWidth, int srcHeight, int width, int height) async {
++    await methodChannel.invokeMethod('SetShader', {
++      "player": playerHandle,
++      "texture": textureId,
++      "glsl": glsl,
++      "srcWidth": srcWidth,
++      "srcHeight": srcHeight,
++      "width": width,
++      "height": height,
++    });
++  }
++
+   @override
+   Future<void> setVulkan(int playerHandle, int textureId, bool vulkan) async {
+     await methodChannel.invokeMethod('SetVulkan', {
+diff --git a/lib/src/fvp_platform_interface.dart b/lib/src/fvp_platform_interface.dart
+index af46e6f..7544691 100644
+--- a/lib/src/fvp_platform_interface.dart
++++ b/lib/src/fvp_platform_interface.dart
+@@ -51,6 +51,10 @@ abstract class FvpPlatform extends PlatformInterface {
+     throw UnimplementedError('setMixWithOthers() has not been implemented.');
+   }
+ 
++  Future<void> setShader(int playerHandle, int textureId, String glsl, int srcWidth, int srcHeight, int width, int height) {
++    throw UnimplementedError('setShader() has not been implemented.');
++  }
++
+   Future<void> setVulkan(int playerHandle, int textureId, bool vulkan) {
+     throw UnimplementedError('setVulkan() has not been implemented.');
+   }
+diff --git a/lib/src/user_shader.h b/lib/src/user_shader.h
+new file mode 100644
+index 0000000..336b553
+--- /dev/null
++++ b/lib/src/user_shader.h
+@@ -0,0 +1,106 @@
++// mpv-style user shader files (//!HOOK MAIN, //!BIND, //!SAVE ...): the parts
++// that do not depend on a graphics API.
++#pragma once
++#include <cmath>
++#include <cstdlib>
++#include <iostream>
++#include <string>
++#include <utility>
++#include <vector>
++
++#if defined(__ANDROID__)
++#include <android/log.h>
++#include <sstream>
++#define FVP_SHADER_LOG(...) do { std::ostringstream o_; o_ << __VA_ARGS__; __android_log_print(ANDROID_LOG_INFO, "fvp", "%s", o_.str().c_str()); } while (0)
++#else
++#define FVP_SHADER_LOG(...) (std::clog << __VA_ARGS__ << std::endl)
++#endif
++
++struct UserShaderPass {
++  static constexpr int kMaxBinds = 16;
++  std::string desc, hook, save = "MAIN", body;
++  std::vector<std::string> binds, width, height, when;
++
++  static bool parse(const std::string& src, std::vector<UserShaderPass>& passes) {
++    std::vector<UserShaderPass> late;
++    UserShaderPass cur; bool open = false, inBody = false;
++    auto flush = [&] {
++      if (!open) return;
++      if (cur.hook == "PREKERNEL") late.push_back(cur); else passes.push_back(cur);
++      cur = UserShaderPass(); open = inBody = false;
++    };
++    for (size_t at = 0; at < src.size();) {
++      size_t nl = src.find('\n', at);
++      if (nl == std::string::npos) nl = src.size();
++      std::string line = src.substr(at, nl - at);
++      at = nl + 1;
++      if (!line.empty() && line.back() == '\r') line.pop_back();
++      if (line.compare(0, 3, "//!") != 0) { if (open) { cur.body += line + "\n"; inBody = true; } continue; }
++      if (inBody) flush();
++      open = true;
++      const auto sp = line.find(' ');
++      const auto key = line.substr(3, sp == std::string::npos ? sp : sp - 3);
++      const auto arg = sp == std::string::npos ? std::string() : line.substr(sp + 1);
++      const auto w = words(arg);
++      const std::string first = w.empty() ? "" : w[0];
++      if (key == "DESC") cur.desc = arg;
++      else if (key == "HOOK") {
++        if (first != "MAIN" && first != "PREKERNEL") { FVP_SHADER_LOG("fvp shader: unsupported hook " << first); return false; }
++        cur.hook = first;
++      } else if (key == "BIND") {
++        const auto n = first == "HOOKED" ? std::string("MAIN") : first;
++        bool dup = false;
++        for (auto& b : cur.binds) dup = dup || b == n;
++        if (!dup) cur.binds.push_back(n);
++      } else if (key == "SAVE") cur.save = first == "HOOKED" ? "MAIN" : first;
++      else if (key == "WIDTH") cur.width = w;
++      else if (key == "HEIGHT") cur.height = w;
++      else if (key == "WHEN") cur.when = w;
++      else if (key != "COMPONENTS") { FVP_SHADER_LOG("fvp shader: unsupported directive " << key); return false; }
++    }
++    flush();
++    for (auto& p : late) passes.push_back(std::move(p));
++    for (auto& p : passes) if (p.hook.empty() || (int)p.binds.size() > kMaxBinds) return false;
++    return !passes.empty();
++  }
++
++  // Reverse Polish size expressions, e.g. "MAIN.w 2 *". size(name) points to
++  // something with w and h, or is null.
++  template <class F>
++  static float eval(const std::vector<std::string>& e, F&& size, float def) {
++    if (e.empty()) return def;
++    std::vector<float> s;
++    for (auto& t : e) {
++      if (t.size() == 1 && std::string("+-*/%<>=!").find(t[0]) != std::string::npos) {
++        if (t[0] == '!') { if (s.empty()) return 0; s.back() = s.back() == 0 ? 1.f : 0.f; continue; }
++        if (s.size() < 2) return 0;
++        const float b = s.back(); s.pop_back();
++        float& a = s.back();
++        switch (t[0]) {
++          case '+': a += b; break;
++          case '-': a -= b; break;
++          case '*': a *= b; break;
++          case '/': a = b != 0 ? a / b : 0; break;
++          case '%': a = b != 0 ? std::fmod(a, b) : 0; break;
++          case '<': a = a < b ? 1.f : 0.f; break;
++          case '>': a = a > b ? 1.f : 0.f; break;
++          case '=': a = a == b ? 1.f : 0.f; break;
++        }
++        continue;
++      }
++      const auto dot = t.rfind('.');
++      const bool dim = dot != std::string::npos && dot + 2 == t.size() && (t[dot + 1] == 'w' || t[dot + 1] == 'h');
++      const auto x = dim ? size(t.substr(0, dot)) : nullptr;
++      if (dim && !x) return 0;
++      s.push_back(x ? (float)(t[dot + 1] == 'w' ? x->w : x->h) : std::strtof(t.c_str(), nullptr));
++    }
++    return s.empty() ? 0 : s.back();
++  }
++
++private:
++  static std::vector<std::string> words(const std::string& s) {
++    std::vector<std::string> r; std::string w;
++    for (char c : s + " ") { if (c == ' ' || c == '\t') { if (!w.empty()) r.push_back(w); w.clear(); } else w += c; }
++    return r;
++  }
++};
+diff --git a/lib/src/user_shader_gl.h b/lib/src/user_shader_gl.h
+new file mode 100644
+index 0000000..b7d5afb
+--- /dev/null
++++ b/lib/src/user_shader_gl.h
+@@ -0,0 +1,241 @@
++// Runs mpv-style user shaders (//!HOOK MAIN, //!BIND, //!SAVE ...) on a GL texture.
++// Include a GL header (epoxy or GLES3) first. All methods except the
++// constructor need the same current GL context.
++#pragma once
++#include <cmath>
++#include <map>
++#include <string>
++#include <vector>
++#include "user_shader.h"
++
++class UserShaderGL {
++public:
++  struct Tex { GLuint id = 0; int w = 0, h = 0; };
++
++  // Keeps nothing on failure: run() then only scales the input.
++  bool load(const std::string& glsl, bool es) {
++    release();
++    es_ = es;
++    std::vector<UserShaderPass> parsed;
++    if (!UserShaderPass::parse(glsl, parsed)) return false;
++    for (auto& p : parsed) passes_.emplace_back(std::move(p));
++    for (auto& p : passes_) {
++      p.prog = link(fragment(p));
++      if (!p.prog) { FVP_SHADER_LOG("fvp shader: failed pass: " << p.desc); release(); return false; }
++      cacheUniforms(p);
++    }
++    FVP_SHADER_LOG("fvp shader: loaded " << passes_.size() << " passes");
++    return true;
++  }
++
++  // src has the image's top row at t = 0. flipY writes it bottom-up (window surfaces).
++  void run(Tex src, GLuint dstFbo, int dstW, int dstH, bool flipY) {
++    State st;
++    if (!vao_) glGenVertexArrays(1, &vao_);
++    glBindVertexArray(vao_);
++    std::map<std::string, Tex> tex{{"MAIN", src}};
++    const Tex output{0, dstW, dstH};
++    int ran = 0;
++    for (auto& p : passes_) {
++      auto size = [&](const std::string& n) -> const Tex* {
++        if (n == "OUTPUT") return &output;
++        if (n == "NATIVE") return &src;
++        auto it = tex.find(n == "HOOKED" ? "MAIN" : n);
++        return it == tex.end() ? nullptr : &it->second;
++      };
++      if (!p.when.empty() && UserShaderPass::eval(p.when, size, 0) == 0) continue;
++      const Tex hooked = tex["MAIN"];
++      const int w = (int)std::lround(UserShaderPass::eval(p.width, size, (float)hooked.w));
++      const int h = (int)std::lround(UserShaderPass::eval(p.height, size, (float)hooked.h));
++      bool ready = w > 0 && h > 0;
++      for (auto& b : p.binds) ready = ready && tex.count(b.name);
++      if (!ready || !target(p, w, h)) continue;
++      glBindFramebuffer(GL_FRAMEBUFFER, p.fbo);
++      glViewport(0, 0, w, h);
++      glUseProgram(p.prog);
++      GLint unit = 0;
++      for (auto& b : p.binds) {
++        const Tex& t = tex[b.name];
++        bind(unit, t.id);
++        glUniform1i(b.sampler, unit++);
++        glUniform2f(b.size, (float)t.w, (float)t.h);
++      }
++      glDrawArrays(GL_TRIANGLES, 0, 3);
++      tex[p.save] = p.out;
++      ++ran;
++    }
++    if (ran != ran_) { ran_ = ran; FVP_SHADER_LOG("fvp shader: running " << ran << " passes, " << src.w << "x" << src.h << " => " << tex["MAIN"].w << "x" << tex["MAIN"].h << " => " << dstW << "x" << dstH); }
++    if (!blit_) {
++      blit_ = link(head() + "uniform sampler2D t; uniform float flip;\nvoid main() { frag = vec4(texture(t, vec2(v_pos.x, mix(v_pos.y, 1.0 - v_pos.y, flip))).rgb, 1.0); }\n");
++      blitFlip_ = glGetUniformLocation(blit_, "flip");
++      blitTex_ = glGetUniformLocation(blit_, "t");
++    }
++    glBindFramebuffer(GL_FRAMEBUFFER, dstFbo);
++    glViewport(0, 0, dstW, dstH);
++    glUseProgram(blit_);
++    bind(0, tex["MAIN"].id);
++    glUniform1i(blitTex_, 0);
++    glUniform1f(blitFlip_, flipY ? 1.f : 0.f);
++    glDrawArrays(GL_TRIANGLES, 0, 3);
++  }
++
++  static void allocate(Tex& t, GLuint fbo, int w, int h, GLint internal, GLenum type) {
++    if (!t.id) glGenTextures(1, &t.id);
++    t.w = w; t.h = h;
++    GLint prev = 0, prevFbo = 0;
++    glGetIntegerv(GL_TEXTURE_BINDING_2D, &prev);
++    glGetIntegerv(GL_FRAMEBUFFER_BINDING, &prevFbo);
++    glBindTexture(GL_TEXTURE_2D, t.id);
++    glTexImage2D(GL_TEXTURE_2D, 0, internal, w, h, 0, GL_RGBA, type, nullptr);
++    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR);
++    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
++    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
++    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
++    glBindFramebuffer(GL_FRAMEBUFFER, fbo);
++    glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, t.id, 0);
++    glBindFramebuffer(GL_FRAMEBUFFER, (GLuint)prevFbo);
++    glBindTexture(GL_TEXTURE_2D, (GLuint)prev);
++  }
++
++  void release() {
++    for (auto& p : passes_) {
++      if (p.prog) glDeleteProgram(p.prog);
++      if (p.fbo) glDeleteFramebuffers(1, &p.fbo);
++      if (p.out.id) glDeleteTextures(1, &p.out.id);
++    }
++    passes_.clear();
++    if (blit_) glDeleteProgram(blit_);
++    if (vao_) glDeleteVertexArrays(1, &vao_);
++    blit_ = vao_ = 0;
++    ran_ = -1;
++  }
++
++private:
++  struct Bind { std::string name; GLint sampler = -1, size = -1; };
++  struct Pass : UserShaderPass {
++    explicit Pass(UserShaderPass&& p) : UserShaderPass(std::move(p)) {
++      for (auto& n : UserShaderPass::binds) binds.push_back({n});
++    }
++    std::vector<Bind> binds;
++    GLuint prog = 0, fbo = 0;
++    Tex out;
++  };
++  static constexpr int kUnits = UserShaderPass::kMaxBinds;
++
++  // Everything run() touches, put back on exit: Flutter shares this context on Linux.
++  struct State {
++    GLint prog, fbo, vao, unit, vp[4], tex[kUnits], smp[kUnits];
++    GLboolean mask[4], on[5];
++    static const GLenum* caps() { static const GLenum c[5] = {GL_BLEND, GL_DEPTH_TEST, GL_STENCIL_TEST, GL_CULL_FACE, GL_SCISSOR_TEST}; return c; }
++    State() {
++      glGetIntegerv(GL_CURRENT_PROGRAM, &prog);
++      glGetIntegerv(GL_FRAMEBUFFER_BINDING, &fbo);
++      glGetIntegerv(GL_VERTEX_ARRAY_BINDING, &vao);
++      glGetIntegerv(GL_ACTIVE_TEXTURE, &unit);
++      glGetIntegerv(GL_VIEWPORT, vp);
++      glGetBooleanv(GL_COLOR_WRITEMASK, mask);
++      for (int i = 0; i < 5; ++i) { on[i] = glIsEnabled(caps()[i]); glDisable(caps()[i]); }
++      glColorMask(GL_TRUE, GL_TRUE, GL_TRUE, GL_TRUE);
++      for (int i = 0; i < kUnits; ++i) {
++        glActiveTexture(GL_TEXTURE0 + i);
++        glGetIntegerv(GL_TEXTURE_BINDING_2D, &tex[i]);
++        glGetIntegerv(GL_SAMPLER_BINDING, &smp[i]);
++      }
++    }
++    ~State() {
++      for (int i = 0; i < kUnits; ++i) {
++        glActiveTexture(GL_TEXTURE0 + i);
++        glBindTexture(GL_TEXTURE_2D, (GLuint)tex[i]);
++        glBindSampler((GLuint)i, (GLuint)smp[i]);
++      }
++      glActiveTexture((GLenum)unit);
++      for (int i = 0; i < 5; ++i) if (on[i]) glEnable(caps()[i]);
++      glColorMask(mask[0], mask[1], mask[2], mask[3]);
++      glViewport(vp[0], vp[1], vp[2], vp[3]);
++      glBindVertexArray((GLuint)vao);
++      glBindFramebuffer(GL_FRAMEBUFFER, (GLuint)fbo);
++      glUseProgram((GLuint)prog);
++    }
++  };
++
++  static void bind(GLint unit, GLuint id) {
++    glActiveTexture(GL_TEXTURE0 + (GLenum)unit);
++    glBindSampler((GLuint)unit, 0);
++    glBindTexture(GL_TEXTURE_2D, id);
++  }
++
++  bool target(Pass& p, int w, int h) {
++    if (p.out.id && p.out.w == w && p.out.h == h) return true;
++    if (!p.fbo) glGenFramebuffers(1, &p.fbo);
++    // Convolution results are signed: 8-bit targets would destroy them.
++    allocate(p.out, p.fbo, w, h, GL_RGBA16F, GL_HALF_FLOAT);
++    glBindFramebuffer(GL_FRAMEBUFFER, p.fbo);
++    if (glCheckFramebufferStatus(GL_FRAMEBUFFER) == GL_FRAMEBUFFER_COMPLETE) return true;
++    FVP_SHADER_LOG("fvp shader: 16-bit float target not supported");
++    return false;
++  }
++
++  std::string version() const {
++    return es_ ? "#version 300 es\nprecision highp float;\nprecision highp int;\nprecision highp sampler2D;\n" : "#version 130\n";
++  }
++  std::string head() const { return version() + "in vec2 v_pos;\nout vec4 frag;\n"; }
++
++  std::string fragment(const Pass& p) const {
++    std::string s = head();
++    for (auto& b : p.binds) {
++      s += "uniform sampler2D " + b.name + "_raw;\nuniform vec2 " + b.name + "_size;\n";
++      s += macros(b.name, b.name);
++      if (b.name == "MAIN") s += "#define HOOKED_raw MAIN_raw\n#define HOOKED_size MAIN_size\n" + macros("HOOKED", "MAIN");
++    }
++    return s + p.body + "\nvoid main() { frag = hook(); }\n";
++  }
++  static std::string macros(const std::string& n, const std::string& t) {
++    return "#define " + n + "_pos v_pos\n#define " + n + "_pt (vec2(1.0) / " + t + "_size)\n"
++      "#define " + n + "_tex(p) texture(" + t + "_raw, p)\n"
++      "#define " + n + "_texOff(o) texture(" + t + "_raw, v_pos + (vec2(1.0) / " + t + "_size) * vec2(o))\n";
++  }
++  static void cacheUniforms(Pass& p) {
++    for (auto& b : p.binds) {
++      b.sampler = glGetUniformLocation(p.prog, (b.name + "_raw").c_str());
++      b.size = glGetUniformLocation(p.prog, (b.name + "_size").c_str());
++    }
++  }
++
++  static GLuint compile(GLenum type, const std::string& s) {
++    const GLuint id = glCreateShader(type);
++    const char* c = s.c_str();
++    glShaderSource(id, 1, &c, nullptr);
++    glCompileShader(id);
++    GLint ok = 0;
++    glGetShaderiv(id, GL_COMPILE_STATUS, &ok);
++    if (ok) return id;
++    char log[1024] = {};
++    glGetShaderInfoLog(id, sizeof(log) - 1, nullptr, log);
++    FVP_SHADER_LOG("fvp shader: " << log);
++    glDeleteShader(id);
++    return 0;
++  }
++  GLuint link(const std::string& frag) const {
++    const GLuint v = compile(GL_VERTEX_SHADER, version() + "out vec2 v_pos;\nvoid main() { vec2 p = vec2(float((gl_VertexID << 1) & 2), float(gl_VertexID & 2)); v_pos = p; gl_Position = vec4(p * 2.0 - 1.0, 0.0, 1.0); }\n");
++    const GLuint f = compile(GL_FRAGMENT_SHADER, frag);
++    GLuint prog = 0;
++    if (v && f) {
++      prog = glCreateProgram();
++      glAttachShader(prog, v);
++      glAttachShader(prog, f);
++      glLinkProgram(prog);
++      GLint ok = 0;
++      glGetProgramiv(prog, GL_LINK_STATUS, &ok);
++      if (!ok) { glDeleteProgram(prog); prog = 0; }
++    }
++    if (v) glDeleteShader(v);
++    if (f) glDeleteShader(f);
++    return prog;
++  }
++
++  std::vector<Pass> passes_;
++  GLuint blit_ = 0, vao_ = 0;
++  GLint blitFlip_ = -1, blitTex_ = -1;
++  int ran_ = -1;
++  bool es_ = false;
++};
+diff --git a/lib/src/video_player_dummy.dart b/lib/src/video_player_dummy.dart
+index 18a83d1..af6b877 100644
+--- a/lib/src/video_player_dummy.dart
++++ b/lib/src/video_player_dummy.dart
+@@ -79,5 +79,6 @@ class MdkVideoPlayerPlatform {
+     void Function(double start, double end, List<String> text)? callback,
+   ) {}
+ 
++  Future<void> setShader(int playerId, String? glsl, int width, int height) async {}
+   Future<void> setVulkan(int playerId, bool value) async {}
+ }
+diff --git a/lib/src/video_player_mdk.dart b/lib/src/video_player_mdk.dart
+index 3ec2739..9bbe36b 100644
+--- a/lib/src/video_player_mdk.dart
++++ b/lib/src/video_player_mdk.dart
+@@ -804,6 +804,15 @@ class MdkVideoPlayerPlatform extends VideoPlayerPlatform {
+     _players[playerId]?.onSubtitleText(callback);
+   }
+ 
++  Future<void> setShader(int playerId, String? glsl, int width, int height) async {
++    if (!Platform.isLinux && !Platform.isAndroid && !Platform.isWindows) return;
++    final player = _players[playerId];
++    final tex = player?.textureId.value ?? -1;
++    final size = await player?.textureSize;
++    if (player == null || tex < 0 || size == null) return;
++    await FvpPlatform.instance.setShader(player.nativeHandle, tex, glsl ?? '', size.width.toInt(), size.height.toInt(), width, height);
++  }
++
+   Future<void> setVulkan(int playerId, bool value) async {
+     if (Platform.operatingSystem != 'android' &&
+         Platform.operatingSystem != 'ohos') {
+diff --git a/linux/fvp_plugin.cc b/linux/fvp_plugin.cc
+index 5730b44..5ae0949 100644
+--- a/linux/fvp_plugin.cc
++++ b/linux/fvp_plugin.cc
+@@ -6,6 +6,8 @@
+ #include "include/fvp/fvp_plugin.h"
+ 
+ #include <algorithm>
++#include <atomic>
++#include <mutex>
+ #include <flutter_linux/flutter_linux.h>
+ #include <gtk/gtk.h>
+ #include <gdk/gdkx.h>
+@@ -21,6 +23,7 @@
+ #include <unordered_map>
+ #include <epoxy/gl.h>
+ 
++#include "../lib/src/user_shader_gl.h"
+ #include "mdk/RenderAPI.h"
+ #include "mdk/Player.h"
+ 
+@@ -65,6 +68,7 @@ struct _PlayerTexture {
+ 
+   TexturePlayer* player;
+   CleanupTask* cleanup;
++  UserShaderGL* shader; // raster thread only, freed by the cleanup task
+ };
+ 
+ G_DEFINE_TYPE(PlayerTexture, player_texture, fl_texture_gl_get_type())
+@@ -90,6 +94,7 @@ public:
+     scale(1, -1); // y is flipped
+     setVideoSurfaceSize(width, height);
+     setRenderCallback([this](void*) {
++      dirty = true;
+       //renderVideo(); // need a gl context
+       fl_texture_registrar_mark_texture_frame_available(texReg, FL_TEXTURE(flTex));
+       });
+@@ -108,7 +113,34 @@ public:
+   int64_t textureId;
+   int width;
+   int height;
++
++  // User shader, set on the platform thread and applied by the raster thread.
++  struct Shader { string glsl; int srcW = 0, srcH = 0, w = 0, h = 0; };
++  void setShader(Shader&& s) {
++    {
++      const lock_guard<mutex> lock(shaderMtx_);
++      next_ = std::move(s);
++      hasNext_ = true;
++    }
++    dirty = true;
++    fl_texture_registrar_mark_texture_frame_available(texReg, FL_TEXTURE(flTex));
++  }
++  bool takeShader(Shader& s) {
++    const lock_guard<mutex> lock(shaderMtx_);
++    if (!hasNext_) return false;
++    s = std::move(next_);
++    hasNext_ = false;
++    return true;
++  }
++  atomic<bool> dirty{true};
++  UserShaderGL::Tex src; // video-sized input of the shader, raster thread only
++  GLuint srcFbo = 0;
++  bool shading = false;
++  int outW = 0, outH = 0;
+ private:
++  mutex shaderMtx_;
++  Shader next_;
++  bool hasNext_ = false;
+   FlTextureRegistrar* texReg;
+   PlayerTexture* flTex; // hold ref
+ };
+@@ -131,7 +163,16 @@ static gboolean player_texture_populate(FlTextureGL *texture, uint32_t *target,
+     glBindFramebuffer(GL_FRAMEBUFFER, self->fbo);
+     glGenTextures(1, &self->texture_id);
+     clog << "created fbo: " + std::to_string(self->fbo) + " tex: " + std::to_string(self->texture_id) + " in raster thread " << this_thread::get_id() << endl;
+-    auto task = make_shared<CleanupTask>(self->ctx, [tex = self->texture_id, fbo = self->fbo]() {
++    self->shader = new UserShaderGL();
++    self->player->outW = self->player->width;
++    self->player->outH = self->player->height;
++    glGenFramebuffers(1, &self->player->srcFbo);
++    glGenTextures(1, &self->player->src.id);
++    auto task = make_shared<CleanupTask>(self->ctx, [tex = self->texture_id, fbo = self->fbo, sh = self->shader, st = self->player->src.id, sf = self->player->srcFbo]() {
++      sh->release();
++      delete sh;
++      glDeleteTextures(1, &st);
++      glDeleteFramebuffers(1, &sf);
+       clog << "delete fbo: " + std::to_string(fbo) + " tex: " + std::to_string(tex) << endl;
+       glDeleteTextures(1, &tex);
+       glDeleteFramebuffers(1, &fbo);
+@@ -159,14 +200,38 @@ static gboolean player_texture_populate(FlTextureGL *texture, uint32_t *target,
+   const GLboolean scissor = glIsEnabled(GL_SCISSOR_TEST);
+   if (scissor)
+     glDisable(GL_SCISSOR_TEST);
+-  self->player->renderVideo();
++  auto p = self->player;
++  if (TexturePlayer::Shader s; p->takeShader(s)) {
++    const bool on = !s.glsl.empty() && s.srcW > 0 && s.srcH > 0 && self->shader->load(s.glsl, !epoxy_is_desktop_gl());
++    if (!on)
++      self->shader->release();
++    p->shading = on;
++    p->outW = on && s.w > 0 ? s.w : p->width;
++    p->outH = on && s.h > 0 ? s.h : p->height;
++    UserShaderGL::Tex out{self->texture_id};
++    UserShaderGL::allocate(out, self->fbo, p->outW, p->outH, GL_RGBA8, GL_UNSIGNED_BYTE);
++    if (on)
++      UserShaderGL::allocate(p->src, p->srcFbo, s.srcW, s.srcH, GL_RGBA8, GL_UNSIGNED_BYTE);
++    mdk::GLRenderAPI ra{};
++    ra.fbo = on ? p->srcFbo : self->fbo;
++    p->setRenderAPI(&ra);
++    p->setVideoSurfaceSize(on ? s.srcW : p->width, on ? s.srcH : p->height);
++    p->dirty = true;
++  }
++  // Flutter also asks when only the UI changed: keep the finished frame then.
++  if (!p->shading) {
++    p->renderVideo();
++  } else if (p->dirty.exchange(false)) {
++    p->renderVideo();
++    self->shader->run(p->src, self->fbo, p->outW, p->outH, false);
++  }
+   if (scissor)
+     glEnable(GL_SCISSOR_TEST);
+ 
+   *target = GL_TEXTURE_2D;
+   *name = self->texture_id;
+-  *width = self->player->width;
+-  *height = self->player->height;
++  *width = p->outW;
++  *height = p->outH;
+ 
+   return TRUE;
+ }
+@@ -199,6 +264,7 @@ static void player_texture_init(PlayerTexture* self) {
+   self->player = nullptr;
+   self->ctx = nullptr;
+   self->cleanup = nullptr;
++  self->shader = nullptr;
+ }
+ 
+ 
+@@ -243,6 +309,14 @@ static void fvp_plugin_handle_method_call(
+     }
+     g_autoptr(FlValue) result = fl_value_new_null();
+     response = FL_METHOD_RESPONSE(fl_method_success_response_new(result));
++  } else if (strcmp(method, "SetShader") == 0) {
++    const auto args = fl_method_call_get_args(method_call);
++    auto num = [&](const char* k) { return (int)fl_value_get_int(fl_value_lookup_string(args, k)); };
++    if (auto it = self->players.find(fl_value_get_int(fl_value_lookup_string(args, "texture"))); it != self->players.cend()) {
++      it->second->setShader({fl_value_get_string(fl_value_lookup_string(args, "glsl")), num("srcWidth"), num("srcHeight"), num("width"), num("height")});
++    }
++    g_autoptr(FlValue) result = fl_value_new_null();
++    response = FL_METHOD_RESPONSE(fl_method_success_response_new(result));
+   } else if (strcmp(method, "MixWithOthers") == 0) {
+     g_autoptr(FlValue) result = fl_value_new_null();
+     response = FL_METHOD_RESPONSE(fl_method_success_response_new(result));
+diff --git a/windows/fvp_plugin.cpp b/windows/fvp_plugin.cpp
+index d400679..cc377d8 100644
+--- a/windows/fvp_plugin.cpp
++++ b/windows/fvp_plugin.cpp
+@@ -7,9 +7,18 @@
+ #include "fvp_plugin.h"
+ #include "../lib/src/callbacks.h"
+ #include <flutter/standard_method_codec.h>
++#include <chrono>
++#include <condition_variable>
++#include <mutex>
++#include <optional>
++#include <thread>
++#pragma warning(push, 0)
++#include "user_shader_d3d11.h"
++#pragma warning(pop)
+ 
+ #pragma comment(lib, "dxgi.lib")
+ #pragma comment(lib, "d3d11.lib")
++#pragma comment(lib, "d3dcompiler.lib")
+ 
+ using namespace std;
+ 
+@@ -40,18 +49,12 @@ public:
+ 
+         D3D11_TEXTURE2D_DESC desc;
+         rt->GetDesc(&desc);
+-        desc.MiscFlags |= D3D11_RESOURCE_MISC_SHARED;
+-        MS_ENSURE(dev->CreateTexture2D(&desc, nullptr, &tex));
+-
+-        ComPtr<IDXGIResource> res;
+-        MS_ENSURE(tex.As(&res));
+-        HANDLE shared_handle = nullptr;
+-        MS_ENSURE(res->GetSharedHandle(&shared_handle));
++        width_ = desc.Width;
++        height_ = desc.Height;
++        if (!share(dev.Get(), desc, tex, shared_handle_))
++            return;
+         flt_surface_desc->struct_size = sizeof(FlutterDesktopGpuSurfaceDescriptor);
+-        flt_surface_desc->handle = shared_handle;// tex.Get();
+         //flt_surface_desc->handle = tex.Get(); // eglbind error
+-        flt_surface_desc->width = flt_surface_desc->visible_width = desc.Width;
+-        flt_surface_desc->height = flt_surface_desc->visible_height = desc.Height;
+         flt_surface_desc->release_context = nullptr;
+         flt_surface_desc->release_callback = [](void* release_context) {};
+         //flt_surface_desc->format = kFlutterDesktopPixelFormatBGRA8888;
+@@ -64,31 +67,211 @@ public:
+                 scoped_lock lock(mtx);
+                 ctx->CopyResource(tex.Get(), rt.Get());
+                 ctx->Flush();
++                // Flutter opens the handle after this returns: a shader may
++                // replace tex meanwhile, so what it was given stays alive.
++                shown_ = tex;
++                pflt_surface_desc->handle = shared_handle_;
++                D3D11_TEXTURE2D_DESC d;
++                tex->GetDesc(&d);
++                pflt_surface_desc->width = pflt_surface_desc->visible_width = d.Width;
++                pflt_surface_desc->height = pflt_surface_desc->visible_height = d.Height;
+                 return pflt_surface_desc;
+             }));
+         textureId = texRegistrar->RegisterTexture(flt_tex.get());
++        registrar_ = texRegistrar;
+ 
+ 
+         D3D11RenderAPI ra{};
+         ra.rtv = rt.Get();
+         setRenderAPI(&ra);
+         setVideoSurfaceSize(desc.Width, desc.Height);
+-        setRenderCallback([this, texRegistrar](void*) {
+-            scoped_lock lock(mtx);
+-            renderVideo();
+-            texRegistrar->MarkTextureFrameAvailable(textureId);
+-            });
+-
++        listen();
+     }
+ 
+     ~TexturePlayer() override {
++        close();
++        if (worker_.joinable())
++            worker_.join();
+         setRenderCallback(nullptr);
+         setVideoSurfaceSize(-1, -1);
+     }
+ 
+-    int64_t textureId;
++    int64_t textureId = -1;
++
++    struct ShaderConfig { string glsl; UINT srcW = 0, srcH = 0, w = 0, h = 0; };
++
++    // Compiled and applied on a thread of its own, the last one wins. Empty
++    // glsl turns it off. Also works while paused.
++    void setShader(ShaderConfig&& c) {
++        if (!registrar_)
++            return; // no texture
++        {
++            scoped_lock lock(shader_mtx_);
++            next_ = std::move(c);
++        }
++        shader_cv_.notify_one();
++        if (!worker_.joinable())
++            worker_ = thread([this] { work(); });
++    }
++
++    // No shader is applied after this. Does not wait.
++    void close() {
++        {
++            scoped_lock lock(shader_mtx_);
++            closing_ = true;
++        }
++        shader_cv_.notify_one();
++    }
+ 
+ private:
++    void listen() {
++        setRenderCallback([this](void*) {
++            bool shaded = false;
++            {
++                scoped_lock lock(mtx);
++                draw();
++                shaded = !!rtv_;
++            }
++            if (shaded)
++                finish();
++            registrar_->MarkTextureFrameAvailable(textureId);
++            });
++    }
++
++    // mtx held
++    void draw() {
++        renderVideo();
++        if (!rtv_)
++            return;
++        shader_.run(ctx.Get(), src_view_.Get(), (int)src_w_, (int)src_h_, rtv_.Get(), (int)out_w_, (int)out_h_);
++        ctx->End(done_.Get());
++        ctx->Flush();
++    }
++
++    // Flutter reads the shared texture on its own device, which does not wait
++    // for ours: an unfinished frame would show the one before, or black.
++    void finish() {
++        for (int i = 0; i < 500 && ctx->GetData(done_.Get(), nullptr, 0, 0) == S_FALSE; ++i)
++            this_thread::sleep_for(chrono::milliseconds(1));
++    }
++
++    void work() {
++        for (;;) {
++            ShaderConfig c;
++            {
++                unique_lock lock(shader_mtx_);
++                shader_cv_.wait(lock, [this] { return closing_ || next_; });
++                if (closing_)
++                    return;
++                c = std::move(*next_);
++                next_.reset();
++            }
++            UserShaderD3D11::Program program;
++            const bool on = !c.glsl.empty() && c.srcW > 0 && c.srcH > 0 && UserShaderD3D11::compile(c.glsl, program);
++            {
++                scoped_lock lock(shader_mtx_);
++                if (closing_)
++                    return;
++                if (next_)
++                    continue;
++            }
++            // mdk must not wait for us in the callback while we wait for mdk
++            setRenderCallback(nullptr);
++            {
++                scoped_lock lock(mtx);
++                apply(c, on ? &program : nullptr);
++            }
++            scoped_lock lock(shader_mtx_);
++            if (closing_)
++                return;
++            listen();
++        }
++    }
++
++    // mtx held. Everything is made first: on failure the picture stays as it is.
++    void apply(const ShaderConfig& c, const UserShaderD3D11::Program* program) {
++        ComPtr<ID3D11Device> dev;
++        rt->GetDevice(&dev);
++        D3D11_TEXTURE2D_DESC desc;
++        rt->GetDesc(&desc);
++        desc.Width = program && c.w > 0 ? c.w : width_;
++        desc.Height = program && c.h > 0 ? c.h : height_;
++        ComPtr<ID3D11Texture2D> out, shared, src;
++        HANDLE handle = nullptr;
++        ComPtr<ID3D11RenderTargetView> rtv;
++        ComPtr<ID3D11ShaderResourceView> view;
++        MS_ENSURE(dev->CreateTexture2D(&desc, nullptr, &out));
++        if (!share(dev.Get(), desc, shared, handle))
++            return;
++        if (!done_) {
++            const D3D11_QUERY_DESC qd{D3D11_QUERY_EVENT, 0};
++            MS_ENSURE(dev->CreateQuery(&qd, &done_));
++        }
++        UserShaderD3D11 shader;
++        if (program) {
++            MS_ENSURE(dev->CreateRenderTargetView(out.Get(), nullptr, &rtv));
++            D3D11_TEXTURE2D_DESC sd = desc;
++            sd.Width = c.srcW;
++            sd.Height = c.srcH;
++            sd.MiscFlags = 0;
++            MS_ENSURE(dev->CreateTexture2D(&sd, nullptr, &src));
++            MS_ENSURE(dev->CreateShaderResourceView(src.Get(), nullptr, &view));
++            if (!shader.load(dev.Get(), *program))
++                return;
++        }
++        D3D11RenderAPI ra{};
++        ra.rtv = program ? src.Get() : out.Get();
++        setRenderAPI(&ra);
++        setVideoSurfaceSize(program ? (int)c.srcW : (int)desc.Width, program ? (int)c.srcH : (int)desc.Height);
++        shader_ = std::move(shader);
++        rt = out;
++        tex = shared;
++        shared_handle_ = handle;
++        src_ = src;
++        src_view_ = view;
++        rtv_ = rtv;
++        src_w_ = c.srcW;
++        src_h_ = c.srcH;
++        out_w_ = desc.Width;
++        out_h_ = desc.Height;
++        draw();
++        // a new texture is empty, and paused no other frame follows
++        ctx->CopyResource(tex.Get(), rt.Get());
++        ctx->End(done_.Get());
++        ctx->Flush();
++        finish();
++        registrar_->MarkTextureFrameAvailable(textureId);
++    }
++
++    // What Flutter opens on its own device.
++    static bool share(ID3D11Device* dev, D3D11_TEXTURE2D_DESC desc, ComPtr<ID3D11Texture2D>& out, HANDLE& handle) {
++        desc.MiscFlags |= D3D11_RESOURCE_MISC_SHARED;
++        MS_ENSURE(dev->CreateTexture2D(&desc, nullptr, &out), false);
++        ComPtr<IDXGIResource> res;
++        MS_ENSURE(out.As(&res), false);
++        MS_ENSURE(res->GetSharedHandle(&handle), false);
++        return true;
++    }
++
++    UINT width_ = 0, height_ = 0; // without a shader
++    HANDLE shared_handle_ = nullptr; // of tex
++    ComPtr<ID3D11Texture2D> shown_;
++    flutter::TextureRegistrar* registrar_ = nullptr;
++
++    // video-sized input of the shader; rtv_ is rt, set while one is on
++    ComPtr<ID3D11Texture2D> src_;
++    ComPtr<ID3D11ShaderResourceView> src_view_;
++    ComPtr<ID3D11RenderTargetView> rtv_;
++    UINT src_w_ = 0, src_h_ = 0, out_w_ = 0, out_h_ = 0;
++    UserShaderD3D11 shader_;
++    ComPtr<ID3D11Query> done_; // the GPU is through with the last frame
++
++    mutex shader_mtx_;
++    condition_variable shader_cv_;
++    optional<ShaderConfig> next_;
++    bool closing_ = false;
++    thread worker_;
++
+     unique_ptr<flutter::TextureVariant> flt_tex;
+     unique_ptr<FlutterDesktopGpuSurfaceDescriptor> flt_surface_desc = make_unique<FlutterDesktopGpuSurfaceDescriptor>();
+     ComPtr<ID3D11Texture2D> tex;
+@@ -209,6 +392,7 @@ void FvpPlugin::HandleMethodCall(
+     if (auto it = players_.find(texId); it != players_.cend()) {
+         auto player = std::move(it->second);
+         players_.erase(it);
++        static_cast<TexturePlayer*>(player.get())->close();
+         player->setRenderCallback(nullptr);
+         texture_registrar_->UnregisterTexture(
+             texId, [player = std::move(player), release_result]() mutable {
+@@ -220,6 +404,14 @@ void FvpPlugin::HandleMethodCall(
+             release_result->Success();
+         });
+     }
++  } else if (method_call.method_name() == "SetShader") {
++    auto args = std::get<flutter::EncodableMap>(*method_call.arguments());
++    const auto num = [&](const char* key) { return (UINT)args[flutter::EncodableValue(key)].LongValue(); };
++    if (auto it = players_.find(args[flutter::EncodableValue("texture")].LongValue()); it != players_.cend()) {
++        static_cast<TexturePlayer*>(it->second.get())->setShader({std::get<std::string>(args[flutter::EncodableValue("glsl")]),
++            num("srcWidth"), num("srcHeight"), num("width"), num("height")});
++    }
++    result->Success();
+   } else if (method_call.method_name() == "MixWithOthers") {
+     result->Success();
+   } else {
+diff --git a/windows/user_shader_d3d11.h b/windows/user_shader_d3d11.h
+new file mode 100644
+index 0000000..93c19d3
+--- /dev/null
++++ b/windows/user_shader_d3d11.h
+@@ -0,0 +1,234 @@
++// Runs mpv-style user shaders on a D3D11 texture. The GLSL of such files is a
++// small language: names are mapped by macros, mat4 products are rewritten.
++#pragma once
++#include <d3d11.h>
++#include <d3dcompiler.h>
++#include <wrl/client.h>
++#include <map>
++#include <string>
++#include <vector>
++#include "../lib/src/user_shader.h"
++
++class UserShaderD3D11 {
++  template <class T> using Ptr = Microsoft::WRL::ComPtr<T>;
++
++public:
++  // Compiled code, made on any thread: the heavy files take a while.
++  struct Program {
++    std::vector<UserShaderPass> passes;
++    std::vector<Ptr<ID3DBlob>> code;
++  };
++
++  static bool compile(const std::string& glsl, Program& out) {
++    if (!UserShaderPass::parse(glsl, out.passes)) return false;
++    for (auto& p : out.passes) {
++      auto code = build(fragment(p), "ps_4_0");
++      if (!code) { FVP_SHADER_LOG("fvp shader: failed pass: " << p.desc); return false; }
++      out.code.push_back(code);
++    }
++    return true;
++  }
++
++  bool load(ID3D11Device* dev, const Program& program) {
++    passes_.clear();
++    dev_ = dev;
++    const auto vs = build("void main(uint id : SV_VertexID, out float4 pos : SV_Position, out float2 uv : TEXCOORD0) {\n"
++      "  uv = float2((id << 1) & 2, id & 2);\n  pos = float4(uv.x * 2.0 - 1.0, 1.0 - uv.y * 2.0, 0.0, 1.0);\n}\n", "vs_4_0");
++    const auto blit = build("Texture2D t : register(t0);\nSamplerState smp : register(s0);\n"
++      "float4 main(float4 pos : SV_Position, float2 uv : TEXCOORD0) : SV_Target { return float4(t.SampleLevel(smp, uv, 0).rgb, 1.0); }\n", "ps_4_0");
++    if (!vs || !blit) return false;
++    D3D11_SAMPLER_DESC sd{};
++    sd.Filter = D3D11_FILTER_MIN_MAG_MIP_LINEAR;
++    sd.AddressU = sd.AddressV = sd.AddressW = D3D11_TEXTURE_ADDRESS_CLAMP;
++    sd.ComparisonFunc = D3D11_COMPARISON_NEVER;
++    sd.MaxLOD = D3D11_FLOAT32_MAX;
++    D3D11_BUFFER_DESC bd{};
++    bd.ByteWidth = sizeof(float) * 4 * UserShaderPass::kMaxBinds;
++    bd.Usage = D3D11_USAGE_DEFAULT;
++    bd.BindFlags = D3D11_BIND_CONSTANT_BUFFER;
++    D3D11_RASTERIZER_DESC rd{};
++    rd.FillMode = D3D11_FILL_SOLID;
++    rd.CullMode = D3D11_CULL_NONE;
++    // A context of its own: mdk's state on the immediate one stays as it is.
++    if (FAILED(dev->CreateVertexShader(vs->GetBufferPointer(), vs->GetBufferSize(), nullptr, vs_.ReleaseAndGetAddressOf()))
++      || FAILED(dev->CreatePixelShader(blit->GetBufferPointer(), blit->GetBufferSize(), nullptr, blit_.ReleaseAndGetAddressOf()))
++      || FAILED(dev->CreateSamplerState(&sd, smp_.ReleaseAndGetAddressOf()))
++      || FAILED(dev->CreateBuffer(&bd, nullptr, sizes_.ReleaseAndGetAddressOf()))
++      || FAILED(dev->CreateRasterizerState(&rd, rs_.ReleaseAndGetAddressOf()))
++      || FAILED(dev->CreateDeferredContext(0, ctx_.ReleaseAndGetAddressOf()))) return false;
++    for (size_t i = 0; i < program.passes.size(); ++i) {
++      Pass p;
++      p.info = program.passes[i];
++      const auto& code = program.code[i];
++      if (FAILED(dev->CreatePixelShader(code->GetBufferPointer(), code->GetBufferSize(), nullptr, &p.ps))) { passes_.clear(); return false; }
++      passes_.push_back(std::move(p));
++    }
++    ran_ = -1;
++    FVP_SHADER_LOG("fvp shader: loaded " << passes_.size() << " passes");
++    return true;
++  }
++
++  // Draws src through the passes into dst, on the immediate context.
++  bool run(ID3D11DeviceContext* immediate, ID3D11ShaderResourceView* src, int srcW, int srcH, ID3D11RenderTargetView* dst, int dstW, int dstH) {
++    if (!ctx_) return false;
++    const Tex source{src, srcW, srcH}, output{nullptr, dstW, dstH};
++    std::map<std::string, Tex> tex{{"MAIN", source}};
++    ctx_->IASetPrimitiveTopology(D3D11_PRIMITIVE_TOPOLOGY_TRIANGLELIST);
++    ctx_->VSSetShader(vs_.Get(), nullptr, 0);
++    ctx_->RSSetState(rs_.Get());
++    ctx_->PSSetSamplers(0, 1, smp_.GetAddressOf());
++    ctx_->PSSetConstantBuffers(0, 1, sizes_.GetAddressOf());
++    int ran = 0;
++    for (auto& p : passes_) {
++      auto size = [&](const std::string& n) -> const Tex* {
++        if (n == "OUTPUT") return &output;
++        if (n == "NATIVE") return &source;
++        const auto it = tex.find(n == "HOOKED" ? "MAIN" : n);
++        return it == tex.end() ? nullptr : &it->second;
++      };
++      if (!p.info.when.empty() && UserShaderPass::eval(p.info.when, size, 0) == 0) continue;
++      const Tex hooked = tex["MAIN"];
++      const int w = (int)std::lround(UserShaderPass::eval(p.info.width, size, (float)hooked.w));
++      const int h = (int)std::lround(UserShaderPass::eval(p.info.height, size, (float)hooked.h));
++      bool ready = w > 0 && h > 0;
++      for (auto& b : p.info.binds) ready = ready && tex.count(b) > 0;
++      if (!ready || !target(p, w, h)) continue;
++      ID3D11ShaderResourceView* views[UserShaderPass::kMaxBinds] = {};
++      float sizes[UserShaderPass::kMaxBinds][4] = {};
++      for (size_t i = 0; i < p.info.binds.size(); ++i) {
++        const Tex& t = tex[p.info.binds[i]];
++        views[i] = t.view;
++        sizes[i][0] = (float)t.w;
++        sizes[i][1] = (float)t.h;
++      }
++      ctx_->UpdateSubresource(sizes_.Get(), 0, nullptr, sizes, 0, 0);
++      draw(p.ps.Get(), views, p.rtv.Get(), w, h);
++      tex[p.info.save] = {p.srv.Get(), w, h};
++      ++ran;
++    }
++    const Tex result = tex["MAIN"];
++    if (ran != ran_) { ran_ = ran; FVP_SHADER_LOG("fvp shader: running " << ran << " passes, " << srcW << "x" << srcH << " => " << result.w << "x" << result.h << " => " << dstW << "x" << dstH); }
++    ID3D11ShaderResourceView* views[UserShaderPass::kMaxBinds] = {result.view};
++    draw(blit_.Get(), views, dst, dstW, dstH);
++    Ptr<ID3D11CommandList> list;
++    if (FAILED(ctx_->FinishCommandList(FALSE, &list))) return false;
++    immediate->ExecuteCommandList(list.Get(), TRUE);
++    return true;
++  }
++
++private:
++  struct Tex { ID3D11ShaderResourceView* view = nullptr; int w = 0, h = 0; };
++  struct Pass {
++    UserShaderPass info;
++    Ptr<ID3D11PixelShader> ps;
++    Ptr<ID3D11RenderTargetView> rtv;
++    Ptr<ID3D11ShaderResourceView> srv;
++    int w = 0, h = 0;
++  };
++
++  void draw(ID3D11PixelShader* ps, ID3D11ShaderResourceView* const* views, ID3D11RenderTargetView* rtv, int w, int h) {
++    // the target may still be bound as an input from the frame before
++    ID3D11ShaderResourceView* none[UserShaderPass::kMaxBinds] = {};
++    ctx_->PSSetShaderResources(0, UserShaderPass::kMaxBinds, none);
++    ctx_->OMSetRenderTargets(1, &rtv, nullptr);
++    const D3D11_VIEWPORT vp{0, 0, (float)w, (float)h, 0, 1};
++    ctx_->RSSetViewports(1, &vp);
++    ctx_->PSSetShader(ps, nullptr, 0);
++    ctx_->PSSetShaderResources(0, UserShaderPass::kMaxBinds, views);
++    ctx_->Draw(3, 0);
++  }
++
++  bool target(Pass& p, int w, int h) {
++    if (p.srv && p.w == w && p.h == h) return true;
++    D3D11_TEXTURE2D_DESC td{};
++    td.Width = (UINT)w;
++    td.Height = (UINT)h;
++    td.MipLevels = td.ArraySize = td.SampleDesc.Count = 1;
++    // Convolution results are signed: 8-bit targets would destroy them.
++    td.Format = DXGI_FORMAT_R16G16B16A16_FLOAT;
++    td.BindFlags = D3D11_BIND_RENDER_TARGET | D3D11_BIND_SHADER_RESOURCE;
++    Ptr<ID3D11Texture2D> t;
++    p.rtv.Reset();
++    p.srv.Reset();
++    if (FAILED(dev_->CreateTexture2D(&td, nullptr, &t))
++      || FAILED(dev_->CreateRenderTargetView(t.Get(), nullptr, &p.rtv))
++      || FAILED(dev_->CreateShaderResourceView(t.Get(), nullptr, &p.srv))) { p.srv.Reset(); return false; }
++    p.w = w;
++    p.h = h;
++    return true;
++  }
++
++  static std::string fragment(const UserShaderPass& p) {
++    std::string s = "#define vec2 float2\n#define vec3 float3\n#define vec4 float4\n#define ivec2 int2\n#define ivec3 int3\n#define ivec4 int4\n"
++      "#define mat4 float4x4\n#define fract frac\n#define mix lerp\n#define mod(a, b) ((a) - (b) * floor((a) / (b)))\n"
++      "SamplerState smp : register(s0);\ncbuffer Sizes : register(b0) { float4 sizes[16]; };\nstatic float2 v_pos;\n";
++    for (size_t i = 0; i < p.binds.size(); ++i) {
++      const auto n = std::to_string(i);
++      s += "Texture2D " + p.binds[i] + "_raw : register(t" + n + ");\n" + macros(p.binds[i], p.binds[i], n);
++      if (p.binds[i] == "MAIN") s += macros("HOOKED", "MAIN", n);
++    }
++    return s + translate(p.body) + "\nfloat4 main(float4 pos : SV_Position, float2 uv : TEXCOORD0) : SV_Target { v_pos = uv; return hook(); }\n";
++  }
++
++  static std::string macros(const std::string& n, const std::string& t, const std::string& i) {
++    const std::string size = "sizes[" + i + "].xy";
++    return "#define " + n + "_pos v_pos\n#define " + n + "_size " + size + "\n#define " + n + "_pt (1.0 / " + size + ")\n"
++      "#define " + n + "_tex(p) " + t + "_raw.SampleLevel(smp, p, 0)\n"
++      "#define " + n + "_texOff(o) " + t + "_raw.SampleLevel(smp, v_pos + (1.0 / " + size + ") * (o), 0)\n";
++  }
++
++  // mat4(..16..) * x; => mul(x, mat4(..16..)); the same numbers, as rows
++  // instead of columns. vecN(x) => (x), HLSL widens a scalar by itself.
++  static std::string translate(const std::string& src) {
++    std::string out;
++    for (size_t at = 0; at < src.size();) {
++      const bool start = at == 0 || !(isalnum((unsigned char)src[at - 1]) || src[at - 1] == '_');
++      if (start && src.compare(at, 5, "mat4(") == 0) {
++        const size_t end = close(src, at + 4), semi = src.find(';', end);
++        const size_t star = src.find_first_not_of(' ', end + 1);
++        if (semi != std::string::npos && star != std::string::npos && src[star] == '*') {
++          out += "mul(" + translate(src.substr(star + 1, semi - star - 1)) + ", " + src.substr(at, end + 1 - at) + ")";
++          at = semi;
++          continue;
++        }
++      }
++      if (start && src.compare(at, 3, "vec") == 0 && at + 4 < src.size() && src[at + 4] == '(') {
++        const size_t end = close(src, at + 4);
++        const std::string args = src.substr(at + 5, end - at - 5);
++        if (args.find(',') == std::string::npos) {
++          out += "((float" + src.substr(at + 3, 1) + ")(" + translate(args) + "))";
++          at = end + 1;
++          continue;
++        }
++      }
++      out += src[at++];
++    }
++    return out;
++  }
++
++  static size_t close(const std::string& s, size_t open) {
++    int depth = 0;
++    for (size_t i = open; i < s.size(); ++i) {
++      if (s[i] == '(') ++depth;
++      else if (s[i] == ')' && --depth == 0) return i;
++    }
++    return s.size() - 1;
++  }
++
++  static Ptr<ID3DBlob> build(const std::string& hlsl, const char* model) {
++    Ptr<ID3DBlob> code, log;
++    if (SUCCEEDED(D3DCompile(hlsl.data(), hlsl.size(), nullptr, nullptr, nullptr, "main", model, 0, 0, &code, &log))) return code;
++    FVP_SHADER_LOG("fvp shader: " << (log ? (const char*)log->GetBufferPointer() : "no compiler"));
++    return nullptr;
++  }
++
++  Ptr<ID3D11Device> dev_;
++  Ptr<ID3D11DeviceContext> ctx_;
++  Ptr<ID3D11VertexShader> vs_;
++  Ptr<ID3D11PixelShader> blit_;
++  Ptr<ID3D11SamplerState> smp_;
++  Ptr<ID3D11Buffer> sizes_;
++  Ptr<ID3D11RasterizerState> rs_;
++  std::vector<Pass> passes_;
++  int ran_ = -1;
++};

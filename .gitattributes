@@ -1,2 +1,4 @@
 src/ffmpeg_merge/android/include/* linguist-vendored
 src/ffmpeg_merge/android/lib/* linguist-vendored
+# git apply needs the exact bytes
+*.patch -text

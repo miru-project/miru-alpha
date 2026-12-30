@@ -17,6 +17,7 @@ analyzer:
     - macos/**
     - linux/**
     - widgetbook/**
+    - third_party/fvp/**
 include: package:flutter_lints/flutter.yaml
 
 linter:

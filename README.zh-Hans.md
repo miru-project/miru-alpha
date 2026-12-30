@@ -67,6 +67,7 @@ Go 后端是一个子模块，克隆时需要加上 `--recurse-submodules`：
 ```bash
 git clone --recurse-submodules https://github.com/miru-project/miru-alpha.git
 cd miru-alpha
+dart tool/patch_fvp.dart   # fvp + patches/
 flutter pub get
 flutter run -d linux       # 或 windows，或 Android 设备 ID
 ```

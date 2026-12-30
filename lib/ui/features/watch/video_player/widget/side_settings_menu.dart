@@ -22,6 +22,8 @@ import 'package:miru_alpha/miru_core/proto/generate/proto/extension_model.pb.dar
 import 'package:miru_alpha/utils/core/device_util.dart';
 import 'package:miru_alpha/utils/core/i18n.dart';
 import 'package:miru_alpha/utils/theme/primary_ink.dart';
+import 'package:miru_alpha/utils/watch/preferred_resolution.dart';
+import 'package:miru_alpha/utils/watch/video_upscale.dart';
 
 /// The player's settings content: episodes / mirrors (v2 only) / resolution
 /// / subtitles as tabs with real selected states. One content model for
@@ -585,55 +587,144 @@ class _ResolutionSection extends ConsumerWidget {
     // "No quality options", which reads as a broken source while the fetch is
     // merely slow. The row's tap does nothing until the ladder lands.
     final qualityLoading = ref.watch(vidPr.select((s) => s.qualityLoading));
-    if (qualityLoading && qualityMap.isEmpty) {
-      return ListView(
-        padding: const EdgeInsets.only(bottom: 12),
-        children: [
-          _OptionGroup(
-            children: [
-              FTile(
-                enabled: false,
-                title: SizedBox(
-                  width: 20,
-                  height: 20,
-                  child: FCircularProgress(),
-                ),
-              ),
-            ],
-          ),
-        ],
-      );
-    }
-    if (qualityMap.isEmpty) {
-      return _EmptyOptionList('watch.no_quality_options'.i18n);
-    }
     final notifier = ref.read(vidPr.notifier);
 
     return ListView(
       padding: const EdgeInsets.only(bottom: 12),
       children: [
-        _OptionGroup(
-          children: [
-            FTileGroup.builder(
-              count: qualityMap.length,
-              tileBuilder: (context, i) {
-                final label = qualityMap.keys.elementAt(i);
-                return FTile(
-                  selected: qualityMap[label] == playingUrl,
-                  suffix: _mark(context, qualityMap[label] == playingUrl),
-                  title: Text(label),
-                  onPress: () {
-                    _trySwitch(notifier.changeVideoQuality(qualityMap[label]!));
-                    onClose();
+        if (qualityMap.isEmpty && !qualityLoading)
+          _EmptyOptionList('watch.no_quality_options'.i18n)
+        else
+          _OptionGroup(
+            children: [
+              if (qualityMap.isEmpty)
+                FTile(
+                  enabled: false,
+                  title: SizedBox(
+                    width: 20,
+                    height: 20,
+                    child: FCircularProgress(),
+                  ),
+                )
+              else
+                FTileGroup.builder(
+                  count: qualityMap.length,
+                  tileBuilder: (context, i) {
+                    final label = qualityMap.keys.elementAt(i);
+                    return FTile(
+                      selected: qualityMap[label] == playingUrl,
+                      suffix: _mark(context, qualityMap[label] == playingUrl),
+                      title: Text(label),
+                      onPress: () {
+                        _trySwitch(
+                          notifier.changeVideoQuality(qualityMap[label]!),
+                        );
+                        onClose();
+                      },
+                    );
                   },
-                );
+                ),
+            ],
+          ),
+        if (VideoUpscale.supported)
+          _UpscaleGroup(vidPr: vidPr, onClose: onClose),
+      ],
+    );
+  }
+}
+
+/// Anime4K load and resolution for this video; the defaults are in the settings.
+class _UpscaleGroup extends ConsumerWidget {
+  const _UpscaleGroup({required this.vidPr, required this.onClose});
+
+  final VideoPlayerNotifierProvider vidPr;
+  final VoidCallback onClose;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    // size known once open, new with every stream
+    final open = ref.watch(vidPr.select((s) => s.duration > Duration.zero));
+    ref.watch(vidPr.select((s) => s.playbackEpoch));
+    final notifier = ref.read(vidPr.notifier);
+    final resolution = ref.watch(vidPr.select((s) => s.resolution));
+    final plan = notifier.upscalePlan(resolution);
+    final current = ref.watch(vidPr.select((s) => s.upscale));
+    final loads = _OptionGroup(
+      title: 'settings.player.upscale.name'.i18n,
+      children: [
+        // what it does to this video, or why it can't
+        if (open && (plan == null || current != VideoUpscale.off))
+          Padding(
+            padding: const EdgeInsets.only(bottom: 8),
+            child: Text(
+              switch (plan) {
+                null => 'settings.player.upscale.step.none'.i18n,
+                (:final size, :final doublings) when doublings > 0 =>
+                  'settings.player.upscale.step.enlarge'.i18n.fill({
+                    'size': _pixels(size),
+                  }),
+                _ => 'settings.player.upscale.step.recover'.i18n,
               },
+              style: context.theme.typography.body.xs.copyWith(
+                color: context.theme.colors.mutedForeground,
+              ),
+            ),
+          ),
+        FTileGroup(
+          children: [
+            for (final u in VideoUpscale.values)
+              FTile(
+                selected: u == current,
+                suffix: _mark(context, u == current),
+                title: Text(u.title.i18n),
+                subtitle: SettingDescription(u.information.i18n),
+                onPress: () {
+                  notifier.setUpscale(u);
+                  onClose();
+                },
+              ),
+          ],
+        ),
+      ],
+    );
+    // nothing to upscale without a load
+    if (current == VideoUpscale.off || !open || plan == null) return loads;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        loads,
+        _OptionGroup(
+          title: 'settings.player.resolution.name'.i18n,
+          children: [
+            FTileGroup(
+              children: [
+                for (final r in PreferredResolution.options)
+                  // smaller than this video = no choice
+                  if (notifier.upscalePlan(r) case final it?
+                      when it.doublings > 0 ||
+                          r == resolution ||
+                          r == PreferredResolution.none ||
+                          r == PreferredResolution.auto)
+                    FTile(
+                      selected: r == resolution,
+                      suffix: _mark(context, r == resolution),
+                      title: Text(PreferredResolution.title(r).i18n),
+                      subtitle: SettingDescription(_pixels(it.size)),
+                      onPress: () {
+                        notifier.setResolution(r);
+                        onClose();
+                      },
+                    ),
+              ],
             ),
           ],
         ),
       ],
     );
   }
+
+  static String _pixels(Size size) =>
+      '${size.width.round()}x${size.height.round()}';
 }
 
 /// The subtitle pane host: the track list is the page, and the styling

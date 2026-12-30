@@ -74,6 +74,7 @@ The Go backend is a submodule, so clone recursively:
 ```bash
 git clone --recurse-submodules https://github.com/miru-project/miru-alpha.git
 cd miru-alpha
+dart tool/patch_fvp.dart   # official fvp + patches/
 flutter pub get
 flutter run -d linux       # or: windows, or an Android device ID
 ```
