@@ -87,7 +87,8 @@ development live in `.agents/` (`rules.md`, `ui.md`, `network.md`,
   draw size: `lib/utils/watch/video_upscale.dart`; every new controller gets
   the shader in `_carryOver` / after init.
 - **Graphics card**: on Windows the per-app `UserGpuPreferences` value, the
-  one Windows' own Graphics page writes. Linux, two or more cards: Settings > Player writes the
+  one Windows' own Graphics page writes; `windows/runner/gpu_pick.cpp` passes
+  it to Flutter, and fvp follows Flutter's adapter. Linux, two or more cards: Settings > Player writes the
   PCI address to `~/.config/miru.alpha/gpu`; `linux/gpu_pick.cc` sets the
   driver variables from it before GTK starts. A start that never draws a
   frame puts it back to automatic.

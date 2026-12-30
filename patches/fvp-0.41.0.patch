@@ -946,13 +946,14 @@ index 5730b44..5ae0949 100644
      g_autoptr(FlValue) result = fl_value_new_null();
      response = FL_METHOD_RESPONSE(fl_method_success_response_new(result));
 diff --git a/windows/fvp_plugin.cpp b/windows/fvp_plugin.cpp
-index d400679..9fe5550 100644
+index d400679..cc377d8 100644
 --- a/windows/fvp_plugin.cpp
 +++ b/windows/fvp_plugin.cpp
-@@ -7,9 +7,17 @@
+@@ -7,9 +7,18 @@
  #include "fvp_plugin.h"
  #include "../lib/src/callbacks.h"
  #include <flutter/standard_method_codec.h>
++#include <chrono>
 +#include <condition_variable>
 +#include <mutex>
 +#include <optional>
@@ -967,7 +968,7 @@ index d400679..9fe5550 100644
  
  using namespace std;
  
-@@ -40,18 +48,12 @@ public:
+@@ -40,18 +49,12 @@ public:
  
          D3D11_TEXTURE2D_DESC desc;
          rt->GetDesc(&desc);
@@ -990,7 +991,7 @@ index d400679..9fe5550 100644
          flt_surface_desc->release_context = nullptr;
          flt_surface_desc->release_callback = [](void* release_context) {};
          //flt_surface_desc->format = kFlutterDesktopPixelFormatBGRA8888;
-@@ -64,31 +66,184 @@ public:
+@@ -64,31 +67,211 @@ public:
                  scoped_lock lock(mtx);
                  ctx->CopyResource(tex.Get(), rt.Get());
                  ctx->Flush();
@@ -1060,17 +1061,33 @@ index d400679..9fe5550 100644
  private:
 +    void listen() {
 +        setRenderCallback([this](void*) {
-+            scoped_lock lock(mtx);
-+            draw();
++            bool shaded = false;
++            {
++                scoped_lock lock(mtx);
++                draw();
++                shaded = !!rtv_;
++            }
++            if (shaded)
++                finish();
++            registrar_->MarkTextureFrameAvailable(textureId);
 +            });
 +    }
 +
 +    // mtx held
 +    void draw() {
 +        renderVideo();
-+        if (rtv_)
-+            shader_.run(ctx.Get(), src_view_.Get(), (int)src_w_, (int)src_h_, rtv_.Get(), (int)out_w_, (int)out_h_);
-+        registrar_->MarkTextureFrameAvailable(textureId);
++        if (!rtv_)
++            return;
++        shader_.run(ctx.Get(), src_view_.Get(), (int)src_w_, (int)src_h_, rtv_.Get(), (int)out_w_, (int)out_h_);
++        ctx->End(done_.Get());
++        ctx->Flush();
++    }
++
++    // Flutter reads the shared texture on its own device, which does not wait
++    // for ours: an unfinished frame would show the one before, or black.
++    void finish() {
++        for (int i = 0; i < 500 && ctx->GetData(done_.Get(), nullptr, 0, 0) == S_FALSE; ++i)
++            this_thread::sleep_for(chrono::milliseconds(1));
 +    }
 +
 +    void work() {
@@ -1121,6 +1138,10 @@ index d400679..9fe5550 100644
 +        MS_ENSURE(dev->CreateTexture2D(&desc, nullptr, &out));
 +        if (!share(dev.Get(), desc, shared, handle))
 +            return;
++        if (!done_) {
++            const D3D11_QUERY_DESC qd{D3D11_QUERY_EVENT, 0};
++            MS_ENSURE(dev->CreateQuery(&qd, &done_));
++        }
 +        UserShaderD3D11 shader;
 +        if (program) {
 +            MS_ENSURE(dev->CreateRenderTargetView(out.Get(), nullptr, &rtv));
@@ -1149,6 +1170,12 @@ index d400679..9fe5550 100644
 +        out_w_ = desc.Width;
 +        out_h_ = desc.Height;
 +        draw();
++        // a new texture is empty, and paused no other frame follows
++        ctx->CopyResource(tex.Get(), rt.Get());
++        ctx->End(done_.Get());
++        ctx->Flush();
++        finish();
++        registrar_->MarkTextureFrameAvailable(textureId);
 +    }
 +
 +    // What Flutter opens on its own device.
@@ -1172,6 +1199,7 @@ index d400679..9fe5550 100644
 +    ComPtr<ID3D11RenderTargetView> rtv_;
 +    UINT src_w_ = 0, src_h_ = 0, out_w_ = 0, out_h_ = 0;
 +    UserShaderD3D11 shader_;
++    ComPtr<ID3D11Query> done_; // the GPU is through with the last frame
 +
 +    mutex shader_mtx_;
 +    condition_variable shader_cv_;
@@ -1182,7 +1210,7 @@ index d400679..9fe5550 100644
      unique_ptr<flutter::TextureVariant> flt_tex;
      unique_ptr<FlutterDesktopGpuSurfaceDescriptor> flt_surface_desc = make_unique<FlutterDesktopGpuSurfaceDescriptor>();
      ComPtr<ID3D11Texture2D> tex;
-@@ -209,6 +364,7 @@ void FvpPlugin::HandleMethodCall(
+@@ -209,6 +392,7 @@ void FvpPlugin::HandleMethodCall(
      if (auto it = players_.find(texId); it != players_.cend()) {
          auto player = std::move(it->second);
          players_.erase(it);
@@ -1190,7 +1218,7 @@ index d400679..9fe5550 100644
          player->setRenderCallback(nullptr);
          texture_registrar_->UnregisterTexture(
              texId, [player = std::move(player), release_result]() mutable {
-@@ -220,6 +376,14 @@ void FvpPlugin::HandleMethodCall(
+@@ -220,6 +404,14 @@ void FvpPlugin::HandleMethodCall(
              release_result->Success();
          });
      }

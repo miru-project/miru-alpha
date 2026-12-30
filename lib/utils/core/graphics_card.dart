@@ -7,7 +7,8 @@ import 'package:path/path.dart' as p;
 /// The card Miru draws on, from the next start. Not a setting: it belongs to
 /// this machine and is needed before the core. Linux: a file that
 /// linux/gpu_pick.cc reads before the window exists. Windows: the per-app
-/// choice of its own Graphics page, power saving or high performance.
+/// choice of its own Graphics page, power saving or high performance, which
+/// windows/runner/gpu_pick.cpp hands to Flutter.
 class GraphicsCard {
   const GraphicsCard(this.id, this.name);
 
