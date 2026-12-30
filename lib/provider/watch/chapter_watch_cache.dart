@@ -1,3 +1,6 @@
+import 'dart:io';
+
+import 'package:miru_alpha/miru_core/proto/proto.dart' as proto;
 import 'package:miru_alpha/model/extension_meta_data.dart';
 import 'package:miru_alpha/model/watch_result.dart';
 import 'package:miru_alpha/provider/extension_provider.dart' show resolveWatch;
@@ -48,9 +51,18 @@ class WatchChapterCache {
     final key = _key(watchUrl, mirrorUrl);
     final hit = _entries.remove(key);
     if (hit == null) return null;
+    // A download deleted since it was opened: resolve the chapter again.
+    final data = hit.data;
+    if (data is proto.Download && !File(data.savePath).existsSync()) {
+      return null;
+    }
     _entries[key] = hit;
     return hit;
   }
+
+  /// Forgets [watchUrl] on every mirror: a finished download replaced it.
+  static void evict(String watchUrl) =>
+      _entries.removeWhere((key, _) => key.startsWith('$watchUrl|'));
 
   static Future<WatchResult> resolve({
     required String watchUrl,
@@ -58,19 +70,15 @@ class WatchChapterCache {
     required ExtensionMeta meta,
     String? mirrorUrl,
   }) async {
-    final key = _key(watchUrl, mirrorUrl);
-    final hit = _entries.remove(key);
-    if (hit != null) {
-      _entries[key] = hit;
-      return hit;
-    }
+    final hit = peek(watchUrl, mirrorUrl: mirrorUrl);
+    if (hit != null) return hit;
     final result = await resolver(
       watchUrl: watchUrl,
       detailUrl: detailUrl,
       meta: meta,
       mirrorUrl: mirrorUrl,
     );
-    _entries[key] = result;
+    _entries[_key(watchUrl, mirrorUrl)] = result;
     while (_entries.length > maxEntries) {
       _entries.remove(_entries.keys.first);
     }

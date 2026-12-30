@@ -88,7 +88,25 @@ class WatchSession extends _$WatchSession {
     // through another loading pass: hit the shared cache and hand the
     // session the same result, synchronously enough that no loading branch
     // is mounted at all.
-    final cached = WatchChapterCache.peek(watchUrl, mirrorUrl: _mirrorUrl);
+    var cached = WatchChapterCache.peek(watchUrl, mirrorUrl: _mirrorUrl);
+    // A cached stream may be older than a download finished since: look for
+    // the file before replaying it. A reader moving between chapters skips
+    // this, so its flips stay synchronous.
+    if (cached != null &&
+        cached.data is! proto.Download &&
+        (_loadedUrl == null || meta.type == ExtensionType.bangumi)) {
+      state = const AsyncLoading();
+      final saved = await findFinishedDownload(
+        watchUrl: watchUrl,
+        detailUrl: detailUrl,
+        package: meta.packageName,
+      );
+      if (token != _fetchToken) return;
+      if (saved != null) {
+        WatchChapterCache.evict(watchUrl);
+        cached = WatchResult(data: saved);
+      }
+    }
     if (cached != null) {
       _loadedUrl = watchUrl;
       state = AsyncData(cached);
@@ -112,19 +130,18 @@ class WatchSession extends _$WatchSession {
   }
 }
 
-/// The content pipeline the session runs: download short-circuit, extension
-/// watch call, V2 mirror resolution.
-Future<WatchResult> resolveWatch({
+/// The finished download of an episode, or null when there is none to play
+/// (never downloaded, still running, or its file is gone).
+Future<proto.Download?> findFinishedDownload({
   required String watchUrl,
   required String detailUrl,
-  required ExtensionMeta meta,
-  String? mirrorUrl,
+  required String package,
 }) async {
   try {
     final downloaded = await MiruGrpcClient.downloadClient
         .getDownloadByPackageWatchUrlDetailUrl(
           proto.GetDownloadByPackageWatchUrlDetailUrlRequest(
-            package: meta.packageName,
+            package: package,
             watchUrl: watchUrl,
             detailUrl: detailUrl,
           ),
@@ -149,7 +166,7 @@ Future<WatchResult> resolveWatch({
         await saveFile.exists() &&
         !await Directory(savePath).exists();
     if (isFinished) {
-      return WatchResult(data: downloaded.download);
+      return downloaded.download;
     }
     // The row claims COMPLETED but the artifact is gone (deleted on disk,
     // cleared storage, a failed packaging). Unmark it — the row would
@@ -170,55 +187,74 @@ Future<WatchResult> resolveWatch({
         logger.warning('Failed to unmark dead download row: $e');
       }
     }
-    throw Exception('Download not finished or file missing');
-  } catch (e) {
-    var watchResult = await MiruCoreEndpoint.watch(
-      watchUrl,
-      meta.packageName,
-      meta,
-    );
-    if (meta.api == "2" && watchResult is pb_extension.ExtensionWatch) {
-      if (watchResult.groups.isNotEmpty) {
-        final group = watchResult.groups.firstWhere(
-          (e) =>
-              watchResult.hasDefaultGroup() &&
-              e.title == watchResult.defaultGroup,
-          orElse: () => watchResult.groups.first,
-        );
-        if (group.mirrors.isNotEmpty) {
-          pb_extension.ExtensionMirror mirror;
-          if (mirrorUrl != null) {
-            mirror = group.mirrors.firstWhere(
-              (m) => m.url == mirrorUrl,
-              orElse: () => group.mirrors.first,
-            );
-          } else {
-            final index = watchResult.hasDefaultIndex()
-                ? watchResult.defaultIndex
-                : 0;
-            mirror = (index >= 0 && index < group.mirrors.length)
-                ? group.mirrors[index]
-                : group.mirrors.first;
-          }
+    return null;
+  } catch (_) {
+    // The backend answers "no such download" with an error.
+    return null;
+  }
+}
 
-          try {
-            final resolved = await MiruCoreEndpoint.mirror(
-              meta.packageName,
-              mirror.url,
-            );
-            return WatchResult(data: resolved, v2watch: watchResult);
-          } catch (e) {
-            // The mirror list itself resolved — surface it so the error UI
-            // can offer another mirror instead of a dead-end retry.
-            throw WatchMirrorException(watchResult, e);
-          }
+/// The content pipeline the session runs: download short-circuit, extension
+/// watch call, V2 mirror resolution.
+Future<WatchResult> resolveWatch({
+  required String watchUrl,
+  required String detailUrl,
+  required ExtensionMeta meta,
+  String? mirrorUrl,
+}) async {
+  final saved = await findFinishedDownload(
+    watchUrl: watchUrl,
+    detailUrl: detailUrl,
+    package: meta.packageName,
+  );
+  if (saved != null) return WatchResult(data: saved);
+
+  var watchResult = await MiruCoreEndpoint.watch(
+    watchUrl,
+    meta.packageName,
+    meta,
+  );
+  if (meta.api == "2" && watchResult is pb_extension.ExtensionWatch) {
+    if (watchResult.groups.isNotEmpty) {
+      final group = watchResult.groups.firstWhere(
+        (e) =>
+            watchResult.hasDefaultGroup() &&
+            e.title == watchResult.defaultGroup,
+        orElse: () => watchResult.groups.first,
+      );
+      if (group.mirrors.isNotEmpty) {
+        pb_extension.ExtensionMirror mirror;
+        if (mirrorUrl != null) {
+          mirror = group.mirrors.firstWhere(
+            (m) => m.url == mirrorUrl,
+            orElse: () => group.mirrors.first,
+          );
+        } else {
+          final index = watchResult.hasDefaultIndex()
+              ? watchResult.defaultIndex
+              : 0;
+          mirror = (index >= 0 && index < group.mirrors.length)
+              ? group.mirrors[index]
+              : group.mirrors.first;
+        }
+
+        try {
+          final resolved = await MiruCoreEndpoint.mirror(
+            meta.packageName,
+            mirror.url,
+          );
+          return WatchResult(data: resolved, v2watch: watchResult);
+        } catch (e) {
+          // The mirror list itself resolved — surface it so the error UI
+          // can offer another mirror instead of a dead-end retry.
+          throw WatchMirrorException(watchResult, e);
         }
       }
-      throw Exception("Can't find mirror link in extension V2");
     }
-
-    return WatchResult(data: watchResult);
+    throw Exception("Can't find mirror link in extension V2");
   }
+
+  return WatchResult(data: watchResult);
 }
 
 @riverpod

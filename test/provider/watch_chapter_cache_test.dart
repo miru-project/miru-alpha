@@ -1,6 +1,7 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:riverpod_annotation/riverpod_annotation.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:miru_alpha/miru_core/proto/proto.dart' as proto;
 import 'package:miru_alpha/model/extension_meta_data.dart';
 import 'package:miru_alpha/model/index.dart';
 import 'package:miru_alpha/model/model.dart';
@@ -44,6 +45,39 @@ void main() {
   });
 
   tearDown(WatchChapterCache.clear);
+
+  test('evict drops every mirror of one chapter only', () async {
+    for (final (url, mirror) in [('a', null), ('a', 'm1'), ('ab', null)]) {
+      await WatchChapterCache.resolve(
+        watchUrl: url,
+        detailUrl: 'detail',
+        meta: meta,
+        mirrorUrl: mirror,
+      );
+    }
+    WatchChapterCache.evict('a');
+    expect(WatchChapterCache.peek('a'), isNull);
+    expect(WatchChapterCache.peek('a', mirrorUrl: 'm1'), isNull);
+    expect(WatchChapterCache.peek('ab'), isNotNull);
+  });
+
+  test('a cached download whose file is gone is a miss', () async {
+    WatchChapterCache.resolver =
+        ({
+          required watchUrl,
+          required detailUrl,
+          required meta,
+          mirrorUrl,
+        }) async => WatchResult(
+          data: proto.Download(savePath: '/nonexistent/chapter.cbz'),
+        );
+    await WatchChapterCache.resolve(
+      watchUrl: 'gone',
+      detailUrl: 'detail',
+      meta: meta,
+    );
+    expect(WatchChapterCache.peek('gone'), isNull);
+  });
 
   test(
     'resolving the same url twice hits the cache, one network call',
