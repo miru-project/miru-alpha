@@ -4,6 +4,7 @@ import 'dart:io';
 import 'package:collection/collection.dart';
 import 'package:dio/dio.dart';
 import 'package:flutter/foundation.dart' show listEquals;
+import 'package:flutter/services.dart' show rootBundle;
 import 'package:logging/logging.dart';
 import 'package:miru_alpha/miru_core/network.dart';
 import 'package:miru_alpha/miru_core/grpc_client.dart';
@@ -15,6 +16,8 @@ import 'package:miru_alpha/provider/network_provider.dart';
 import 'package:miru_alpha/ui/features/watch/watch_data.dart' as watch_data;
 import 'package:miru_alpha/utils/watch/subtitle.dart';
 import 'package:miru_alpha/utils/watch/subtitle_style.dart';
+import 'package:miru_alpha/utils/watch/preferred_resolution.dart';
+import 'package:miru_alpha/utils/watch/video_upscale.dart';
 import 'package:miru_alpha/utils/core/device_util.dart';
 import 'package:miru_alpha/utils/core/log.dart';
 import 'package:miru_alpha/utils/store/miru_settings.dart';
@@ -131,6 +134,10 @@ class VideoPlayerTickState {
 
   /// A track is on; [selectedSubtitleIndex] alone keeps the last pick.
   final bool subtitleOn;
+
+  /// From the settings; a pick in the player is for this video only.
+  final VideoUpscale upscale;
+  final String resolution;
   VideoPlayerTickState({
     this.position = Duration.zero,
     this.isPlaying = false,
@@ -157,6 +164,8 @@ class VideoPlayerTickState {
     this.volume = 1,
     this.muted = false,
     this.subtitleOn = false,
+    this.upscale = VideoUpscale.off,
+    this.resolution = PreferredResolution.none,
   });
 
   VideoPlayerTickState copyWith({
@@ -190,6 +199,8 @@ class VideoPlayerTickState {
     double? volume,
     bool? muted,
     bool? subtitleOn,
+    VideoUpscale? upscale,
+    String? resolution,
     pb_extension.ExtensionWatch? v2watch,
   }) {
     return VideoPlayerTickState(
@@ -220,6 +231,8 @@ class VideoPlayerTickState {
       volume: volume ?? this.volume,
       muted: muted ?? this.muted,
       subtitleOn: subtitleOn ?? this.subtitleOn,
+      upscale: upscale ?? this.upscale,
+      resolution: resolution ?? this.resolution,
       v2watch: v2watch ?? this.v2watch,
     );
   }
@@ -301,6 +314,8 @@ class VideoPlayerNotifier extends _$VideoPlayerNotifier
       showControls: false,
       ratio: vidController.value.aspectRatio,
       qualityMap: qualityMap,
+      upscale: VideoUpscale.current(),
+      resolution: PreferredResolution.current,
       volume: DeviceUtil.isMobile
           ? 1
           : (MiruSettings.getSetting<double>(SettingKey.playerVolume) ?? 1)
@@ -467,6 +482,7 @@ class VideoPlayerNotifier extends _$VideoPlayerNotifier
         'post-init applySubtitleStyle color=${SubtitleStyle.current().toMdkProperties()[SubtitleProperty.color]}',
       );
       applySubtitleStyleToEngine(vidController, ownFile: state.subtitleOn);
+      _applyUpscale();
 
       state = state.copyWith(
         isPlaying: true,
@@ -554,6 +570,13 @@ class VideoPlayerNotifier extends _$VideoPlayerNotifier
     old.removeListener(_updatePosition);
     vidController = fresh;
     fresh.addListener(_updatePosition);
+    if (fromStart) {
+      // another video: back to the settings
+      state = state.copyWith(
+        upscale: VideoUpscale.current(),
+        resolution: PreferredResolution.current,
+      );
+    }
     _carryOver(fresh);
     fresh.play();
     state = state.copyWith(
@@ -571,10 +594,68 @@ class VideoPlayerNotifier extends _$VideoPlayerNotifier
     });
   }
 
-  /// Speed and volume live on the controller: a fresh one starts without.
+  /// Speed, volume and upscaling live on the controller: a fresh one starts
+  /// without.
   void _carryOver(VideoPlayerController fresh) {
     fresh.setPlaybackSpeed(state.speed);
     fresh.setVolume(state.muted ? 0 : state.volume);
+    _applyUpscale();
+  }
+
+  /// The controller that has a shader; others need no turning off.
+  VideoPlayerController? _upscaled;
+
+  /// This video only, like [setResolution]: the settings hold the default.
+  void setUpscale(VideoUpscale upscale) {
+    state = state.copyWith(upscale: upscale);
+    _applyUpscale();
+  }
+
+  void setResolution(String resolution) {
+    state = state.copyWith(resolution: resolution);
+    _applyUpscale();
+  }
+
+  /// Null = this video is sharper than the screen.
+  UpscalePlan? upscalePlan(String resolution) => VideoUpscale.plan(
+    vidController.value.size,
+    WidgetsBinding.instance.platformDispatcher.views.first.display.size,
+    resolution: resolution,
+    rotates: DeviceUtil.isMobile,
+  );
+
+  /// Counts the picks: only the last one may land.
+  int _upscaleTicket = 0;
+
+  Future<void> _applyUpscale() async {
+    if (!VideoUpscale.supported) return;
+    final ticket = ++_upscaleTicket;
+    final controller = vidController;
+    final upscale = state.upscale;
+    final plan = upscalePlan(state.resolution);
+    final assets = plan == null
+        ? const <String>[]
+        : upscale.assets(plan.doublings);
+    if (assets.isEmpty && _upscaled != controller) return;
+    try {
+      final files = await Future.wait(assets.map(rootBundle.loadString));
+      // picked again, switched or closed while the files loaded
+      if (!ref.mounted ||
+          controller != vidController ||
+          ticket != _upscaleTicket) {
+        return;
+      }
+      final glsl = files.isEmpty ? null : files.join('\n');
+      _upscaled = glsl == null ? null : controller;
+      await controller.setShader(
+        glsl,
+        width: plan?.size.width.toInt() ?? 0,
+        height: plan?.size.height.toInt() ?? 0,
+      );
+    } catch (e) {
+      // plays on as it was
+      _log.warning('upscale ${upscale.name} failed: $e');
+    }
   }
 
   /// Controller listener: pushes the player's value into Riverpod state.

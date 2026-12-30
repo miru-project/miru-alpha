@@ -398,6 +398,50 @@
         "information": "方向键每次跳转的秒数",
         "touch": "双击时跳转的秒数"
       },
+      "upscale": {
+        "name": "Anime4K 锐化",
+        "information": "恢复模糊的线条，耗电更多",
+        "step": {
+          "recover": "恢复模糊的线条，保持原始尺寸",
+          "enlarge": "恢复模糊的线条，并放大至 {size}",
+          "none": "无效果：此视频比屏幕更清晰"
+        },
+        "off": {
+          "name": "关闭",
+          "information": "普通播放"
+        },
+        "light": {
+          "name": "轻度",
+          "information": "适合旧手机和省电"
+        },
+        "medium": {
+          "name": "中等",
+          "information": "效果与性能均衡"
+        },
+        "heavy": {
+          "name": "高",
+          "information": "需要较强的显卡"
+        },
+        "extreme": {
+          "name": "极高",
+          "information": "可能掉帧"
+        }
+      },
+      "resolution": {
+        "name": "首选分辨率",
+        "information": "Anime4K 锐化将视频放大到的分辨率。“无”保持原始尺寸，“自动”适应屏幕。越高运算量越大",
+        "none": "无",
+        "auto": "自动"
+      },
+      "graphics_card": {
+        "name": "显卡",
+        "information": "Miru 绘制画面所用的显卡。更强的显卡可承受更高的锐化，但更耗电。重启后生效",
+        "automatic": "自动",
+        "power_saving": "省电",
+        "high_performance": "高性能",
+        "restart": "重启 Miru 后生效",
+        "failed": "无法保存选择"
+      },
       "pip": {
         "name": "小窗播放",
         "information": "下拉视频或返回时，在小窗中继续播放"

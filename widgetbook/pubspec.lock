@@ -456,11 +456,10 @@ packages:
   fvp:
     dependency: "direct main"
     description:
-      name: fvp
-      sha256: "1ee9df424ace41988c2e10ed01f35b170d9ef00c62330acd1b97f007ca56ec99"
-      url: "https://pub.dev"
-    source: hosted
-    version: "0.40.0"
+      path: "../third_party/fvp"
+      relative: true
+    source: path
+    version: "0.41.0"
   glob:
     dependency: transitive
     description:
@@ -763,7 +762,7 @@ packages:
       path: ".."
       relative: true
     source: path
-    version: "2.0.4-alpha"
+    version: "2.0.6-alpha"
   native_toolchain_c:
     dependency: transitive
     description:

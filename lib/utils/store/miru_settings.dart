@@ -129,6 +129,8 @@ class MiruSettings {
     SettingKey.playerSeekStep: "10",
     SettingKey.playerSeekFeedback: "true",
     SettingKey.playerPip: "false",
+    SettingKey.playerResolution: "none",
+    SettingKey.playerUpscale: "off",
     SettingKey.playerVolume: "1.0",
     SettingKey.playerShortcuts: "{}",
     SettingKey.playerFitWidth: "false",
@@ -483,6 +485,12 @@ class SettingKey {
 
   /// Leaving the watch page floats its video instead of ending it.
   static const playerPip = 'PlayerPip';
+
+  /// one of `PreferredResolution.options`
+  static const playerResolution = 'PlayerResolution';
+
+  /// name of a `VideoUpscale`
+  static const playerUpscale = 'PlayerUpscale';
   static const mangaReadingMode = 'ReadingMode';
   // Reader display settings, all persisted as strings by MiruSettings.
   // Fit mode is a [MangaFitMode] name, canvas a [MangaCanvasBackground] name,

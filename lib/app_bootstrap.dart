@@ -21,6 +21,7 @@ import 'package:miru_alpha/utils/store/storage_index.dart';
 import 'package:miru_alpha/utils/theme/theme.dart';
 import 'package:miru_alpha/miru_core/event_service.dart';
 import 'package:miru_alpha/provider/extension_page_notifier_provider.dart';
+import 'package:miru_alpha/utils/core/graphics_card.dart';
 import 'package:miru_alpha/utils/core/log.dart';
 import 'package:miru_alpha/utils/core/system_ui.dart';
 import 'package:miru_alpha/utils/download/ffmpeg_util.dart';
@@ -198,6 +199,7 @@ Future<void> runMiruApp({required void Function() ensureBinding}) async {
       runApp(
         ProviderScope(retry: (retryCount, error) => null, child: RootWidget()),
       );
+      unawaited(GraphicsCard.confirmStart());
     },
     (error, stack) {
       if (!MiruLog.hasInit) {
@@ -250,7 +252,10 @@ class _App extends ConsumerState<App> with WidgetsBindingObserver {
     registerWith(
       options: {
         'platforms': ['windows', 'linux', 'macos', 'android', 'ios'],
-        'video.decoders': ['D3D11', 'NVDEC', 'FFmpeg'],
+        // the phone's hardware decoder first, software when it can't
+        'video.decoders': Platform.isAndroid
+            ? ['AMediaCodec', 'FFmpeg']
+            : ['D3D11', 'NVDEC', 'FFmpeg'],
         'player': {'buffer': '2000+600000'},
         // mdk's own verbosity: fvp's default 'all' logs every frame, 'info'
         // every buffering step. Applied after fvp's own log:"all", so it wins.

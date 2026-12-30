@@ -29,6 +29,11 @@ dependencies:
   miru_alpha:
     path: ../
 
+# overrides of miru_alpha don't reach this package
+dependency_overrides:
+  fvp:
+    path: ../third_party/fvp
+
 dev_dependencies:
   flutter_test:
     sdk: flutter

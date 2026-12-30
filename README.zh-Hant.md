@@ -67,6 +67,7 @@ Go 後端是一個子模組，複製時需要加上 `--recurse-submodules`：
 ```bash
 git clone --recurse-submodules https://github.com/miru-project/miru-alpha.git
 cd miru-alpha
+dart tool/patch_fvp.dart   # fvp + patches/
 flutter pub get
 flutter run -d linux       # 或 windows，或 Android 裝置 ID
 ```

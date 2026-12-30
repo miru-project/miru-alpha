@@ -481,6 +481,50 @@
         "information": "Seconds the arrow keys jump per press",
         "touch": "Seconds a double tap jumps"
       },
+      "upscale": {
+        "name": "Anime4K sharpening",
+        "information": "Recovers blurred lines. Uses more battery",
+        "step": {
+          "recover": "Recovers blurred lines, at the original size",
+          "enlarge": "Recovers blurred lines and upscales to {size}",
+          "none": "No effect: this video is sharper than your screen"
+        },
+        "off": {
+          "name": "Off",
+          "information": "Plain playback"
+        },
+        "light": {
+          "name": "Light",
+          "information": "For older phones and battery life"
+        },
+        "medium": {
+          "name": "Medium",
+          "information": "Best balance"
+        },
+        "heavy": {
+          "name": "Heavy",
+          "information": "For a strong GPU"
+        },
+        "extreme": {
+          "name": "Extreme",
+          "information": "May drop frames"
+        }
+      },
+      "resolution": {
+        "name": "Preferred resolution",
+        "information": "What Anime4K sharpening upscales videos to. None keeps the original, Auto fits your screen. Higher takes more work",
+        "none": "None",
+        "auto": "Auto"
+      },
+      "graphics_card": {
+        "name": "Graphics card",
+        "information": "The one Miru draws with. A stronger card handles heavier sharpening but uses more power. Applies after a restart",
+        "automatic": "Automatic",
+        "power_saving": "Power saving",
+        "high_performance": "High performance",
+        "restart": "Restart Miru to use it",
+        "failed": "Couldn't save the choice"
+      },
       "pip": {
         "name": "Mini player",
         "information": "Pull the video down or go back to keep watching in a small window"

@@ -67,9 +67,30 @@ development live in `.agents/` (`rules.md`, `ui.md`, `network.md`,
 
 - **Engine**: the `video_player` interface is backed by fvp (mdk-sdk) on
   every platform, registered in `lib/app_bootstrap.dart` with
-  `video.decoders: [D3D11, NVDEC, FFmpeg]`, a `2000+600000` buffer, and
+  `video.decoders: [D3D11, NVDEC, FFmpeg]` (Android:
+  `[AMediaCodec, FFmpeg]`), a `2000+600000` buffer, and
   mdk log level `debug` (fvp's own `all` spams ~15 lines/s while a hidden
   surface plays).
+- **Patched fvp**: `make setup` (`tool/patch_fvp.dart`) unpacks the official
+  fvp from pub.dev, checks its hash, applies `patches/fvp-<version>.patch`
+  and leaves the result in `third_party/fvp` (git-ignored, used through
+  `dependency_overrides`; `widgetbook/` has its own). Run it once per
+  checkout and after a patch change; without it `pub get` stops. To upgrade:
+  new `version` + `sha256` in the script, a patch that applies, `make setup`.
+- **Anime4K sharpening**: the user picks a load and a preferred resolution in
+  the settings; a pick in the player is for that video only. The restore
+  network always runs, then the x2 network once or twice when the resolution
+  is larger than the video (`VideoUpscale.plan`). The patch adds `controller.setShader(glsl, width, height)`,
+  which runs mpv-style user shaders on the GPU: OpenGL on Linux and Android,
+  Direct3D 11 on Windows, translated from the same files. The Anime4K
+  CNN files in `assets/shaders/anime4k/` are the originals (MIT). Loads and
+  draw size: `lib/utils/watch/video_upscale.dart`; every new controller gets
+  the shader in `_carryOver` / after init.
+- **Graphics card**: on Windows the per-app `UserGpuPreferences` value, the
+  one Windows' own Graphics page writes. Linux, two or more cards: Settings > Player writes the
+  PCI address to `~/.config/miru.alpha/gpu`; `linux/gpu_pick.cc` sets the
+  driver variables from it before GTK starts. A start that never draws a
+  frame puts it back to automatic.
 - **Quality switching**: HLS master playlists are switched by re-opening
   the chosen variant rather than mid-stream trickery; mirrors switch by
   re-requesting another mirror's URL.

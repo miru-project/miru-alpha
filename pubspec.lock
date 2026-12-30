@@ -600,10 +600,9 @@ packages:
   fvp:
     dependency: "direct main"
     description:
-      name: fvp
-      sha256: b39b13732d789eb6d00b35a1bbd862b2ab51076869316617a60f163a87891a5c
-      url: "https://pub.dev"
-    source: hosted
+      path: "third_party/fvp"
+      relative: true
+    source: path
     version: "0.41.0"
   glob:
     dependency: transitive

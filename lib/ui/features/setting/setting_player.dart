@@ -4,8 +4,11 @@ import 'package:forui/forui.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
 import 'package:miru_alpha/provider/watch/video_player_provider.dart';
 import 'package:miru_alpha/ui/core/index.dart';
+import 'package:miru_alpha/utils/core/graphics_card.dart';
 import 'package:miru_alpha/utils/core/i18n.dart';
 import 'package:miru_alpha/utils/store/miru_settings.dart';
+import 'package:miru_alpha/utils/watch/preferred_resolution.dart';
+import 'package:miru_alpha/utils/watch/video_upscale.dart';
 import 'package:miru_alpha/ui/features/setting/widget/settings_list.dart';
 import 'package:miru_alpha/ui/features/watch/video_player/widget/player_shortcuts_dialog.dart';
 import 'package:miru_alpha/ui/features/setting/widget/subtitle_style_flags_tile.dart';
@@ -414,6 +417,60 @@ class SettingPlayer extends HookConsumerWidget {
               onChanged: (value) =>
                   MiruSettings.setSettingSync(SettingKey.playerSeekStep, value),
             ),
+            if (VideoUpscale.supported)
+              SettingsRadiosTile.detailed(
+                isMobileLayout: isMobileLayout,
+                title: 'settings.player.upscale.name',
+                subtitle: 'settings.player.upscale.information',
+                value: VideoUpscale.current().name,
+                entry: [
+                  for (final u in VideoUpscale.values)
+                    RadioTileEntry(value: u.name, title: u.title),
+                ],
+                onChanged: (value) => MiruSettings.setSettingSync(
+                  SettingKey.playerUpscale,
+                  value,
+                ),
+              ),
+            if (VideoUpscale.supported)
+              SettingsRadiosTile.pinwheel(
+                isMobileLayout: isMobileLayout,
+                title: 'settings.player.resolution.name',
+                subtitle: 'settings.player.resolution.information',
+                value: PreferredResolution.current,
+                entry: [
+                  for (final r in PreferredResolution.options)
+                    RadioTileEntry(
+                      value: r,
+                      title: PreferredResolution.title(r),
+                    ),
+                ],
+                onChanged: (value) => MiruSettings.setSettingSync(
+                  SettingKey.playerResolution,
+                  value,
+                ),
+              ),
+            // desktops: laptops and the like
+            if (GraphicsCard.all.length > 1)
+              SettingsRadiosTile.detailed(
+                isMobileLayout: isMobileLayout,
+                title: 'settings.player.graphics_card.name',
+                subtitle: 'settings.player.graphics_card.information',
+                value: GraphicsCard.current,
+                entry: [
+                  const RadioTileEntry(
+                    value: GraphicsCard.automatic,
+                    title: 'settings.player.graphics_card.automatic',
+                  ),
+                  for (final card in GraphicsCard.all)
+                    RadioTileEntry(value: card.id, title: card.name),
+                ],
+                onChanged: (value) => showSimpleToast(
+                  GraphicsCard.pick(value)
+                      ? 'settings.player.graphics_card.restart'.i18n
+                      : 'settings.player.graphics_card.failed'.i18n,
+                ),
+              ),
             // the phone's watch page only
             if (isMobileLayout)
               SettingsToggleTile(
