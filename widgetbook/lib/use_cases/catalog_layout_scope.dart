@@ -1,4 +1,6 @@
 import 'package:flutter/services.dart';
+
+import 'dart:async';
 import 'dart:io';
 
 import 'package:flutter/widgets.dart';
@@ -23,19 +25,37 @@ import 'breakpoint_scope.dart';
 /// key press moves a story between mobile and desktop exactly like the app.
 ///
 /// Default is MOBILE (412x916), matching the app's own boot shape.
-final catalogLayoutProvider = NotifierProvider<CatalogLayoutNotifier,
-    CatalogBreakpoint>(CatalogLayoutNotifier.new);
+final catalogLayoutProvider =
+    NotifierProvider<CatalogLayoutNotifier, CatalogBreakpoint>(
+      CatalogLayoutNotifier.new,
+    );
 
 /// The current catalog-wide breakpoint; [CatalogLayoutNotifier.toggle] flips
 /// it. Global (not autoDispose): the choice should survive story switches —
 /// flipping to desktop and selecting another story keeps desktop.
 class CatalogLayoutNotifier extends Notifier<CatalogBreakpoint> {
+  void toggle() => _set(
+    state == CatalogBreakpoint.desktop
+        ? CatalogBreakpoint.mobile
+        : CatalogBreakpoint.desktop,
+  );
 
-  void toggle() {
-    state = state == CatalogBreakpoint.mobile
-        ? CatalogBreakpoint.desktop
-        : CatalogBreakpoint.mobile;
+  /// Ctrl+Shift+T: tablet on its side, upright, back to the phone.
+  void nextTablet() => _set(switch (state) {
+    CatalogBreakpoint.tablet => CatalogBreakpoint.tabletPortrait,
+    CatalogBreakpoint.tabletPortrait => CatalogBreakpoint.mobile,
+    _ => CatalogBreakpoint.tablet,
+  });
+
+  void _set(CatalogBreakpoint next) {
+    state = next;
     _writeLayoutFile();
+  }
+
+  /// Takes a mode written from outside (`wb_headless.py shot --layout`).
+  void sync() {
+    final next = _readLayoutFile();
+    if (next != state) state = next;
   }
 
   @override
@@ -49,9 +69,7 @@ class CatalogLayoutNotifier extends Notifier<CatalogBreakpoint> {
 
   void _writeLayoutFile() {
     try {
-      File(layoutFile).writeAsStringSync(
-        state == CatalogBreakpoint.desktop ? 'desktop' : 'mobile',
-      );
+      File(layoutFile).writeAsStringSync(state.name);
     } catch (_) {
       // Best-effort: the file only feeds the capture helper.
     }
@@ -60,9 +78,8 @@ class CatalogLayoutNotifier extends Notifier<CatalogBreakpoint> {
   CatalogBreakpoint _readLayoutFile() {
     try {
       final raw = File(layoutFile).readAsStringSync().trim();
-      return raw == 'desktop'
-          ? CatalogBreakpoint.desktop
-          : CatalogBreakpoint.mobile;
+      return CatalogBreakpoint.values.asNameMap()[raw] ??
+          CatalogBreakpoint.mobile;
     } catch (_) {
       return CatalogBreakpoint.mobile;
     }
@@ -90,8 +107,7 @@ class CatalogLayoutScope extends ConsumerStatefulWidget {
   final Widget child;
 
   @override
-  ConsumerState<CatalogLayoutScope> createState() =>
-      _CatalogLayoutScopeState();
+  ConsumerState<CatalogLayoutScope> createState() => _CatalogLayoutScopeState();
 }
 
 class _CatalogLayoutScopeState extends ConsumerState<CatalogLayoutScope> {
@@ -102,6 +118,9 @@ class _CatalogLayoutScopeState extends ConsumerState<CatalogLayoutScope> {
         HardwareKeyboard.instance.isShiftPressed;
     if (combo && event.logicalKey == LogicalKeyboardKey.keyD) {
       ref.read(catalogLayoutProvider.notifier).toggle();
+    }
+    if (combo && event.logicalKey == LogicalKeyboardKey.keyT) {
+      ref.read(catalogLayoutProvider.notifier).nextTablet();
     }
     // Ctrl+Shift+W: the catalog's own chrome toggle — the same bypass idea
     // as the app's Ctrl+Shift+D, applied to the WIDGETBOOK SCAFFOLD. The
@@ -121,21 +140,27 @@ class _CatalogLayoutScopeState extends ConsumerState<CatalogLayoutScope> {
       final bare = chromeOff
           ? raw.substring(chromeOffMarker.length).trim()
           : raw;
-      File(storyFile).writeAsStringSync(
-        chromeOff ? bare : '$chromeOffMarker$bare',
-      );
+      File(storyFile)
+          .writeAsStringSync(chromeOff ? bare : '$chromeOffMarker$bare');
     }
     return false;
   }
+
+  Timer? _poll;
 
   @override
   void initState() {
     super.initState();
     HardwareKeyboard.instance.addHandler(_onKey);
+    _poll = Timer.periodic(
+      const Duration(milliseconds: 300),
+      (_) => ref.read(catalogLayoutProvider.notifier).sync(),
+    );
   }
 
   @override
   void dispose() {
+    _poll?.cancel();
     HardwareKeyboard.instance.removeHandler(_onKey);
     super.dispose();
   }
@@ -154,18 +179,19 @@ class CatalogLayoutBadge extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final breakpoint = ref.watch(catalogLayoutProvider);
-    final isDesktop = breakpoint == CatalogBreakpoint.desktop;
     return IgnorePointer(
       child: Align(
         alignment: Alignment.topLeft,
         child: Padding(
           padding: const EdgeInsets.all(4),
-          child: Text(
-            isDesktop
-                ? 'CATALOG DESKTOP (Ctrl+Shift+D: mobile)'
-                : 'CATALOG MOBILE 412x916 (Ctrl+Shift+D: desktop)',
-            style: const TextStyle(color: Color(0x62FFFFFF), fontSize: 10),
-          ),
+          child: Text(switch (breakpoint) {
+            CatalogBreakpoint.desktop =>
+              'CATALOG DESKTOP (Ctrl+Shift+D: mobile)',
+            CatalogBreakpoint.mobile =>
+              'CATALOG MOBILE 412x916 (Ctrl+Shift+D: desktop, T: tablet)',
+            CatalogBreakpoint.tablet || CatalogBreakpoint.tabletPortrait =>
+              'CATALOG TABLET (Ctrl+Shift+T: next)',
+          }, style: const TextStyle(color: Color(0x62FFFFFF), fontSize: 10)),
         ),
       ),
     );
@@ -177,15 +203,15 @@ class CatalogLayoutBadge extends ConsumerWidget {
 /// Mobile keeps the phone's 412x916; desktop takes the whole viewport (the
 /// story canvas), the way the app's desktop passthrough renders full-bleed.
 const mobileCanvasSize = Size(412, 916);
+const tabletCanvasSize = Size(1280, 800);
 
 Size desktopCanvasSize(BuildContext context) =>
-    Size(MediaQuery.of(context).size.width,
-        MediaQuery.of(context).size.height);
+    Size(MediaQuery.of(context).size.width, MediaQuery.of(context).size.height);
 
 /// The platform variant the CURRENT breakpoint calls for — the single read
 /// every frame should use, so the theme twin and the control sizing can
 /// never disagree (the shrunken-desktop bug this closes).
 FPlatformVariant platformVariantFor(CatalogBreakpoint breakpoint) =>
-    breakpoint == CatalogBreakpoint.mobile
-        ? touchPlatformVariant
-        : desktopPlatformVariant;
+    breakpoint == CatalogBreakpoint.desktop
+    ? desktopPlatformVariant
+    : touchPlatformVariant;

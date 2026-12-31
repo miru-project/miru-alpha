@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:io';
+import 'dart:math' show min;
 
 import 'package:flutter/foundation.dart';
 import 'package:material_ui/material_ui.dart';
@@ -387,7 +388,8 @@ class _App extends ConsumerState<App> with WidgetsBindingObserver {
 /// binding): the PHONE UI, centered in a 412×915 frame — an
 /// Android-emulator-style window inside the real desktop window, which
 /// itself is never resized or re-initialized. **Ctrl+Shift+P**
-/// swaps portrait (412x915) <-> landscape (915x412). **Ctrl+Shift+D**
+/// swaps portrait (412x915) <-> landscape (915x412), **Ctrl+Shift+T** phone
+/// <-> tablet (800x1280, 1280x800; cut to the window). **Ctrl+Shift+D**
 /// bypasses the frame: the child renders full-bleed at the real
 /// window size, so the width-based breakpoints (forui `lg` 1024) reach the
 /// superseded desktop layouts (sidebar shell, desktop player) for
@@ -413,9 +415,15 @@ class MiruMobilePreviewShell extends ConsumerStatefulWidget {
 
 class _MiruMobilePreviewShellState
     extends ConsumerState<MiruMobilePreviewShell> {
-  static const _modes = [Size(412, 915), Size(915, 412)];
+  static const _phone = Size(412, 915), _tablet = Size(800, 1280);
 
-  int _mode = 0;
+  bool _isTablet = false;
+  bool _landscape = false;
+
+  Size get _frame {
+    final size = _isTablet ? _tablet : _phone;
+    return _landscape ? size.flipped : size;
+  }
 
   /// Debug-only desktop passthrough: bypass the phone frame and render the
   /// child full-bleed at the real window size (desktop layouts reachable).
@@ -427,7 +435,11 @@ class _MiruMobilePreviewShellState
         HardwareKeyboard.instance.isControlPressed &&
         HardwareKeyboard.instance.isShiftPressed;
     if (combo && event.logicalKey == LogicalKeyboardKey.keyP) {
-      setState(() => _mode = (_mode + 1) % _modes.length);
+      setState(() => _landscape = !_landscape);
+      _syncPreviewWidth();
+    }
+    if (combo && event.logicalKey == LogicalKeyboardKey.keyT) {
+      setState(() => _isTablet = !_isTablet);
       _syncPreviewWidth();
     }
     if (combo && kDebugMode && event.logicalKey == LogicalKeyboardKey.keyD) {
@@ -443,7 +455,7 @@ class _MiruMobilePreviewShellState
   void _syncPreviewWidth() {
     ref
         .read(applicationControllerProvider.notifier)
-        .setMobilePreviewWidth(_desktop ? null : _modes[_mode].width);
+        .setMobilePreviewWidth(_desktop ? null : _frame.width);
   }
 
   @override
@@ -453,11 +465,11 @@ class _MiruMobilePreviewShellState
     // The frame is the DEFAULT desktop UI: resolve the theme against the
     // frame width from the first build (deferred — provider writes during
     // the tree build phase are rejected).
-    ThemeUtils.mobilePreviewWidth = _modes[_mode].width;
+    ThemeUtils.mobilePreviewWidth = _frame.width;
     Future.microtask(() {
       ref
           .read(applicationControllerProvider.notifier)
-          .setMobilePreviewWidth(_modes[_mode].width);
+          .setMobilePreviewWidth(_frame.width);
     });
   }
 
@@ -485,7 +497,7 @@ class _MiruMobilePreviewShellState
         // size and the desktop layouts render.
         final frameSize = _desktop
             ? Size(window.maxWidth, window.maxHeight)
-            : _modes[_mode];
+            : _frame;
         return ColoredBox(
           color: const Color(0xFF09090B),
           child: Column(
@@ -502,6 +514,7 @@ class _MiruMobilePreviewShellState
                   child: Text(
                     'MIRU MOBILE ${frameSize.width.toInt()}x'
                     '${frameSize.height.toInt()} (Ctrl+Shift+P: swap'
+                    ', Ctrl+Shift+T: tablet'
                     '${kDebugMode ? ', Ctrl+Shift+D: desktop' : ''})',
                     style: const TextStyle(color: Colors.white38, fontSize: 11),
                   ),
@@ -520,13 +533,10 @@ class _MiruMobilePreviewShellState
                 builder: (context) {
                   final frameH = _desktop
                       ? window.maxHeight
-                      : (window.maxHeight - 24.0).clamp(
-                          0.0,
-                          _modes[_mode].height,
-                        );
+                      : (window.maxHeight - 24.0).clamp(0.0, _frame.height);
                   final frameSize = _desktop
                       ? Size(window.maxWidth, window.maxHeight)
-                      : Size(_modes[_mode].width, frameH);
+                      : Size(min(_frame.width, window.maxWidth), frameH);
                   return SizedBox(
                     width: _desktop ? window.maxWidth : frameSize.width,
                     height: frameSize.height,

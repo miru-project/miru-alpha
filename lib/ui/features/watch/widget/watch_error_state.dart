@@ -5,9 +5,11 @@ import 'package:forui/forui.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
 import 'package:miru_alpha/provider/watch/epidsode_provider.dart';
 import 'package:miru_alpha/ui/features/detail/widget/episode/mobile_detail_tile.dart';
+import 'package:miru_alpha/ui/features/watch/widget/watch_canvas_frame.dart';
 import 'package:miru_alpha/ui/features/watch/widget/watch_content_body.dart';
 import 'package:miru_alpha/ui/features/watch/widget/watch_error_kind.dart';
 import 'package:miru_alpha/ui/features/watch/widget/watch_error_viewport.dart';
+import 'package:miru_alpha/utils/core/device_util.dart';
 import 'package:miru_alpha/utils/core/i18n.dart';
 import 'package:miru_alpha/utils/router/page_entry.dart';
 import 'package:miru_alpha/utils/watch/episode_story.dart';
@@ -26,6 +28,7 @@ class WatchErrorState extends ConsumerWidget {
     required this.onBack,
     required this.onRetry,
     required this.onSelectMirror,
+    this.fullscreen = false,
   });
 
   final WatchParams param;
@@ -35,6 +38,9 @@ class WatchErrorState extends ConsumerWidget {
   final VoidCallback onBack;
   final VoidCallback onRetry;
   final ValueChanged<String> onSelectMirror;
+
+  /// The page is full screen; a tablet on its side else keeps the page.
+  final bool fullscreen;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -68,9 +74,38 @@ class WatchErrorState extends ConsumerWidget {
           detailText: info.detail,
         );
 
+        WatchContentBody body(WatchPart part) => WatchContentBody(
+          part: part,
+          param: param,
+          epProvider: epProvider,
+          statusMeta: Row(
+            children: [
+              Icon(FLucideIcons.wifiOff, size: 13, color: errorColor),
+              const SizedBox(width: 5),
+              Flexible(
+                child: Text(
+                  'Episode $episodeNumber · '
+                  '${'watch.stream_unavailable'.i18n}',
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: context.theme.typography.body.xs.copyWith(
+                    color: errorColor.withAlpha(230),
+                  ),
+                ),
+              ),
+            ],
+          ),
+          activeStatus: EpisodeTileStatus.failed,
+          activeStatusDetail: info.message,
+          onActiveRetry: onRetry,
+        );
+        final twoPane = !fullscreen && DeviceUtil.isTwoPane(context);
+
         return ColoredBox(
           color: context.theme.colors.background,
-          child: landscape
+          child: twoPane
+              ? WatchPageFrame(canvas: viewport, body: body)
+              : landscape
               ? viewport
               : Column(
                   children: [
@@ -82,35 +117,7 @@ class WatchErrorState extends ConsumerWidget {
                       ),
                       child: viewport,
                     ),
-                    Expanded(
-                      child: WatchContentBody(
-                        param: param,
-                        epProvider: epProvider,
-                        statusMeta: Row(
-                          children: [
-                            Icon(
-                              FLucideIcons.wifiOff,
-                              size: 13,
-                              color: errorColor,
-                            ),
-                            const SizedBox(width: 5),
-                            Flexible(
-                              child: Text(
-                                'Episode $episodeNumber · '
-                                '${'watch.stream_unavailable'.i18n}',
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                                style: context.theme.typography.body.xs
-                                    .copyWith(color: errorColor.withAlpha(230)),
-                              ),
-                            ),
-                          ],
-                        ),
-                        activeStatus: EpisodeTileStatus.failed,
-                        activeStatusDetail: info.message,
-                        onActiveRetry: onRetry,
-                      ),
-                    ),
+                    Expanded(child: body(WatchPart.all)),
                   ],
                 ),
         );

@@ -51,7 +51,10 @@ class MobileDetailHeader extends StatelessWidget {
             child: Row(
               children: [
                 // The accent is kept for Play.
-                HeaderBack(color: colors.foreground),
+                HeaderBack(
+                  color: colors.foreground,
+                  close: PaneRoot.of(context),
+                ),
                 const SizedBox(width: 4),
                 Expanded(
                   child: ExcludeSemantics(

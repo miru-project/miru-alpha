@@ -1,8 +1,8 @@
 import 'package:collection/collection.dart';
 import 'package:forui/forui.dart';
-import 'package:go_router/go_router.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:miru_alpha/utils/router/push_tab.dart';
 import 'package:miru_alpha/model/extension_meta_data.dart';
 import 'package:miru_alpha/model/model.dart';
 import 'package:miru_alpha/provider/extension_provider.dart';
@@ -216,9 +216,9 @@ class SearchFlatResults extends ConsumerWidget {
                     sourceLabel: meta.name,
                     typeLabel: directorySourceTypeLabel(meta.type),
                     sourceAccent: SourceColour.accentOf(meta.name),
-                    onTap: () => context.push(
-                      '/search/single/detail',
-                      extra: DetailParam(meta: meta, url: item.url),
+                    onTap: () => pushDetail(
+                      context,
+                      DetailParam(meta: meta, url: item.url),
                     ),
                   ),
                 for (var i = 0; i < skeletons; i++)

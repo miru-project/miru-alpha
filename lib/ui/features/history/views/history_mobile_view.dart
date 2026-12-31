@@ -56,8 +56,6 @@ class HistoryMobileView extends HookConsumerWidget {
       onGrid: setGrid,
     );
 
-    final entries = useMemoized(() => historyEntries(result), [result]);
-
     void clear() {
       searchController.clear();
       notifier.clear();
@@ -133,7 +131,7 @@ class HistoryMobileView extends HookConsumerWidget {
             action: 'home.explore'.i18n,
             onAction: () => context.push('/search'),
           )
-        else if (entries.isEmpty)
+        else if (result.sections.isEmpty)
           _EmptyBlock(
             icon: FLucideIcons.searchX,
             title: 'common.no_results'.i18n,
@@ -141,38 +139,39 @@ class HistoryMobileView extends HookConsumerWidget {
             action: 'favorite.clear_filters'.i18n,
             onAction: clear,
           )
-        else if (grid) ...[
+        else ...[
           for (final MapEntry(:key, :value) in result.sections.entries) ...[
             SliverToBoxAdapter(child: header(key)),
-            _SectionGrid(
-              items: value,
-              onResume: resume,
-              actionsOf: (item) => _actions(context, ref, item),
-            ),
+            if (grid)
+              _SectionGrid(
+                items: value,
+                onResume: resume,
+                actionsOf: (item) => _actions(context, ref, item),
+              )
+            else
+              SliverColumns(
+                itemCount: value.length,
+                itemBuilder: (context, i) {
+                  final item = value[i];
+                  return OpenTitleMark(
+                    key: ValueKey(historySeriesKey(item)),
+                    package: item.package,
+                    url: item.detailUrl,
+                    child: HistoryRow(
+                      item: item,
+                      source: byPackage[item.package]?.name,
+                      onResume: () => resume(item),
+                      actions: () => _actions(context, ref, item),
+                      onRemove: () => _remove(ref, item),
+                      openRow: openRow,
+                    ),
+                  );
+                },
+              ),
           ],
           // Last row clears the nav bar.
           const SliverToBoxAdapter(child: SizedBox(height: 96)),
-        ] else
-          SliverPadding(
-            // Bottom: last row clears the nav bar.
-            padding: const EdgeInsets.only(bottom: 96),
-            sliver: SliverList.builder(
-              itemCount: entries.length,
-              itemBuilder: (context, i) => switch (entries[i]) {
-                final HistorySection section => header(section),
-                final History item => HistoryRow(
-                  key: ValueKey(historySeriesKey(item)),
-                  item: item,
-                  source: byPackage[item.package]?.name,
-                  onResume: () => resume(item),
-                  actions: () => _actions(context, ref, item),
-                  onRemove: () => _remove(ref, item),
-                  openRow: openRow,
-                ),
-                _ => const SizedBox.shrink(),
-              },
-            ),
-          ),
+        ],
       ],
     );
   }

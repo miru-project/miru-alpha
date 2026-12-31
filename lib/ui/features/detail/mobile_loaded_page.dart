@@ -67,7 +67,7 @@ class MobileLoadedPage extends HookConsumerWidget {
     // stretch edge-to-edge across e.g. 1000px. Cap the content to a
     // centered 720px column; portrait phones keep the page gutter.
     final screenW = MediaQuery.widthOf(context);
-    final inset = screenW > 752 ? (screenW - 720) / 2 : kPageGutter;
+    final inset = screenW > 840 ? (screenW - 720) / 2 : kPageGutter;
     return EasyRefresh(
       // _handleRefreshFailure stores it in lastError before the task returns.
       header: ForuiHeader(errorText: () => ref.read(detailPr).lastError),

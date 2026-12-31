@@ -339,6 +339,7 @@ class FullQueueView extends HookConsumerWidget {
       child: Stack(
         children: [
           MiruScaffold.mobile(
+            contentWidth: kDownloadPageWidth,
             childPad: false,
             sliverHeaders: [
               StaticSliverHeaderDelegate(

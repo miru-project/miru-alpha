@@ -1,9 +1,9 @@
 import 'package:flutter/widgets.dart';
 import 'package:flutter_hooks/flutter_hooks.dart';
 import 'package:forui/forui.dart';
-import 'package:go_router/go_router.dart';
 import 'package:grpc/grpc.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
+import 'package:miru_alpha/utils/router/push_tab.dart';
 import 'package:miru_alpha/miru_core/grpc_failure.dart';
 import 'package:miru_alpha/model/extension_meta_data.dart';
 import 'package:miru_alpha/model/model.dart';
@@ -24,15 +24,21 @@ import 'package:miru_alpha/ui/core/widget/context_menu.dart';
 import 'package:miru_alpha/utils/core/date_format.dart';
 import 'package:miru_alpha/provider/home/favorite_lookup_provider.dart';
 import 'package:miru_alpha/ui/core/platform_widget.dart';
+import 'package:miru_alpha/ui/core/scaffold/master_pane.dart';
 
 /// Mobile `/search/single` grid: results and the loading skeleton share it,
 /// so the skeleton tiles are exactly the result tiles' size.
-const kSearchMobileGridDelegate = SliverGridDelegateWithFixedCrossAxisCount(
-  crossAxisCount: 2,
-  childAspectRatio: 0.65,
-  mainAxisSpacing: 10,
-  crossAxisSpacing: 10,
-);
+SliverGridDelegate searchMobileGrid(double width) =>
+    SliverGridDelegateWithFixedCrossAxisCount(
+      crossAxisCount: searchMobileColumns(width),
+      childAspectRatio: 0.65,
+      mainAxisSpacing: 10,
+      crossAxisSpacing: 10,
+    );
+
+/// Two on a phone, then as many as keep the tiles near phone size.
+int searchMobileColumns(double width) =>
+    width < DeviceUtil.tabletSide ? 2 : ((width + 10) / 190).floor();
 
 /// Next-page state below the grid.
 enum _More { idle, loading, failed, end }
@@ -152,9 +158,9 @@ class SearchGridView extends HookConsumerWidget {
       return () => scrollController.removeListener(check);
     }, [scrollController, result.length, more.value]);
 
-    void open(int index) => context.push(
-      '/search/single/detail',
-      extra: DetailParam(
+    void open(int index) => pushDetail(
+      context,
+      DetailParam(
         meta: meta,
         url: result[index].url,
         items: result,
@@ -164,7 +170,9 @@ class SearchGridView extends HookConsumerWidget {
 
     final mobile = DeviceUtil.isMobileLayout(context);
     final desktopGrid = DesktopSearchGrid.of(cons.maxWidth);
-    final axisCnt = mobile ? 2 : desktopGrid.columns;
+    final axisCnt = mobile
+        ? searchMobileColumns(cons.maxWidth)
+        : desktopGrid.columns;
     // loading: finish the current row, then one more row of skeletons
     final remain = result.length % axisCnt;
     final skeletons = more.value == _More.loading
@@ -238,7 +246,7 @@ class SearchGridView extends HookConsumerWidget {
         controller: scrollController,
         slivers: [
           SliverGrid.builder(
-            gridDelegate: kSearchMobileGridDelegate,
+            gridDelegate: searchMobileGrid(cons.maxWidth),
             itemCount: result.length + skeletons,
             itemBuilder: (context, index) {
               if (index >= result.length) return const MobileTileLoadingBox();
@@ -249,13 +257,21 @@ class SearchGridView extends HookConsumerWidget {
                   label: item.title,
                   actions: () =>
                       searchResultActions(context, ref, meta: meta, item: item),
-                  builder: (context, openMenu) => SearchTile(
-                    onTap: () => open(index),
-                    onLongPress: openMenu,
-                    title: item.title,
-                    cover: item.cover,
-                    update: itemUpdateLabel(item.update),
-                    favorite: watchIsFavorite(ref, meta.packageName, item.url),
+                  builder: (context, openMenu) => OpenTitleMark(
+                    package: meta.packageName,
+                    url: item.url,
+                    child: SearchTile(
+                      onTap: () => open(index),
+                      onLongPress: openMenu,
+                      title: item.title,
+                      cover: item.cover,
+                      update: itemUpdateLabel(item.update),
+                      favorite: watchIsFavorite(
+                        ref,
+                        meta.packageName,
+                        item.url,
+                      ),
+                    ),
                   ),
                 ),
               );

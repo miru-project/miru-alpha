@@ -28,6 +28,7 @@ class MiruScaffold extends StatefulHookConsumerWidget {
        sheetController = null,
        childPad = true,
        resizeToAvoidBottomInset = false,
+       contentWidth = null,
        onRefresh = null;
 
   const MiruScaffold.mobile({
@@ -47,6 +48,7 @@ class MiruScaffold extends StatefulHookConsumerWidget {
     this.scrollThrottle = ScrollUpdateThrottle.none,
     this.slivers,
     this.onRefresh,
+    this.contentWidth,
   }) : assert(mobileBody != null || body != null || slivers != null);
 
   final Widget? desktopBody;
@@ -81,6 +83,9 @@ class MiruScaffold extends StatefulHookConsumerWidget {
   /// When set, the mobile non-snapSheet scroll view is wrapped in an
   /// [EasyRefresh] with a Forui header, enabling pull-to-refresh.
   final Future<void> Function()? onRefresh;
+
+  /// Widest the page's column gets, centred; the empty sides still scroll it.
+  final double? contentWidth;
 
   @override
   ConsumerState<MiruScaffold> createState() => _MiruScaffoldState();
@@ -194,10 +199,20 @@ class _MiruScaffoldState extends ConsumerState<MiruScaffold> {
       );
     }
 
+    final spare =
+        MediaQuery.widthOf(context) - (widget.contentWidth ?? double.infinity);
     final scrollView = CustomScrollView(
       controller: scrollController,
       keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
-      slivers: slivers,
+      slivers: spare > 0
+          ? [
+              for (final sliver in slivers)
+                SliverPadding(
+                  padding: EdgeInsets.symmetric(horizontal: spare / 2),
+                  sliver: sliver,
+                ),
+            ]
+          : slivers,
     );
 
     return FScaffold(

@@ -1,3 +1,5 @@
+import 'package:miru_alpha/ui/core/scaffold/pane_media.dart';
+import 'package:miru_alpha/utils/router/push_tab.dart';
 import 'package:miru_alpha/utils/theme/primary_ink.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:forui/forui.dart';
@@ -71,6 +73,14 @@ class SnapSheetNested extends StatelessWidget {
     : prefix = const HeaderBack(hang: true);
   @override
   Widget build(BuildContext context) {
+    // beside its list: the list's own title bar, on the same line
+    if (prefix is HeaderBack && PaneRoot.of(context)) {
+      return SnapSheetHeader(
+        title: title,
+        padding: const EdgeInsets.only(bottom: SnapSheetHeader.tabBottom),
+        suffix: [?suffix],
+      );
+    }
     return Padding(
       padding: .only(bottom: 2, right: 12),
       child: Row(
@@ -100,7 +110,16 @@ class SnapSheetNested extends StatelessWidget {
 }
 
 class HeaderBack extends StatelessWidget {
-  const HeaderBack({super.key, this.onTap, this.hang = false, this.color});
+  const HeaderBack({
+    super.key,
+    this.onTap,
+    this.hang = false,
+    this.color,
+    this.close = false,
+  });
+
+  /// A cross: closes a page that stands beside another.
+  final bool close;
 
   /// Defaults to the accent.
   final Color? color;
@@ -114,12 +133,8 @@ class HeaderBack extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return FTappable(
-      semanticsLabel: 'common.back'.i18n,
-      onPress:
-          onTap ??
-          () {
-            Navigator.of(context).pop();
-          },
+      semanticsLabel: (close ? 'common.close' : 'common.back').i18n,
+      onPress: onTap ?? () => leavePage(context),
       // 44x44 hit box (HIG 44pt / WCAG 2.5.5); the glyph keeps its old
       // left edge and its 28px size, the box just stops being 40x32.
       child: SizedBox(
@@ -130,8 +145,8 @@ class HeaderBack extends StatelessWidget {
           child: Transform.translate(
             offset: Offset(hang ? kPageBackGutter - kPageGutter : 0, 0),
             child: Icon(
-              FLucideIcons.chevronLeft,
-              size: 28,
+              close ? FLucideIcons.x : FLucideIcons.chevronLeft,
+              size: close ? 24 : 28,
               color: color ?? context.theme.colors.primaryInk,
             ),
           ),

@@ -2,6 +2,7 @@ import 'dart:math' as math;
 
 import 'package:flutter/services.dart';
 
+import 'package:miru_alpha/utils/core/device_util.dart';
 import 'package:miru_alpha/utils/theme/download_colors.dart';
 import 'package:forui/forui.dart';
 import 'package:miru_alpha/utils/theme/miru_colors.dart';
@@ -245,14 +246,8 @@ class ThemeUtils {
   }
 
   static FThemeData getThemeData(MiruPlatformTheme theme) {
-    // The debug mobile preview renders the app inside a phone-sized
-    // MediaQuery while the desktop window keeps its real size — the theme
-    // must follow the PREVIEW width (touch tokens), not the window's.
-    final previewWidth = mobilePreviewWidth;
-    if (previewWidth != null) {
-      final breakpoints = theme.desktop.breakpoints;
-      return previewWidth < breakpoints.sm ? theme.touch : theme.desktop;
-    }
+    // finger sizes at any width: tablet, phone on its side, preview frame
+    if (DeviceUtil.isTouch) return theme.touch;
     final views = PlatformDispatcher.instance.views;
     if (views.isEmpty) {
       // No views available (e.g. during headless testing or early startup).
@@ -269,9 +264,8 @@ class ThemeUtils {
     };
   }
 
-  /// When the debug mobile preview is active, the width the theme should
-  /// resolve against (touch tokens below `breakpoints.sm`) instead of the
-  /// real desktop window's. `null` = no preview, resolve normally. Set
+  /// Width of the debug preview frame; non-null makes the app a touch device
+  /// ([DeviceUtil.isTouch]). `null` = no preview, resolve normally. Set
   /// exclusively through [ApplicationController.setMobilePreviewWidth].
   static double? mobilePreviewWidth;
 }

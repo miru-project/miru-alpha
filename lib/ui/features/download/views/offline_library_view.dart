@@ -96,6 +96,7 @@ class OfflineLibraryView extends HookConsumerWidget {
     }
 
     return MiruScaffold.mobile(
+      contentWidth: kDownloadPageWidth,
       childPad: false,
       sliverHeaders: [
         StaticSliverHeaderDelegate(

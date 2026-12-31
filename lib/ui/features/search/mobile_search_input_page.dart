@@ -2,6 +2,7 @@ import 'package:flutter_hooks/flutter_hooks.dart';
 import 'package:go_router/go_router.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:miru_alpha/utils/router/push_tab.dart';
 import 'package:miru_alpha/provider/search/global_search_provider.dart';
 import 'package:miru_alpha/provider/search/search_page_provider.dart';
 import 'package:miru_alpha/ui/core/index.dart';
@@ -53,7 +54,7 @@ class MobileSearchInputPage extends HookConsumerWidget {
       submittedQuery.value = '';
       controller.clear();
       focusNode.unfocus();
-      if (context.canPop()) context.pop();
+      if (context.canPop()) leavePage(context);
     }
 
     void submit(String value) {
@@ -107,7 +108,13 @@ class MobileSearchInputPage extends HookConsumerWidget {
               query: submittedQuery.value,
               onEditSearch: backToQuery,
             )
-          : MobileSearchSuggest(query: text, onSubmit: submit),
+          : Align(
+              alignment: Alignment.topLeft,
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(maxWidth: 720),
+                child: MobileSearchSuggest(query: text, onSubmit: submit),
+              ),
+            ),
     );
   }
 }

@@ -832,17 +832,19 @@ WidgetbookComponent _singleGridComponent() {
       WidgetbookUseCase(
         name: 'Result tiles',
         builder: (context) => frame(
-          GridView.builder(
-            padding: EdgeInsets.zero,
-            gridDelegate: kSearchMobileGridDelegate,
-            itemCount: 8,
-            itemBuilder: (context, i) => SearchTile(
-              title: i.isEven
-                  ? 'Frieren ${i + 1}'
-                  : "Frieren: Beyond Journey's End Season ${i + 1}",
-              update: itemUpdateLabel(_updates[i % _updates.length]),
-              cover: 'https://picsum.photos/seed/sg$i/240/360',
-              onTap: () {},
+          LayoutBuilder(
+            builder: (context, box) => GridView.builder(
+              padding: EdgeInsets.zero,
+              gridDelegate: searchMobileGrid(box.maxWidth),
+              itemCount: 8,
+              itemBuilder: (context, i) => SearchTile(
+                title: i.isEven
+                    ? 'Frieren ${i + 1}'
+                    : "Frieren: Beyond Journey's End Season ${i + 1}",
+                update: itemUpdateLabel(_updates[i % _updates.length]),
+                cover: 'https://picsum.photos/seed/sg$i/240/360',
+                onTap: () {},
+              ),
             ),
           ),
         ),

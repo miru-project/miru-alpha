@@ -14,7 +14,13 @@ import 'package:miru_alpha/utils/store/settings_revision_provider.dart';
 
 /// Settings tab on a phone: one-step settings inline, the rest one tap away.
 class MobileSettingsView extends HookConsumerWidget {
-  const MobileSettingsView({super.key});
+  const MobileSettingsView({super.key, this.selected, this.onSelect});
+
+  /// The section shown beside the list, on a tablet.
+  final SideBarName? selected;
+
+  /// Null: a section is a page of its own.
+  final ValueChanged<SideBarName>? onSelect;
 
   static const _groupGap = SizedBox(height: 16);
 
@@ -31,7 +37,17 @@ class MobileSettingsView extends HookConsumerWidget {
       title: Text(name.title.i18n),
       details: now == null ? null : Text(now),
       suffix: const Icon(FLucideIcons.chevronRight),
-      onPress: () => context.push('/settings/general/${name.name}'),
+      selected: name == selected,
+      // forui marks a selected item, not a selected tile
+      style: .delta(
+        contentDecoration: .delta([
+          if (name == selected)
+            .base(.shapeDelta(color: context.theme.colors.secondary)),
+        ]),
+      ),
+      onPress: () => onSelect != null
+          ? onSelect!(name)
+          : context.push('/settings/general/${name.name}'),
     );
 
     return MiruScaffold.mobile(

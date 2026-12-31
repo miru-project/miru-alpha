@@ -447,6 +447,7 @@ class _MobilePageStageState extends State<MobilePageStage> {
     return FittedBox(
       fit: BoxFit.contain,
       child: PhoneFrame(
+        rail: false,
         width: widget.landscape ? 915 : 412,
         height: widget.landscape ? 412 : 915,
         // The app hosts every page under Material localizations; the novel's

@@ -18,6 +18,9 @@ import 'package:miru_alpha/utils/core/html_text.dart';
 import 'package:miru_alpha/utils/core/i18n.dart';
 import 'package:miru_alpha/utils/router/page_entry.dart';
 
+/// What of the watch page a column shows.
+enum WatchPart { all, about, episodes }
+
 /// The scrollable content under the watch viewport, in the detail page's
 /// section language: header → [headerExtra] → tabbed Episodes / Overview.
 /// ONE composition shared by the page's three states (loaded / loading /
@@ -36,7 +39,11 @@ class WatchContentBody extends ConsumerWidget {
     this.onActiveRetry,
     this.headerExtra,
     this.listFooter,
+    this.part = WatchPart.all,
   });
+
+  /// All of it in tabs, or one column of a tablet on its side.
+  final WatchPart part;
 
   final WatchParams param;
   final EpisodeNotifierProvider epProvider;
@@ -87,100 +94,112 @@ class WatchContentBody extends ConsumerWidget {
     final group = ep.epGroup.elementAtOrNull(groupIndex);
     final episodes = group?.urls ?? <ExtensionEpisode>[];
 
-    return SingleChildScrollView(
-      child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 16),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
+    final list = EpisodeList(
+      param: param,
+      detail: detail,
+      epProvider: epProvider,
+      histories: histories,
+      groupIndex: groupIndex,
+      episodes: episodes,
+      activeStatus: activeStatus,
+      activeStatusDetail: activeStatusDetail,
+      onActiveRetry: onActiveRetry,
+    );
+    // The detail's description, pasted as-is (user directive): no tracker
+    // strip, no metadata chrome around it. The detail flow may never have
+    // loaded (deep link / error path): the series basics stand in.
+    final overview = (detail.desc?.trim() ?? '').isNotEmpty
+        ? _OverviewDesc(desc: detail.desc!)
+        : _OverviewFallback(
+            meta: meta,
+            episodeCount: episodes.length,
+            groupName: group?.title ?? '',
+          );
+    final footer = [
+      if (listFooter != null) ...[const SizedBox(height: 8), listFooter!],
+      const SizedBox(height: 24),
+    ];
+
+    if (part == WatchPart.episodes) {
+      return _column([
+        WatchUpNext(epProvider: epProvider),
+        const SizedBox(height: 16),
+        list,
+        ...footer,
+      ]);
+    }
+    return _column([
+      const SizedBox(height: 12),
+      WatchHeaderSection(
+        showTitle: param.name,
+        groupTitle: group?.title ?? '',
+        episodeIndex: ep.selectedEpisodeIndex,
+        episodeName:
+            episodes.elementAtOrNull(ep.selectedEpisodeIndex)?.name ?? '',
+        detail: detail,
+        meta: meta,
+        detailUrl: param.detailUrl,
+        epProvider: epProvider,
+        statusMeta: statusMeta,
+        upNext: part == WatchPart.all,
+      ),
+      if (headerExtra != null) ...[const SizedBox(height: 12), headerExtra!],
+      const SizedBox(height: 16),
+      if (part == WatchPart.about) ...[
+        overview,
+        const SizedBox(height: 24),
+      ] else ...[
+        // The mock's tabbed episode architecture: the list stays here,
+        // the description/tracking metadata moves into the Overview
+        // pane instead of trailing the list.
+        FTabs(
+          expands: false,
           children: [
-            const SizedBox(height: 12),
-            WatchHeaderSection(
-              showTitle: param.name,
-              groupTitle: group?.title ?? '',
-              episodeIndex: ep.selectedEpisodeIndex,
-              episodeName:
-                  episodes.elementAtOrNull(ep.selectedEpisodeIndex)?.name ?? '',
-              detail: detail,
-              meta: meta,
-              detailUrl: param.detailUrl,
-              epProvider: epProvider,
-              statusMeta: statusMeta,
-            ),
-            if (headerExtra != null) ...[
-              const SizedBox(height: 12),
-              headerExtra!,
-            ],
-            const SizedBox(height: 16),
-            // The mock's tabbed episode architecture: the list stays here,
-            // the description/tracking metadata moves into the Overview
-            // pane instead of trailing the list.
-            FTabs(
-              expands: false,
-              children: [
-                FTabEntry(
-                  label: listActivity
-                      ? Row(
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            Flexible(
-                              child: Text(
-                                'media.episodes'.i18n,
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                              ),
-                            ),
-                            const SizedBox(width: 6),
-                            PulsingDot(
-                              color: context.theme.colors.primary,
-                              size: 5,
-                            ),
-                          ],
-                        )
-                      : Text('media.episodes'.i18n),
-                  child: EpisodeList(
-                    param: param,
-                    detail: detail,
-                    epProvider: epProvider,
-                    histories: histories,
-                    groupIndex: groupIndex,
-                    episodes: episodes,
-                    activeStatus: activeStatus,
-                    activeStatusDetail: activeStatusDetail,
-                    onActiveRetry: onActiveRetry,
-                  ),
-                ),
-                FTabEntry(
-                  label: Text('media.overview'.i18n),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      const SizedBox(height: 12),
-                      // The pane is the detail's description, pasted as-is
-                      // (user directive) — no tracker strip, no metadata
-                      // chrome around it.
-                      if ((detail.desc?.trim() ?? '').isNotEmpty)
-                        _OverviewDesc(desc: detail.desc!),
-                      // The detail flow may never have loaded (deep link /
-                      // error path) — the pane still has the series basics
-                      // instead of rendering empty.
-                      if ((detail.desc?.trim() ?? '').isEmpty)
-                        _OverviewFallback(
-                          meta: meta,
-                          episodeCount: episodes.length,
-                          groupName: group?.title ?? '',
+            FTabEntry(
+              label: listActivity
+                  ? Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Flexible(
+                          child: Text(
+                            'media.episodes'.i18n,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                          ),
                         ),
-                    ],
-                  ),
-                ),
-              ],
+                        const SizedBox(width: 6),
+                        PulsingDot(
+                          color: context.theme.colors.primary,
+                          size: 5,
+                        ),
+                      ],
+                    )
+                  : Text('media.episodes'.i18n),
+              child: list,
             ),
-            if (listFooter != null) ...[const SizedBox(height: 8), listFooter!],
-            const SizedBox(height: 24),
+            FTabEntry(
+              label: Text('media.overview'.i18n),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [const SizedBox(height: 12), overview],
+              ),
+            ),
           ],
         ),
-      ),
-    );
+        ...footer,
+      ],
+    ]);
   }
+
+  static Widget _column(List<Widget> children) => SingleChildScrollView(
+    child: Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 16),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: children,
+      ),
+    ),
+  );
 
   /// The detail page's [Detail]; falls back to a shell built from the watch
   /// params when the watch flow was entered without a detail provider
@@ -409,7 +428,11 @@ class _OverviewDesc extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final style = context.theme.typography.body.md.copyWith(height: 1.55);
-    return Text.rich(htmlToSpan(desc, style: style));
+    return ConstrainedBox(
+      // a line the eye can follow back
+      constraints: const BoxConstraints(maxWidth: 680),
+      child: Text.rich(htmlToSpan(desc, style: style)),
+    );
   }
 }
 
@@ -428,55 +451,14 @@ class _OverviewFallback extends StatelessWidget {
   final String groupName;
 
   @override
-  Widget build(BuildContext context) {
-    final muted = context.theme.colors.mutedForeground;
-    final label = context.theme.typography.body.xs.copyWith(color: muted);
-    final value = context.theme.typography.body.xs.copyWith(
-      fontWeight: FontWeight.w600,
-    );
-    return FCard(
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Row(
-            children: [
-              Expanded(
-                child: Text(
-                  groupName.isEmpty ? meta.name : groupName,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: context.theme.typography.body.sm.copyWith(
-                    fontWeight: FontWeight.w700,
-                  ),
-                ),
-              ),
-            ],
-          ),
-          const SizedBox(height: 10),
-          Row(
-            children: [
-              Text('media.episodes'.i18n, style: label),
-              const Spacer(),
-              Text('$episodeCount', style: value),
-            ],
-          ),
-          const SizedBox(height: 6),
-          Row(
-            children: [
-              Text('Extension', style: label),
-              const Spacer(),
-              Flexible(
-                child: Text(
-                  meta.packageName,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: value,
-                ),
-              ),
-            ],
-          ),
-        ],
-      ),
-    );
-  }
+  Widget build(BuildContext context) => Text(
+    [
+      if (groupName.isNotEmpty) groupName,
+      'download.episodes_count'.i18n.fill({'count': '$episodeCount'}),
+      meta.name,
+    ].join(' · '),
+    style: context.theme.typography.body.sm.copyWith(
+      color: context.theme.colors.mutedForeground,
+    ),
+  );
 }

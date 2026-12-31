@@ -26,7 +26,11 @@ import 'package:miru_alpha/provider/download/episode_download_provider.dart';
 import 'package:miru_alpha/provider/download_provider.dart';
 import 'package:miru_alpha/provider/extension_provider.dart';
 import 'package:miru_alpha/provider/home/favorite_page_provider.dart';
+import 'package:miru_alpha/ui/core/index.dart';
 import 'package:miru_alpha/ui/features/detail/detail_loading_page.dart';
+import 'package:miru_alpha/ui/features/favorite/views/favorite_view.dart';
+import 'package:miru_alpha/utils/router/page_entry.dart';
+import 'package:miru_alpha/utils/router/router_util.dart';
 import 'package:miru_alpha/utils/store/miru_settings.dart';
 import 'package:miru_alpha/utils/theme/miru_themes.dart';
 import 'package:widgetbook/widgetbook.dart';
@@ -45,6 +49,12 @@ WidgetbookComponent mobileDetailErrorComponent() {
       WidgetbookUseCase(
         name: 'Loaded',
         builder: (context) => _story(context, _Phase.loaded),
+      ),
+      // Tablet layout: the page it was opened from stays on the left.
+      WidgetbookUseCase(
+        name: 'Opened from Favorites',
+        builder: (context) =>
+            _story(context, _Phase.loaded, fromFavorites: true),
       ),
       WidgetbookUseCase(
         name: 'Loading no cover',
@@ -127,6 +137,11 @@ class _FakeDownloads extends DownloadNotifier {
 
 /// The title tagged "Watching" and, as its genre, "Action"; in memory.
 class _FakeFavorites extends FavoritePageNotifier {
+  _FakeFavorites({this.more = 0});
+
+  /// Other titles after the open one.
+  final int more;
+
   @override
   FavoritePageState build() {
     final row = Favorite(
@@ -139,9 +154,22 @@ class _FakeFavorites extends FavoritePageNotifier {
     );
     FavoriteGroup group(String name, List<Favorite> favorites) =>
         FavoriteGroup(name: name, date: DateTime(2026), favorites: favorites);
+    final rows = [
+      row..cover = 'https://picsum.photos/seed/onepiece/224/320',
+      for (var i = 0; i < more; i++)
+        Favorite(
+          id: i + 2,
+          package: _pkg,
+          url: '$_url-$i',
+          type: ExtensionType.bangumi.name,
+          title: 'Other title ${i + 1}',
+          cover: 'https://picsum.photos/seed/other$i/224/320',
+          date: DateTime(2026),
+        ),
+    ];
     return FavoritePageState(
-      favorites: [row],
-      filteredFavorites: [row],
+      favorites: rows,
+      filteredFavorites: rows,
       favoriteGroups: [
         group('Watching', [row]),
         group('Action', [row]),
@@ -224,7 +252,11 @@ class _FailedDetial extends Detial {
   Future<bool> refreshFromExtension() async => false;
 }
 
-Widget _story(BuildContext context, _Phase phase) {
+Widget _story(
+  BuildContext context,
+  _Phase phase, {
+  bool fromFavorites = false,
+}) {
   final routeFetchFailed = phase == _Phase.routeFailed;
   MiruSettings.seedDefaults();
   final meta = _meta();
@@ -260,7 +292,9 @@ Widget _story(BuildContext context, _Phase phase) {
       ),
       downloadProvider.overrideWith(_FakeDownloads.new),
       if (phase == _Phase.loaded)
-        favoritePageProvider.overrideWith(_FakeFavorites.new),
+        favoritePageProvider.overrideWith(
+          () => _FakeFavorites(more: fromFavorites ? 11 : 0),
+        ),
       for (var i = 3; i <= _names.length; i++)
         episodeDownloadProvider((
           package: _pkg,
@@ -293,33 +327,72 @@ Widget _story(BuildContext context, _Phase phase) {
       container: container,
       child: MaterialApp.router(
         debugShowCheckedModeBanner: false,
-        routerConfig: GoRouter(
-          routes: [
-            GoRoute(
-              path: '/',
-              builder: (_, _) => Scaffold(
-                backgroundColor: platform.touch.colors.background,
-                body: DetailLoadingPage(
-                  meta: meta,
-                  detailUrl: _url,
-                  items: routeFetchFailed ? [_cardItem()] : null,
-                  index: 0,
-                ),
+        routerConfig: fromFavorites
+            ? _besideFavorites(meta)
+            : GoRouter(
+                routes: [
+                  GoRoute(
+                    path: '/',
+                    builder: (_, _) => Scaffold(
+                      backgroundColor: platform.touch.colors.background,
+                      body: DetailLoadingPage(
+                        meta: meta,
+                        detailUrl: _url,
+                        items: routeFetchFailed ? [_cardItem()] : null,
+                        index: 0,
+                      ),
+                    ),
+                  ),
+                  for (final path in const [
+                    '/mobileWebView',
+                    '/search/single',
+                    '/search/single/detail',
+                    '/watch',
+                  ])
+                    GoRoute(
+                      path: path,
+                      builder: (_, _) =>
+                          Scaffold(body: Center(child: Text(path))),
+                    ),
+                ],
               ),
-            ),
-            for (final path in const [
-              '/mobileWebView',
-              '/search/single',
-              '/search/single/detail',
-              '/watch',
-            ])
-              GoRoute(
-                path: path,
-                builder: (_, _) => Scaffold(body: Center(child: Text(path))),
-              ),
-          ],
-        ),
       ),
     ),
   );
+}
+
+/// The shell's own pieces: Favorites with the title opened from it.
+GoRouter _besideFavorites(ExtensionMeta meta) {
+  final router = GoRouter(
+    initialLocation: '/home/favorite',
+    overridePlatformDefaultLocation: true,
+    routes: [
+      ShellRoute(
+        builder: (_, _, child) => Material(child: child),
+        routes: [
+          GoRoute(
+            path: '/home/favorite',
+            pageBuilder: (_, state) => RouterUtil.noTransitionPage(
+              state: state,
+              child: const FavoriteView(),
+            ),
+          ),
+          GoRoute(
+            path: '/search/single/detail',
+            pageBuilder: (_, state) => DetailPage(
+              key: state.pageKey,
+              child: DetailLoadingPage.fromParam(state.extra! as DetailParam),
+            ),
+          ),
+        ],
+      ),
+    ],
+  );
+  WidgetsBinding.instance.addPostFrameCallback(
+    (_) => router.push(
+      '/search/single/detail',
+      extra: DetailParam(meta: meta, url: _url),
+    ),
+  );
+  return router;
 }

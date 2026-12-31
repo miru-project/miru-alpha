@@ -30,6 +30,7 @@ import 'package:file_picker/file_picker.dart';
 
 import 'dev_tool/widget/dev_tool_panel.dart';
 import 'main_page/desktop_sidebar.dart';
+import 'main_page/shell_nav.dart';
 
 import 'package:miru_alpha/provider/home/favorite_selection_provider.dart';
 import 'package:miru_alpha/ui/features/favorite/widget/favorite_selection_bar.dart';
@@ -42,12 +43,6 @@ class MainPage extends StatefulHookConsumerWidget {
 
   @override
   createState() => _MainPageState();
-}
-
-class NavItem {
-  final String text;
-  final IconData icon;
-  const NavItem({required this.text, required this.icon});
 }
 
 /// Header context slot rule: one format switcher scopes the library pages
@@ -333,15 +328,30 @@ const kHeaderEmerald = Color(0xFF34D399);
 
 class _MainPageState extends ConsumerState<MainPage>
     with SingleTickerProviderStateMixin {
-  // late TabController _tabController;
-  // late final MainController c;
-  static const List<NavItem> _navItems = [
-    NavItem(text: 'common.home', icon: Icons.home_outlined),
-    NavItem(text: 'favorite.name', icon: Icons.bookmark_outlined),
-    NavItem(text: 'common.search', icon: Icons.explore_outlined),
-    NavItem(text: 'extension.name', icon: Icons.extension_outlined),
-    NavItem(text: 'common.settings', icon: Icons.settings_outlined),
-  ];
+  final _pageKey = GlobalKey();
+
+  /// Batch actions slide over the nav ([otherwise]), or up from the page's
+  /// floor beside the rail.
+  static Widget _selectionBar(
+    bool selecting, {
+    Widget otherwise = const SizedBox(width: double.infinity),
+  }) => AnimatedSwitcher(
+    duration: const Duration(milliseconds: 200),
+    switchInCurve: Curves.easeOutCubic,
+    switchOutCurve: Curves.easeInCubic,
+    layoutBuilder: (current, previous) => Stack(
+      alignment: Alignment.bottomCenter,
+      children: [...previous, ?current],
+    ),
+    transitionBuilder: (child, animation) => SlideTransition(
+      position: Tween(
+        begin: const Offset(0, 1),
+        end: Offset.zero,
+      ).animate(animation),
+      child: child,
+    ),
+    child: selecting ? const FavoriteSelectionBar() : otherwise,
+  );
 
   @override
   void debugFillProperties(DiagnosticPropertiesBuilder properties) {
@@ -461,6 +471,20 @@ class _MainPageState extends ConsumerState<MainPage>
       return () => HardwareKeyboard.instance.removeHandler(onKey);
     }, const []);
 
+    void go(int index) {
+      widget.child?.goBranch(index);
+      selected.value = index;
+    }
+
+    final tablet = DeviceUtil.isTabletLayout(context);
+    // keyed: turning the device moves the branches, never rebuilds them
+    final page = Expanded(
+      child: KeyedSubtree(
+        key: _pageKey,
+        child: widget.child ?? const SizedBox(),
+      ),
+    );
+
     SystemChrome.setSystemUIOverlayStyle(SystemUiOverlayStyle.dark);
     return FTheme(
       data: themeData,
@@ -486,141 +510,41 @@ class _MainPageState extends ConsumerState<MainPage>
                     ),
                   ),
                 ],
-                Expanded(child: widget.child ?? const SizedBox()),
-                // Hide the bottom navigation bar when the keyboard is open to
-                // prevent its solid background from appearing as a black box
-                // above the keyboard.
-                if (MediaQuery.viewInsetsOf(context).bottom == 0)
-                  // Batch actions take the nav's place, sliding over it.
-                  AnimatedSwitcher(
-                    duration: const Duration(milliseconds: 200),
-                    switchInCurve: Curves.easeOutCubic,
-                    switchOutCurve: Curves.easeInCubic,
-                    layoutBuilder: (current, previous) => Stack(
-                      alignment: Alignment.bottomCenter,
-                      children: [...previous, ?current],
-                    ),
-                    transitionBuilder: (child, animation) => SlideTransition(
-                      position: Tween(
-                        begin: const Offset(0, 1),
-                        end: Offset.zero,
-                      ).animate(animation),
-                      child: child,
-                    ),
-                    child: selecting
-                        ? const FavoriteSelectionBar()
-                        : FBottomNavigationBar(
-                            // The reference nav scales each item to 95% while
-                            // pressed (`active:scale-95`); forui's default bounce
-                            // tween only goes to 97%.
-                            style: FBottomNavigationBarStyleDelta.delta(
-                              itemStyle:
-                                  FBottomNavigationBarItemStyleDelta.delta(
-                                    // The reference keeps the label the same color whether
-                                    // or not the tab is selected; only the icon signals the
-                                    // active tab. forui's default turns the selected label
-                                    // primary + bold, so we replace the text style with one
-                                    // that omits the `.selected` variant (it resolves to the
-                                    // muted base) and keeps only the hover/pressed feedback.
-                                    textStyle:
-                                        FVariants<
-                                          FTappableVariantConstraint,
-                                          FTappableVariant,
-                                          TextStyle,
-                                          TextStyleDelta
-                                        >.from(
-                                          themeData.typography.body.xs3
-                                              .copyWith(
-                                                color: themeData
-                                                    .colors
-                                                    .mutedForeground,
-                                                height: 1.5,
-                                              ),
-                                          variants: {
-                                            [
-                                              FTappableVariant.hovered,
-                                              FTappableVariant.pressed,
-                                            ]: TextStyleDelta.delta(
-                                              color: themeData.colors.hover(
-                                                themeData
-                                                    .colors
-                                                    .mutedForeground,
-                                              ),
-                                            ),
-                                          },
-                                        ),
-                                    tappableStyle: FTappableStyleDelta.delta(
-                                      motion: FTappableMotionDelta.delta(
-                                        bounceTween:
-                                            const FImmutableTween<double>(
-                                              begin: 1.0,
-                                              end: 0.95,
-                                            ),
-                                      ),
-                                    ),
-                                  ),
+                Expanded(
+                  child: tablet
+                      ? Row(
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          children: [
+                            ShellNavRail(index: effectiveIndex, onChange: go),
+                            Expanded(
+                              child: PaneMedia(
+                                width:
+                                    MediaQuery.widthOf(context) -
+                                    ShellNavRail.extentOf(context),
+                                left: false,
+                                child: Column(
+                                  children: [page, _selectionBar(selecting)],
+                                ),
+                              ),
                             ),
-                            index: effectiveIndex,
-                            onChange: (value) {
-                              if (widget.child != null) {
-                                widget.child!.goBranch(value);
-                              }
-                              selected.value = value;
-                            },
-                            children: [
-                              // 0: Home
-                              FBottomNavigationBarItem(
-                                label: Text(_navItems[0].text.i18n),
-                                icon: HomeIcon(
-                                  color: effectiveIndex == 0
-                                      ? themeData.colors.primary
-                                      : themeData.colors.mutedForeground,
-                                  isTriggered: effectiveIndex == 0,
+                          ],
+                        )
+                      : Column(
+                          children: [
+                            page,
+                            // Hidden while typing: its solid background would
+                            // stand as a black box above the keyboard.
+                            if (MediaQuery.viewInsetsOf(context).bottom == 0)
+                              _selectionBar(
+                                selecting,
+                                otherwise: ShellBottomBar(
+                                  index: effectiveIndex,
+                                  onChange: go,
                                 ),
                               ),
-                              // 1: Favorite (bookmark fills when selected)
-                              FBottomNavigationBarItem(
-                                label: Text(_navItems[1].text.i18n),
-                                icon: BookmarkIcon(
-                                  color: effectiveIndex == 1
-                                      ? themeData.colors.primary
-                                      : themeData.colors.mutedForeground,
-                                  isTriggered: effectiveIndex == 1,
-                                ),
-                              ),
-                              // 2: Search
-                              FBottomNavigationBarItem(
-                                label: Text(_navItems[2].text.i18n),
-                                icon: CompassIcon(
-                                  color: effectiveIndex == 2
-                                      ? themeData.colors.primary
-                                      : themeData.colors.mutedForeground,
-                                  isTriggered: effectiveIndex == 2,
-                                ),
-                              ),
-                              // 3: Extension (the supply chain)
-                              FBottomNavigationBarItem(
-                                label: Text(_navItems[3].text.i18n),
-                                icon: BlocksPathLoopIcon(
-                                  color: effectiveIndex == 3
-                                      ? themeData.colors.primary
-                                      : themeData.colors.mutedForeground,
-                                  isTriggered: effectiveIndex == 3,
-                                ),
-                              ),
-                              // 4: Settings
-                              FBottomNavigationBarItem(
-                                label: Text(_navItems[4].text.i18n),
-                                icon: SettingsIcon(
-                                  color: effectiveIndex == 4
-                                      ? themeData.colors.primary
-                                      : themeData.colors.mutedForeground,
-                                  isTriggered: effectiveIndex == 4,
-                                ),
-                              ),
-                            ],
-                          ),
-                  ),
+                          ],
+                        ),
+                ),
               ],
             ),
             // Overlay hookup mirrors the desktop branch; a no-op while the

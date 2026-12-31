@@ -3,6 +3,7 @@ import 'dart:io';
 import 'package:material_ui/material_ui.dart';
 import 'package:forui/forui.dart';
 import 'package:go_router/go_router.dart';
+import 'package:miru_alpha/utils/router/push_tab.dart';
 import 'package:miru_alpha/ui/core/widget/miru_card.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
 import 'package:miru_alpha/miru_core/proto/proto.dart' as proto;
@@ -100,10 +101,7 @@ void openDownloadDetail(
       .where((e) => e.packageName == download.package)
       .firstOrNull;
   if (meta == null) return;
-  context.push(
-    '/search/single/detail',
-    extra: DetailParam(meta: meta, url: download.detailUrl),
-  );
+  pushDetail(context, DetailParam(meta: meta, url: download.detailUrl));
 }
 
 /// Opens the PLAYER/READER on a finished download's own episode -- the

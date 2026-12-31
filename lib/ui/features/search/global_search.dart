@@ -2,6 +2,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:forui/forui.dart';
 import 'package:go_router/go_router.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
+import 'package:miru_alpha/utils/router/push_tab.dart';
 import 'package:miru_alpha/model/extension_meta_data.dart';
 import 'package:miru_alpha/model/model.dart';
 import 'package:miru_alpha/provider/extension_provider.dart';
@@ -35,9 +36,9 @@ class GlobalSearch extends HookConsumerWidget {
               final ext = data.elementAt(index);
               return MiruDesktopGridTile(
                 onTap: () {
-                  context.push(
-                    '/search/single/detail',
-                    extra: DetailParam(
+                  pushDetail(
+                    context,
+                    DetailParam(
                       meta: meta,
                       url: ext.url,
                       items: data,
@@ -81,9 +82,9 @@ class GlobalSearch extends HookConsumerWidget {
                 padding: .symmetric(horizontal: 10),
                 child: MiruMobileTile(
                   onTap: () {
-                    context.push(
-                      '/search/single/detail',
-                      extra: DetailParam(
+                    pushDetail(
+                      context,
+                      DetailParam(
                         meta: meta,
                         url: ext.url,
                         items: data,

@@ -236,6 +236,7 @@ class DownloadsHubView extends HookConsumerWidget {
         model.attentionCount == 0;
 
     return MiruScaffold.mobile(
+      contentWidth: kDownloadPageWidth,
       childPad: false,
       sliverHeaders: [
         // The hub is a BOTTOM-NAV TAB, so its title bar is the Favorite

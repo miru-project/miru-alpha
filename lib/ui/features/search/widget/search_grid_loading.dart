@@ -24,13 +24,15 @@ class SearchGridLoadingWidget extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     if (DeviceUtil.isMobileLayout(context)) {
-      return GridView.builder(
-        padding: EdgeInsets.zero,
-        controller: scrollController,
-        physics: const NeverScrollableScrollPhysics(),
-        gridDelegate: kSearchMobileGridDelegate,
-        itemCount: 8,
-        itemBuilder: (context, index) => const MobileTileLoadingBox(),
+      return LayoutBuilder(
+        builder: (context, cons) => GridView.builder(
+          padding: EdgeInsets.zero,
+          controller: scrollController,
+          physics: const NeverScrollableScrollPhysics(),
+          gridDelegate: searchMobileGrid(cons.maxWidth),
+          itemCount: 4 * searchMobileColumns(cons.maxWidth),
+          itemBuilder: (context, index) => const MobileTileLoadingBox(),
+        ),
       );
     }
     final meta = this.meta;

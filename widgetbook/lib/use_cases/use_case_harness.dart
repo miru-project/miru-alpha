@@ -2,6 +2,8 @@ import 'package:hooks_riverpod/hooks_riverpod.dart';
 import 'package:widgetbook/widgetbook.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:forui/forui.dart';
+import 'package:miru_alpha/ui/core/scaffold/pane_media.dart';
+import 'package:miru_alpha/ui/features/main_page/shell_nav.dart';
 import 'package:miru_alpha/utils/theme/miru_themes.dart';
 import 'package:miru_alpha/utils/theme/theme.dart';
 
@@ -56,11 +58,16 @@ class PhoneFrame extends StatelessWidget {
     this.width = 412,
     this.height = 916,
     this.forceDark = false,
+    this.rail = true,
   });
 
   final Widget child;
   final double width;
   final double height;
+
+  /// Tablet modes: the page sits beside the nav rail, as in the app's shell.
+  /// Off for full-screen routes (watch, readers).
+  final bool rail;
 
   /// Pins the dark zinc surface regardless of the catalog's ambient theme.
   ///
@@ -105,6 +112,7 @@ class PhoneFrame extends StatelessWidget {
           width: width,
           height: height,
           forceDark: forceDark,
+          rail: rail,
           child: child,
         );
       },
@@ -121,6 +129,7 @@ class _FrameBody extends StatelessWidget {
     required this.width,
     required this.height,
     required this.forceDark,
+    required this.rail,
     required this.child,
   });
 
@@ -128,12 +137,21 @@ class _FrameBody extends StatelessWidget {
   final double width;
   final double height;
   final bool forceDark;
+  final bool rail;
   final Widget child;
 
   @override
   Widget build(BuildContext context) {
     final isDesktop = breakpoint == CatalogBreakpoint.desktop;
-    final canvas = isDesktop ? desktopCanvasSize(context) : Size(width, height);
+    final isTablet =
+        breakpoint == CatalogBreakpoint.tablet ||
+        breakpoint == CatalogBreakpoint.tabletPortrait;
+    final canvas = switch (breakpoint) {
+      CatalogBreakpoint.desktop => desktopCanvasSize(context),
+      CatalogBreakpoint.mobile => Size(width, height),
+      CatalogBreakpoint.tablet => tabletCanvasSize,
+      CatalogBreakpoint.tabletPortrait => tabletCanvasSize.flipped,
+    };
     final platform = PhoneFrame.platformTheme(context, forceDark: forceDark);
     final theme = isDesktop ? platform.desktop : platform.touch;
     // Screens built on MiruScaffold re-wrap themselves in the app
@@ -209,7 +227,21 @@ class _FrameBody extends StatelessWidget {
               child: ClipRect(
                 child: Navigator(
                   onGenerateRoute: (settings) => MaterialPageRoute<void>(
-                    builder: (_) => child,
+                    builder: (_) => isTablet && rail
+                        ? Row(
+                            crossAxisAlignment: CrossAxisAlignment.stretch,
+                            children: [
+                              ShellNavRail(index: 0, onChange: (_) {}),
+                              Expanded(
+                                child: PaneMedia(
+                                  width: canvas.width - ShellNavRail.width,
+                                  left: false,
+                                  child: child,
+                                ),
+                              ),
+                            ],
+                          )
+                        : child,
                     settings: settings,
                   ),
                 ),
@@ -231,12 +263,13 @@ class _FrameBody extends StatelessWidget {
       ],
     );
     if (isDesktop) return withBadge;
+    final sized = SizedBox(
+      width: canvas.width,
+      height: canvas.height,
+      child: withBadge,
+    );
     return Center(
-      child: SizedBox(
-        width: canvas.width,
-        height: canvas.height,
-        child: withBadge,
-      ),
+      child: isTablet ? FittedBox(fit: BoxFit.scaleDown, child: sized) : sized,
     );
   }
 }

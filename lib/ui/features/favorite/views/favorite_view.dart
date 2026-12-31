@@ -145,20 +145,24 @@ class _FavoriteViewState extends ConsumerState<FavoriteView> {
             onPress: () => _confirmDelete(context, favorite),
           ),
         ],
-        builder: (context, open) => _FavoriteCard(
-          title: favorite.title,
-          // Status alone; the count sits in the corner.
-          subtitle: _sentenceCase(anilist?.status ?? ''),
-          progress: progress,
-          anilist: anilist,
-          imageUrl: favorite.cover,
-          type: stringToExtensionType(favorite.type),
-          score: anilist?.score,
-          hideTypeBadge: hideTypeBadge,
-          ticked: selecting ? ticked : null,
-          dimmed: anyTicked && !ticked,
-          onTap: selecting ? toggle : () => _openDetail(context, favorite),
-          onLongPress: selecting ? toggle : open,
+        builder: (context, open) => OpenTitleMark(
+          package: favorite.package,
+          url: favorite.url,
+          child: _FavoriteCard(
+            title: favorite.title,
+            // Status alone; the count sits in the corner.
+            subtitle: _sentenceCase(anilist?.status ?? ''),
+            progress: progress,
+            anilist: anilist,
+            imageUrl: favorite.cover,
+            type: stringToExtensionType(favorite.type),
+            score: anilist?.score,
+            hideTypeBadge: hideTypeBadge,
+            ticked: selecting ? ticked : null,
+            dimmed: anyTicked && !ticked,
+            onTap: selecting ? toggle : () => _openDetail(context, favorite),
+            onLongPress: selecting ? toggle : open,
+          ),
         ),
       ),
     );

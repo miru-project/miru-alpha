@@ -4,7 +4,7 @@ library;
 
 import 'package:hooks_riverpod/hooks_riverpod.dart';
 import 'package:miru_alpha/model/setting_items.dart';
-import 'package:miru_alpha/ui/features/setting/views/mobile_section_view.dart';
+import 'package:miru_alpha/ui/features/setting/settings_page.dart';
 import 'package:miru_alpha/utils/store/miru_settings.dart';
 import 'package:widgetbook/widgetbook.dart';
 
@@ -28,7 +28,7 @@ List<WidgetbookUseCase> settingsMobileUseCases() => [
         return ProviderScope(
           child: PhoneFrame(
             forceDark: true,
-            child: MobileSectionView(name: name),
+            child: SettingPage(selected: name),
           ),
         );
       },

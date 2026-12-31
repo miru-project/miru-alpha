@@ -149,8 +149,10 @@ class ExtensionListView extends HookConsumerWidget {
         else
           SliverPadding(
             padding: const EdgeInsets.only(top: 8, bottom: 100),
-            sliver: SliverList(
-              delegate: SliverChildBuilderDelegate((context, index) {
+            sliver: SliverColumns(
+              gap: 8,
+              itemCount: extensionsWithRepo.length,
+              itemBuilder: (context, index) {
                 final pair = extensionsWithRepo[index];
                 final data = pair['ext'] as DomainExtensionMeta;
                 final repoUrl = pair['repoUrl'] as String;
@@ -158,7 +160,7 @@ class ExtensionListView extends HookConsumerWidget {
                   padding: const EdgeInsets.only(bottom: 8),
                   child: ExtensionTile(data: data, repoUrl: repoUrl),
                 );
-              }, childCount: extensionsWithRepo.length),
+              },
             ),
           ),
       ],

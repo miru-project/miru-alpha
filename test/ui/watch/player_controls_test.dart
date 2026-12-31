@@ -22,6 +22,7 @@ import 'package:miru_alpha/ui/features/watch/video_player/widget/player_theme.da
 import 'package:miru_alpha/ui/features/watch/video_player/widget/side_settings_menu.dart';
 import 'package:miru_alpha/ui/features/watch/widget/watch_content_body.dart';
 import 'package:miru_alpha/ui/features/watch/widget/watch_error_viewport.dart';
+import 'package:miru_alpha/ui/features/watch/widget/watch_header_section.dart';
 import 'package:miru_alpha/ui/features/watch/widget/watch_video_viewport.dart';
 import 'package:miru_alpha/utils/core/episode_label.dart';
 import 'package:miru_alpha/utils/core/i18n.dart';
@@ -565,6 +566,33 @@ void main() {
     final row = tester.getRect(find.byType(EqBars));
     expect(row.top, greaterThan(0));
     expect(row.bottom, lessThan(1000));
+  });
+
+  testWidgets('tablet: title and description apart from the episodes', (
+    tester,
+  ) async {
+    final params = _params(count: 12);
+    Future<void> show(WatchPart part) => _pump(
+      tester,
+      WatchContentBody(
+        param: params,
+        epProvider: episodeProvider(params),
+        part: part,
+      ),
+      size: const Size(900, 1000),
+    );
+
+    await show(WatchPart.about);
+    expect(find.text('Show'), findsOneWidget);
+    expect(find.byType(EpisodeList), findsNothing);
+    expect(find.byType(WatchUpNext).hitTestable(), findsNothing);
+    expect(find.byType(FTabs), findsNothing);
+
+    await show(WatchPart.episodes);
+    expect(find.byType(EpisodeList), findsOneWidget);
+    expect(find.byType(WatchUpNext), findsOneWidget);
+    expect(find.text('Show'), findsNothing);
+    expect(find.byType(FTabs), findsNothing);
   });
 
   testWidgets('leaving fullscreen: the page starts at its title', (

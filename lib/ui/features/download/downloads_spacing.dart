@@ -18,3 +18,6 @@ const double kDownloadPageGutter = kPageGutter;
 ///
 /// Vertical rhythm snaps to the 4/8/16/24/32 ladder; horizontal, to the page
 /// gutter or 4/8 for intra-row gaps.
+
+/// A tablet's download pages: one centred column, controls near their title.
+const double kDownloadPageWidth = 720;

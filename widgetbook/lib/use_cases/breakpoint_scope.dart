@@ -57,7 +57,9 @@ class BreakpointScope extends StatelessWidget {
   final CatalogBreakpoint breakpoint;
 
   FPlatformVariant get platform => switch (breakpoint) {
-    CatalogBreakpoint.mobile => touchPlatformVariant,
+    CatalogBreakpoint.mobile ||
+    CatalogBreakpoint.tablet ||
+    CatalogBreakpoint.tabletPortrait => touchPlatformVariant,
     CatalogBreakpoint.desktop => desktopPlatformVariant,
   };
 
@@ -66,10 +68,16 @@ class BreakpointScope extends StatelessWidget {
       FBasicTheme(data: context.theme, platform: platform, child: child);
 }
 
-/// The two breakpoints a catalog story can render at.
+/// The breakpoints a catalog story can render at.
 enum CatalogBreakpoint {
   /// Phone metrics: a 412-wide canvas with touch-sized controls.
   mobile,
+
+  /// Tablet on its side: 1280x800, touch controls, nav rail.
+  tablet,
+
+  /// Tablet upright: 800x1280, scaled down to fit the canvas.
+  tabletPortrait,
 
   /// Desktop metrics: the full window with desktop-sized controls.
   desktop,

@@ -2,6 +2,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:flutter_hooks/flutter_hooks.dart';
 import 'package:forui/forui.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
+import 'package:miru_alpha/utils/router/push_tab.dart';
 import 'package:miru_alpha/model/extension_meta_data.dart';
 import 'package:miru_alpha/ui/features/search/widget/search_field.dart';
 import 'package:miru_alpha/ui/features/search/widget/single_filter_bar.dart';
@@ -108,7 +109,7 @@ class SearchPageSingleView extends HookConsumerWidget {
           child: ColoredBox(
             color: context.theme.colors.background,
             child: SearchHeader(
-              onBack: () => Navigator.of(context).pop(),
+              onBack: () => leavePage(context),
               suffixes: const [SingleFilterHeaderAction()],
               title: Row(
                 mainAxisSize: MainAxisSize.min,

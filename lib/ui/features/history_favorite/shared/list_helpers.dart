@@ -1,8 +1,8 @@
 import 'package:collection/collection.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:forui/forui.dart';
-import 'package:go_router/go_router.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
+import 'package:miru_alpha/utils/router/push_tab.dart';
 import 'package:miru_alpha/model/extension_meta_data.dart';
 import 'package:miru_alpha/model/user_data.dart';
 import 'package:miru_alpha/provider/extension_page_notifier_provider.dart';
@@ -42,10 +42,7 @@ ExtensionMeta? findMeta(WidgetRef ref, String package) {
 
 /// Navigates to the detail page for the given [meta] and [url].
 void openDetail(BuildContext context, ExtensionMeta meta, String url) {
-  context.push(
-    '/search/single/detail',
-    extra: DetailParam(meta: meta, url: url),
-  );
+  pushDetail(context, DetailParam(meta: meta, url: url));
 }
 
 /// Series page of [history]; says so when its extension is gone.

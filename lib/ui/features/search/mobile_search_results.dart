@@ -8,6 +8,7 @@ import 'package:go_router/go_router.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
 import 'package:logging/logging.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:miru_alpha/utils/router/push_tab.dart';
 import 'package:miru_alpha/model/extension_meta_data.dart';
 import 'package:miru_alpha/model/model.dart';
 import 'package:miru_alpha/provider/search/global_search_provider.dart';
@@ -15,6 +16,7 @@ import 'package:miru_alpha/provider/search/search_page_provider.dart';
 import 'package:miru_alpha/ui/core/index.dart';
 import 'package:miru_alpha/ui/features/search/widget/extension_load_status.dart';
 import 'package:miru_alpha/ui/features/search/widget/search_forui.dart';
+import 'package:miru_alpha/utils/core/device_util.dart';
 import 'package:miru_alpha/utils/core/i18n.dart';
 import 'package:miru_alpha/utils/core/log.dart';
 import 'package:miru_alpha/ui/features/download/widget/app_chip_rail.dart';
@@ -36,9 +38,12 @@ final _searchFetchLog = Logger('${logger.name}.searchFetch');
 /// and a short one keep the same runway ahead of the reader.
 const int kPrefetchUnseenThreshold = 10;
 
-/// Relevance grid: 3 columns, 8 between columns, 16 between rows. The layout
-/// and the "how much is still unseen" estimate both read these.
-const int kSearchGridColumns = 3;
+/// Relevance grid: 3 columns on a phone, tiles of about that size on a
+/// tablet; 8 between columns, 16 between rows. The layout and the "how much is
+/// still unseen" estimate both read these.
+int searchGridColumns(double width) => width < DeviceUtil.tabletSide
+    ? 3
+    : ((width + kSearchGridColumnGap) / 160).floor();
 const double kSearchGridColumnGap = 8;
 const double kSearchGridRowGap = 16;
 
@@ -222,8 +227,8 @@ class MobileSearchResultsBody extends HookConsumerWidget {
     final scrollController = useScrollController();
 
     double cellWidth(double width) =>
-        (width - kSearchGridColumnGap * (kSearchGridColumns - 1)) /
-        kSearchGridColumns;
+        (width - kSearchGridColumnGap * (searchGridColumns(width) - 1)) /
+        searchGridColumns(width);
 
     void prefetch() {
       if (!context.mounted) return;
@@ -242,7 +247,10 @@ class MobileSearchResultsBody extends HookConsumerWidget {
           kSearchGridRowGap;
       final rowsShown =
           ((position.pixels + position.viewportDimension) / rowHeight).ceil();
-      final seen = math.min(entries.length, rowsShown * kSearchGridColumns);
+      final seen = math.min(
+        entries.length,
+        rowsShown * searchGridColumns(gridWidth.value),
+      );
       final unseen = entries.length - seen;
       final now = DateTime.now();
       if (now.difference(loggedAt.value).inMilliseconds > 500) {
@@ -309,11 +317,11 @@ class MobileSearchResultsBody extends HookConsumerWidget {
       builder: (context, constraints) {
         final width = constraints.maxWidth - kSearchGutter * 2;
         gridWidth.value = width;
+        final columns = searchGridColumns(width);
         final manySources = bySource.length > 1;
         final manyKinds = entries.map((e) => e.meta.type).toSet().length > 1;
         // skeletons finish the current row (a full row when it is complete)
-        final skeletons =
-            kSearchGridColumns - entries.length % kSearchGridColumns;
+        final skeletons = columns - entries.length % columns;
         final shown = entries.length + (showSkeletons ? skeletons : 0);
 
         final slivers = <Widget>[
@@ -340,16 +348,16 @@ class MobileSearchResultsBody extends HookConsumerWidget {
             ],
             // Rows, not a grid: each is as tall as its own longest title.
             SliverList.separated(
-              itemCount: (shown / kSearchGridColumns).ceil(),
+              itemCount: (shown / columns).ceil(),
               separatorBuilder: (_, _) =>
                   const SizedBox(height: kSearchGridRowGap),
               itemBuilder: (context, row) => Row(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 spacing: kSearchGridColumnGap,
                 children: [
-                  for (var column = 0; column < kSearchGridColumns; column++)
+                  for (var column = 0; column < columns; column++)
                     Expanded(
-                      child: switch (row * kSearchGridColumns + column) {
+                      child: switch (row * columns + column) {
                         final i when i < entries.length => _Poster(
                           entry: entries[i],
                           siblings: bySource[entries[i].meta.packageName]!,
@@ -831,9 +839,9 @@ void _openDetail(
   BuildContext context,
   GlobalSearchEntry entry,
   List<GlobalSearchEntry> siblings,
-) => context.push(
-  '/search/single/detail',
-  extra: DetailParam(
+) => pushDetail(
+  context,
+  DetailParam(
     meta: entry.meta,
     url: entry.item.url,
     items: [for (final sibling in siblings) sibling.item],
@@ -947,7 +955,11 @@ class _Poster extends StatelessWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          _Cover(entry: entry, kind: showKind),
+          OpenTitleMark(
+            package: entry.meta.packageName,
+            url: item.url,
+            child: _Cover(entry: entry, kind: showKind),
+          ),
           const SizedBox(height: 8),
           Text(
             item.title,

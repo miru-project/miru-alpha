@@ -23,12 +23,14 @@ List<WidgetbookComponent> buildLoadingRotorComponents() => [
       WidgetbookUseCase(
         name: 'Portrait 412x915 · resolver rotor',
         builder: (context) => PhoneFrame(
+          rail: false,
           child: WatchLoadingViewport(title: 'Daemons', onBack: () {}),
         ),
       ),
       WidgetbookUseCase(
         name: 'With extension identity · ExampleA',
         builder: (context) => PhoneFrame(
+          rail: false,
           child: WatchLoadingViewport(
             title: 'Daemons',
             onBack: () {},

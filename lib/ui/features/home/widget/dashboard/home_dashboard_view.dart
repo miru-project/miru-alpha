@@ -25,9 +25,12 @@ class HomeDashboardView extends StatelessWidget {
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         const SizedBox(height: 8),
-        const Padding(
-          padding: EdgeInsets.symmetric(horizontal: kPageGutter),
-          child: HomeTypeSwitch(),
+        Padding(
+          padding: const EdgeInsets.symmetric(horizontal: kPageGutter),
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 480),
+            child: const HomeTypeSwitch(),
+          ),
         ),
         const SizedBox(height: kHomeSectionGap),
         const HomeResumeRail(),

@@ -82,7 +82,8 @@ List<Widget> mobileSearchSourceSlivers(BuildContext context, WidgetRef ref) {
         ),
       )
     else
-      SliverList.builder(
+      SliverColumns(
+        gap: kSearchCardGap,
         itemCount: sources.length,
         itemBuilder: (context, index) {
           final meta = sources[index];

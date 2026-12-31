@@ -198,6 +198,7 @@ WidgetbookUseCase _readerUseCase({
         ],
       );
       return PhoneFrame(
+        rail: false,
         child: _ReaderStage(
           container: container,
           script: script,

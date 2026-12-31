@@ -25,6 +25,7 @@ class WatchHeaderSection extends ConsumerWidget {
     required this.detailUrl,
     required this.epProvider,
     this.statusMeta,
+    this.upNext = true,
   });
 
   final String showTitle;
@@ -41,11 +42,13 @@ class WatchHeaderSection extends ConsumerWidget {
   /// "Episode 1 · Stream unavailable"). `null` keeps the default line.
   final Widget? statusMeta;
 
+  /// Off where [WatchUpNext] stands with the episodes instead.
+  final bool upNext;
+
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final ep = ref.watch(epProvider);
     final group = ep.epGroup.elementAtOrNull(ep.selectedGroupIndex);
-    final next = group?.urls.elementAtOrNull(ep.selectedEpisodeIndex + 1);
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -99,40 +102,38 @@ class WatchHeaderSection extends ConsumerWidget {
             ),
           ],
         ),
-        if (next != null) ...[
-          const SizedBox(height: 12),
-          _UpNextTile(
-            line: episodeLineAt(group?.urls, ep.selectedEpisodeIndex + 1),
-            groupIndex: ep.selectedGroupIndex,
-            nextIndex: ep.selectedEpisodeIndex + 1,
-            epProvider: epProvider,
-          ),
-        ],
+        if (upNext) WatchUpNext(epProvider: epProvider),
       ],
     );
   }
 }
 
-/// The next episode, one tap away.
-class _UpNextTile extends ConsumerWidget {
-  const _UpNextTile({
-    required this.line,
-    required this.groupIndex,
-    required this.nextIndex,
-    required this.epProvider,
-  });
+/// The next episode, one tap away; nothing on the last one.
+class WatchUpNext extends ConsumerWidget {
+  const WatchUpNext({super.key, required this.epProvider});
 
-  final String line;
-  final int groupIndex;
-  final int nextIndex;
   final EpisodeNotifierProvider epProvider;
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) => FTile(
-    title: Text(line, maxLines: 1, overflow: TextOverflow.ellipsis),
-    subtitle: Text('watch.up_next'.i18n),
-    suffix: const Icon(FLucideIcons.skipForward),
-    onPress: () =>
-        ref.read(epProvider.notifier).selectEpisode(groupIndex, nextIndex),
-  );
+  Widget build(BuildContext context, WidgetRef ref) {
+    final ep = ref.watch(epProvider);
+    final urls = ep.epGroup.elementAtOrNull(ep.selectedGroupIndex)?.urls;
+    final next = ep.selectedEpisodeIndex + 1;
+    if (urls?.elementAtOrNull(next) == null) return const SizedBox.shrink();
+    return Padding(
+      padding: const EdgeInsets.only(top: 12),
+      child: FTile(
+        title: Text(
+          episodeLineAt(urls, next),
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
+        ),
+        subtitle: Text('watch.up_next'.i18n),
+        suffix: const Icon(FLucideIcons.skipForward),
+        onPress: () => ref
+            .read(epProvider.notifier)
+            .selectEpisode(ep.selectedGroupIndex, next),
+      ),
+    );
+  }
 }

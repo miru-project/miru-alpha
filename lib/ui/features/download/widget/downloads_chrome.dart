@@ -92,9 +92,10 @@ class DownloadsScreenHeader extends StatelessWidget {
         // lives in the gutter itself.
         padding: EdgeInsets.fromLTRB(
           showBack ? kDownloadPageGutter - 8 : kDownloadPageGutter,
-          8,
+          // room for a 44 button in the 56 bar
+          4,
           kDownloadPageGutter,
-          8,
+          4,
         ),
         child: Row(
           children: [

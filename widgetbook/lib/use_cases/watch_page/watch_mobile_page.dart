@@ -109,6 +109,7 @@ List<WidgetbookComponent> buildMobilePageComponents() => [
       WidgetbookUseCase(
         name: 'Page body · header + Episodes/Overview tabs (Phone)',
         builder: (context) => PhoneFrame(
+          rail: false,
           child: _Scope(
             create: () => ProviderContainer(
               overrides: [
@@ -394,11 +395,13 @@ List<WidgetbookComponent> buildMobilePageComponents() => [
       // test opens the real bottom sheet via showPlayerSettingsSheet.
       WidgetbookUseCase(
         name: 'Portrait sheet · Resolution pane (no Episodes tab)',
-        builder: (context) => PhoneFrame(child: _PlayerSheet(initialTab: 0)),
+        builder: (context) =>
+            PhoneFrame(rail: false, child: _PlayerSheet(initialTab: 0)),
       ),
       WidgetbookUseCase(
         name: 'Portrait sheet · deep-linked Speed pane (tab 99)',
-        builder: (context) => PhoneFrame(child: _PlayerSheet(initialTab: 99)),
+        builder: (context) =>
+            PhoneFrame(rail: false, child: _PlayerSheet(initialTab: 99)),
       ),
     ],
   ),

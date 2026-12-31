@@ -6,6 +6,7 @@ import 'package:miru_alpha/ui/features/download/widget/mobile_finish_download.da
 import 'package:miru_alpha/ui/features/extension_settings/extension_settings.dart';
 import 'package:miru_alpha/ui/features/license/license_page.dart';
 import 'package:miru_alpha/ui/features/source_code/source_code_page.dart';
+import 'package:miru_alpha/ui/core/scaffold/master_pane.dart';
 import 'package:miru_alpha/utils/core/device_util.dart';
 import 'package:miru_alpha/utils/core/log.dart';
 import 'package:miru_alpha/utils/router/page_entry.dart';
@@ -62,7 +63,10 @@ class RouterUtil {
     required Widget child,
     required GoRouterState state,
   }) {
-    return NoTransitionPage<void>(key: state.pageKey, child: child);
+    return NoTransitionPage<void>(
+      key: state.pageKey,
+      child: MasterPane(pageKey: state.pageKey, child: child),
+    );
   }
 
   static Route<void> createRoute(Widget page) {
@@ -165,11 +169,12 @@ class RouterUtil {
   static final rootKey = GlobalKey<NavigatorState>();
   static final GoRoute _buildDetail = GoRoute(
     path: 'detail',
-
-    builder: (context, state) {
-      final extra = ParamCache.getDetailParam(state.extra as DetailParam);
-      return DetailLoadingPage.fromParam(extra);
-    },
+    pageBuilder: (context, state) => DetailPage(
+      key: state.pageKey,
+      child: DetailLoadingPage.fromParam(
+        ParamCache.getDetailParam(state.extra as DetailParam),
+      ),
+    ),
   );
   static final appRouter = GoRouter(
     navigatorKey: rootNavigatorKey,
@@ -364,11 +369,14 @@ class RouterUtil {
                     // The page is mobile-only; desktop keeps its own overlay, so
                     // falling back to the search view avoids a header-less screen.
                     // `extra` optionally seeds the query (Library bar submit).
-                    builder: (context, state) => DeviceUtil.deviceWidget(
-                      context: context,
-                      desktop: const SearchView(),
-                      mobile: MobileSearchInputPage(
-                        initialQuery: state.extra as String?,
+                    builder: (context, state) => MasterPane(
+                      pageKey: state.pageKey,
+                      child: DeviceUtil.deviceWidget(
+                        context: context,
+                        desktop: const SearchView(),
+                        mobile: MobileSearchInputPage(
+                          initialQuery: state.extra as String?,
+                        ),
                       ),
                     ),
                   ),
@@ -391,9 +399,12 @@ class RouterUtil {
                     routes: [_buildDetail],
                     builder: (context, state) {
                       final extra = state.extra as SearchPageParam;
-                      return SearchPageSingleView(
-                        query: extra.query,
-                        meta: extra.meta,
+                      return MasterPane(
+                        pageKey: state.pageKey,
+                        child: SearchPageSingleView(
+                          query: extra.query,
+                          meta: extra.meta,
+                        ),
                       );
                     },
                   ),
@@ -474,6 +485,8 @@ class RouterUtil {
               .toList();
           final isPushedDetail =
               DeviceUtil.isMobileLayout(context) &&
+              // the rail stays: it takes no height from the page
+              !DeviceUtil.isTabletLayout(context) &&
               segments.length > 2 &&
               !state.fullPath!.contains('settings') &&
               state.fullPath != '/home/favorite';

@@ -236,6 +236,7 @@ class _SheetStageState extends State<_SheetStage> {
       container: _container,
       // own navigator: the sheet stays in the phone and in this container
       child: PhoneFrame(
+        rail: false,
         child: Navigator(
           onGenerateRoute: (_) => PageRouteBuilder<void>(
             pageBuilder: (_, _, _) => Center(

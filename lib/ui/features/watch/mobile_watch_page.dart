@@ -74,10 +74,10 @@ class _MobileWatchPageState extends ConsumerState<MobileWatchPage> {
         _pip.giveBack();
       });
     }
-    // The page is portrait-first like its loaded state: lock upright for
-    // the whole session (loading included), fullscreen re-locks to the
-    // landscape pair, dispose restores.
-    SystemChrome.setPreferredOrientations([DeviceOrientation.portraitUp]);
+    // A phone's page is portrait-first: upright for the whole session
+    // (loading included), fullscreen re-locks to the landscape pair, dispose
+    // restores. A tablet turns freely.
+    SystemChrome.setPreferredOrientations(DeviceUtil.restOrientations);
     WakelockPlus.enable();
   }
 
@@ -86,7 +86,7 @@ class _MobileWatchPageState extends ConsumerState<MobileWatchPage> {
     // the floating window keeps the screen on by itself
     if (!_pip.active) WakelockPlus.disable();
     AppSystemUi.surfaceOwned = false;
-    SystemChrome.setPreferredOrientations([DeviceOrientation.portraitUp]);
+    SystemChrome.setPreferredOrientations(DeviceUtil.restOrientations);
     // Restore the app-wide mode: status bar hidden, bottom bar kept
     // (mirrors app_bootstrap.dart so the bar never reappears elsewhere).
     AppSystemUi.restore();
@@ -163,10 +163,10 @@ class _MobileWatchPageState extends ConsumerState<MobileWatchPage> {
           // bottom bar kept.
           AppSystemUi.restore();
         }
-        // Portrait state locks the window upright: the sensor below drives
-        // the fullscreen switch, so the page never renders its content
-        // Column sideways during the rotation gesture.
-        SystemChrome.setPreferredOrientations([DeviceOrientation.portraitUp]);
+        // Phone: locked upright, the sensor below drives the fullscreen
+        // switch, so the page never renders its content Column sideways
+        // during the rotation gesture.
+        SystemChrome.setPreferredOrientations(DeviceUtil.restOrientations);
       }
       return null;
     }, [fullscreen.value]);
@@ -195,13 +195,15 @@ class _MobileWatchPageState extends ConsumerState<MobileWatchPage> {
     // portrait content column — the same switch the sensor drives on mobile.
     final landscapeNow =
         MediaQuery.widthOf(context) > MediaQuery.heightOf(context);
+    // a tablet has room for the page on its side
+    final twoPane = DeviceUtil.isTwoPane(context);
     useEffect(() {
-      if (DeviceUtil.isMobile) return null;
+      if (DeviceUtil.isMobile || twoPane) return null;
       if (fullscreen.value != landscapeNow) {
         fullscreen.value = landscapeNow;
       }
       return null;
-    }, [landscapeNow]);
+    }, [landscapeNow, twoPane]);
 
     // Tells what auto rotation did, for a moment.
     useEffect(() {
@@ -263,6 +265,7 @@ class _MobileWatchPageState extends ConsumerState<MobileWatchPage> {
         WatchLoadingState(
           param: widget.param,
           epProvider: epProvider,
+          fullscreen: fullscreen.value,
           onBack: () => Navigator.of(context).maybePop(),
         ),
       ),
@@ -272,6 +275,7 @@ class _MobileWatchPageState extends ConsumerState<MobileWatchPage> {
           epProvider: epProvider,
           error: error,
           trace: trace,
+          fullscreen: fullscreen.value,
           onBack: () => Navigator.of(context).maybePop(),
           onRetry: () => ref.read(watchSessionProvider.notifier).retry(),
           onSelectMirror: (mirrorUrl) => mirrorOverride.value = mirrorUrl,
@@ -458,54 +462,47 @@ class _MobileWatchLoaded extends HookConsumerWidget {
                 onToggleAutoRotate: screen.onToggleAutoRotate,
                 rotationNotice: screen.notice,
               )
-            : Column(
-                children: [
-                  // No page app bar: the canvas' own top row is the header.
-                  WatchCanvasFrame(
-                    child: Opacity(
-                      opacity: lent ? 0 : 1,
-                      child: WatchVideoViewport(
-                        vidPr: vidProvider,
-                        epProvider: epProvider,
-                        meta: meta,
-                        title: param.name,
-                        episodeName: _episodeLabel(epState),
-                        videoType: videoType,
-                        fullscreen: false,
-                        onToggleFullscreen: () => fullscreen.value = true,
-                        onPullDown: canFloat
-                            ? (
-                                start: (at) => pip.pullStart(floating(), at),
-                                move: pip.pullTo,
-                                end: (velocity) {
-                                  if (pip.pullEnd(velocity)) {
-                                    Navigator.of(context).maybePop();
-                                  }
-                                },
-                              )
-                            : null,
-                        onClose: () => Navigator.of(context).maybePop(),
-                        autoRotate: screen.autoRotate,
-                        onToggleAutoRotate: screen.onToggleAutoRotate,
-                        rotationNotice: screen.notice,
-                      ),
+            // No page app bar: the canvas' own top row is the header.
+            : WatchPageFrame(
+                canvas: Opacity(
+                  opacity: lent ? 0 : 1,
+                  child: WatchVideoViewport(
+                    vidPr: vidProvider,
+                    epProvider: epProvider,
+                    meta: meta,
+                    title: param.name,
+                    episodeName: _episodeLabel(epState),
+                    videoType: videoType,
+                    fullscreen: false,
+                    onToggleFullscreen: () => fullscreen.value = true,
+                    onPullDown: canFloat
+                        ? (
+                            start: (at) => pip.pullStart(floating(), at),
+                            move: pip.pullTo,
+                            end: (velocity) {
+                              if (pip.pullEnd(velocity)) {
+                                Navigator.of(context).maybePop();
+                              }
+                            },
+                          )
+                        : null,
+                    onClose: () => Navigator.of(context).maybePop(),
+                    autoRotate: screen.autoRotate,
+                    onToggleAutoRotate: screen.onToggleAutoRotate,
+                    rotationNotice: screen.notice,
+                  ),
+                ),
+                body: (part) => _PullFade(
+                  pull: pip.pull,
+                  child: EqBarsPlayback(
+                    playing: ref.watch(vidProvider.select((s) => s.isPlaying)),
+                    child: WatchContentBody(
+                      param: param,
+                      epProvider: epProvider,
+                      part: part,
                     ),
                   ),
-                  Expanded(
-                    child: _PullFade(
-                      pull: pip.pull,
-                      child: EqBarsPlayback(
-                        playing: ref.watch(
-                          vidProvider.select((s) => s.isPlaying),
-                        ),
-                        child: WatchContentBody(
-                          param: param,
-                          epProvider: epProvider,
-                        ),
-                      ),
-                    ),
-                  ),
-                ],
+                ),
               ),
       ),
     );

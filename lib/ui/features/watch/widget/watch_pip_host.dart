@@ -8,6 +8,7 @@ import 'package:miru_alpha/provider/watch/video_player_provider.dart';
 import 'package:miru_alpha/provider/watch/watch_pip_provider.dart';
 import 'package:miru_alpha/ui/features/watch/video_player/widget/player_overlay_atoms.dart';
 import 'package:miru_alpha/ui/features/watch/video_player/widget/player_theme.dart';
+import 'package:miru_alpha/ui/features/watch/widget/watch_canvas_frame.dart';
 import 'package:miru_alpha/utils/core/i18n.dart';
 import 'package:miru_alpha/utils/router/page_entry.dart';
 import 'package:video_player/video_player.dart';
@@ -182,12 +183,7 @@ class _PipWindowState extends ConsumerState<_PipWindow> {
     return LayoutBuilder(
       builder: (context, box) {
         final screen = box.biggest;
-        final canvas = Rect.fromLTWH(
-          0,
-          media.padding.top,
-          screen.width,
-          math.min(screen.width * 9 / 16, screen.height * .72),
-        );
+        final canvas = WatchPageFrame.canvasOf(context, screen);
         Size sized(double part) {
           final width = (screen.width * part).clamp(
             180.0,

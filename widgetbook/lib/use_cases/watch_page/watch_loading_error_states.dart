@@ -51,6 +51,7 @@ List<WidgetbookComponent> buildLoadingErrorStateComponents() => [
       WidgetbookUseCase(
         name: 'Portrait · resolving Ep 1 (slow hint after 3s)',
         builder: (context) => PhoneFrame(
+          rail: false,
           child: _Scope(
             create: () => ProviderContainer(
               overrides: [
@@ -93,6 +94,7 @@ List<WidgetbookComponent> buildLoadingErrorStateComponents() => [
       WidgetbookUseCase(
         name: 'Portrait · extension failure (no mirrors)',
         builder: (context) => PhoneFrame(
+          rail: false,
           child: _Scope(
             create: () => ProviderContainer(
               overrides: [
@@ -115,6 +117,7 @@ List<WidgetbookComponent> buildLoadingErrorStateComponents() => [
       WidgetbookUseCase(
         name: 'Portrait · mirror failure (Switch Mirror)',
         builder: (context) => PhoneFrame(
+          rail: false,
           child: _Scope(
             create: () => ProviderContainer(
               overrides: [
@@ -169,6 +172,7 @@ List<WidgetbookComponent> buildLoadingErrorStateComponents() => [
         builder: (context) {
           final vidPr = videoPlayerProvider(_url);
           return PhoneFrame(
+            rail: false,
             child: _Scope(
               create: () => ProviderContainer(
                 overrides: [vidPr.overrideWith(_FakeErrorVideoPlayer.new)],

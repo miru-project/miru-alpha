@@ -8,9 +8,11 @@ import 'package:forui/forui.dart';
 import 'package:miru_alpha/provider/watch/epidsode_provider.dart';
 import 'package:miru_alpha/ui/core/widget/pulsing_dot.dart';
 import 'package:miru_alpha/ui/features/detail/widget/episode/mobile_detail_tile.dart';
+import 'package:miru_alpha/ui/features/watch/widget/watch_canvas_frame.dart';
 import 'package:miru_alpha/ui/features/watch/widget/watch_content_body.dart';
 import 'package:miru_alpha/ui/features/watch/widget/watch_loading_viewport.dart';
 import 'package:miru_alpha/utils/watch/episode_story.dart';
+import 'package:miru_alpha/utils/core/device_util.dart';
 import 'package:miru_alpha/utils/core/i18n.dart';
 import 'package:miru_alpha/utils/router/page_entry.dart';
 
@@ -25,11 +27,15 @@ class WatchLoadingState extends HookConsumerWidget {
     required this.param,
     required this.epProvider,
     required this.onBack,
+    this.fullscreen = false,
   });
 
   final WatchParams param;
   final EpisodeNotifierProvider epProvider;
   final VoidCallback onBack;
+
+  /// The page is full screen; a tablet on its side else keeps the page.
+  final bool fullscreen;
 
   /// The hint appears after this many seconds of resolving — the mock's
   /// ">3s" threshold, as a real elapsed timer.
@@ -59,7 +65,8 @@ class WatchLoadingState extends HookConsumerWidget {
     return LayoutBuilder(
       builder: (context, constraints) {
         final landscape = constraints.maxWidth > constraints.maxHeight;
-        if (landscape) {
+        final twoPane = !fullscreen && DeviceUtil.isTwoPane(context);
+        if (landscape && !twoPane) {
           return ColoredBox(
             color: context.theme.colors.background,
             child: WatchLoadingViewport(
@@ -69,6 +76,58 @@ class WatchLoadingState extends HookConsumerWidget {
               extensionName: param.meta.name,
               extensionIcon: param.meta.icon,
             ),
+          );
+        }
+
+        final viewport = WatchLoadingViewport(
+          title: param.name,
+          onBack: onBack,
+          extensionName: param.meta.name,
+          extensionIcon: param.meta.icon,
+        );
+        WatchContentBody body(WatchPart part) => WatchContentBody(
+          part: part,
+          param: param,
+          epProvider: epProvider,
+          statusMeta: FittedBox(
+            fit: BoxFit.scaleDown,
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Text(
+                  'watch.now_loading'.i18n,
+                  style: context.theme.typography.body.xs.copyWith(
+                    color: accent,
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+                const SizedBox(width: 6),
+                Text(
+                  '·',
+                  style: context.theme.typography.body.xs.copyWith(
+                    color: context.theme.colors.mutedForeground.withAlpha(77),
+                  ),
+                ),
+                const SizedBox(width: 6),
+                Text(
+                  'Ep $episodeNumber',
+                  style: context.theme.typography.body.xs.copyWith(
+                    color: context.theme.colors.mutedForeground,
+                  ),
+                ),
+              ],
+            ),
+          ),
+          listActivity: true,
+          activeStatus: EpisodeTileStatus.resolving,
+          listFooter: elapsed.value >= _slowAfter
+              ? _SlowBridgeHint(accent: accent)
+              : null,
+        );
+        if (twoPane) {
+          return ColoredBox(
+            color: context.theme.colors.background,
+            child: WatchPageFrame(canvas: viewport, body: body),
           );
         }
 
@@ -85,54 +144,9 @@ class WatchLoadingState extends HookConsumerWidget {
                   MediaQuery.widthOf(context) * 9 / 16,
                   MediaQuery.heightOf(context) * 0.72,
                 ),
-                child: WatchLoadingViewport(
-                  title: param.name,
-                  onBack: onBack,
-                  extensionName: param.meta.name,
-                  extensionIcon: param.meta.icon,
-                ),
+                child: viewport,
               ),
-              Expanded(
-                child: WatchContentBody(
-                  param: param,
-                  epProvider: epProvider,
-                  statusMeta: FittedBox(
-                    fit: BoxFit.scaleDown,
-                    child: Row(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        Text(
-                          'watch.now_loading'.i18n,
-                          style: context.theme.typography.body.xs.copyWith(
-                            color: accent,
-                            fontWeight: FontWeight.w600,
-                          ),
-                        ),
-                        const SizedBox(width: 6),
-                        Text(
-                          '·',
-                          style: context.theme.typography.body.xs.copyWith(
-                            color: context.theme.colors.mutedForeground
-                                .withAlpha(77),
-                          ),
-                        ),
-                        const SizedBox(width: 6),
-                        Text(
-                          'Ep $episodeNumber',
-                          style: context.theme.typography.body.xs.copyWith(
-                            color: context.theme.colors.mutedForeground,
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                  listActivity: true,
-                  activeStatus: EpisodeTileStatus.resolving,
-                  listFooter: elapsed.value >= _slowAfter
-                      ? _SlowBridgeHint(accent: accent)
-                      : null,
-                ),
-              ),
+              Expanded(child: body(WatchPart.all)),
             ],
           ),
         );

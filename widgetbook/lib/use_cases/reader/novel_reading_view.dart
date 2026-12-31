@@ -118,6 +118,7 @@ WidgetbookUseCase _novelUseCase({
         fontSize: fontSize,
       );
       return PhoneFrame(
+        rail: false,
         child: _NovelStage(
           container: container,
           child: NovelReadingView(
