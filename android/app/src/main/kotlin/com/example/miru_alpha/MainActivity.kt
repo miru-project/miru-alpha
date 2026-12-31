@@ -113,9 +113,9 @@ class MainActivity : FlutterActivity() {
             if (pending != null) {
                 val treeUri = data?.data
                 if (treeUri != null) {
+                    // these two only: any other flag throws
                     val flags = Intent.FLAG_GRANT_READ_URI_PERMISSION or
-                        Intent.FLAG_GRANT_WRITE_URI_PERMISSION or
-                        Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION
+                        Intent.FLAG_GRANT_WRITE_URI_PERMISSION
                     try {
                         contentResolver.takePersistableUriPermission(treeUri, flags)
                     } catch (_: SecurityException) {

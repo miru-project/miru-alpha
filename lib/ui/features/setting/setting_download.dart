@@ -10,13 +10,9 @@ import 'package:miru_alpha/ui/features/setting/widget/settings_radios_tile.dart'
 import 'package:miru_alpha/ui/features/setting/widget/setting_group.dart';
 import 'package:miru_alpha/ui/features/setting/widget/settings_list.dart';
 
-import 'dart:io';
-
-import 'package:file_picker/file_picker.dart';
-import 'package:flutter/services.dart';
 import 'package:miru_alpha/ui/features/setting/widget/settings_slider_tile.dart';
 import 'package:miru_alpha/utils/core/i18n.dart';
-import 'package:miru_alpha/utils/core/miru_directory.dart';
+import 'package:miru_alpha/utils/core/pick_directory.dart';
 import 'package:miru_alpha/utils/download/download_slots.dart';
 import 'package:miru_alpha/utils/network/download_wifi_gate.dart';
 import 'package:miru_alpha/utils/network/network_type.dart';
@@ -48,32 +44,8 @@ class SettingDownload extends HookConsumerWidget {
     );
 
     Future<void> pickDirectory() async {
-      // Android: file_picker's dir intent carries no initial location (its
-      // Dart API drops initialDirectory on pickDirectory), so the system
-      // picker never opened at the saved path. The MainActivity shim starts
-      // the same SAF picker with the URI built from the stored path and
-      // returns the picked tree URI; every other platform uses the plugin.
-      if (Platform.isAndroid) {
-        try {
-          final raw = await const MethodChannel('miru.alpha/pickDirectory')
-              .invokeMethod<String>('pick', {'initialPath': downloadPath});
-          if (raw == null) return;
-          final path = directoryPickerUriToPath(Uri.parse(raw));
-          if (path != null && path.isNotEmpty) {
-            MiruSettings.setSettingSync(SettingKey.downloadPath, path);
-          }
-        } on PlatformException {
-          return;
-        } on MissingPluginException {
-          // Older build without the shim: fall through to the plugin.
-        }
-      }
-      final result = await FilePicker.pickDirectory(
-        initialDirectory: downloadPath.isEmpty ? null : downloadPath,
-      );
-      if (result == null) return;
-      final path = directoryPickerUriToPath(result);
-      if (path == null) return;
+      final path = await pickDirectoryPath(downloadPath);
+      if (path == null || path.isEmpty) return;
       MiruSettings.setSettingSync(SettingKey.downloadPath, path);
     }
 
