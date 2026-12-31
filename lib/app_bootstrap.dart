@@ -17,6 +17,7 @@ import 'package:miru_alpha/model/extension_meta_data.dart';
 import 'package:miru_alpha/provider/application_controller_provider.dart';
 import 'package:miru_alpha/provider/app_update_provider.dart';
 import 'package:miru_alpha/ui/features/setting/widget/update_prompt_listener.dart';
+import 'package:miru_alpha/provider/auto_backup_provider.dart';
 import 'package:miru_alpha/provider/backend_connection_provider.dart';
 import 'package:miru_alpha/utils/store/storage_index.dart';
 import 'package:miru_alpha/utils/theme/theme.dart';
@@ -274,6 +275,8 @@ class _App extends ConsumerState<App> with WidgetsBindingObserver {
       miruEventService.start();
     });
 
+    Future.microtask(() => ref.read(autoBackupProvider.notifier).start());
+
     // Auto-update (settings.labels.auto_update): one silent check per launch,
     // after the backend gate so the network is up. Silent means the settings
     // banner stays hidden unless a newer build exists — a launch with no news
@@ -309,7 +312,12 @@ class _App extends ConsumerState<App> with WidgetsBindingObserver {
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
     // Background: the system may kill the app without notice
-    if (state != AppLifecycleState.resumed) MiruLog.flush();
+    if (state != AppLifecycleState.resumed) {
+      MiruLog.flush();
+    } else {
+      // a phone app stays open for days, its timers sleep in the background
+      ref.read(autoBackupProvider.notifier).check();
+    }
     super.didChangeAppLifecycleState(state);
   }
 

@@ -217,7 +217,51 @@ class MiruSettings {
     // readerPillLineY: rest fraction along the vertical center line,
     // 0 = top end of the safe-area segment, 1 = bottom end.
     SettingKey.readerPillLineY: "1.0",
+    SettingKey.lastBackup: "",
+    SettingKey.autoBackupInterval: "off",
+    SettingKey.autoBackupFolder: "",
+    SettingKey.autoBackupTime: "",
+    SettingKey.autoBackupFiles: "",
   };
+
+  /// Logins and addresses: in a backup only when the user asks for them. The
+  /// core stores the two lower-case ones itself.
+  static const _loginKeys = {
+    SettingKey.tmdbKey,
+    SettingKey.aniListToken,
+    SettingKey.aniListUserId,
+    SettingKey.proxy,
+    SettingKey.proxyActivate,
+    SettingKey.proxyList,
+    'anilist_token',
+    'tmdb_session_id',
+  };
+
+  /// Only right for this device or this install.
+  static const _deviceKeys = {
+    SettingKey.windowSize,
+    SettingKey.downloadPath,
+    SettingKey.downloadsSplit,
+    SettingKey.videoPlayer,
+    SettingKey.playerVolume,
+    SettingKey.androidWebviewUA,
+    SettingKey.windowsWebviewUA,
+    SettingKey.ignoredUpdateVersion,
+    SettingKey.laterUpdateVersion,
+    SettingKey.lastBackup,
+    SettingKey.autoBackupInterval,
+    SettingKey.autoBackupFolder,
+    SettingKey.autoBackupTime,
+    SettingKey.autoBackupFiles,
+  };
+
+  /// Settings a backup may hold. A new setting that is secret or bound to the
+  /// device belongs in one of the sets above.
+  static Set<String> backupKeys({required bool logins}) => {
+    ..._defaultSettings.keys.toSet().difference(_loginKeys),
+    if (logins) ..._loginKeys,
+  }.difference(_deviceKeys);
+
   static Future<void> _initSettings() async {
     for (final entry in _defaultSettings.entries) {
       if (_settingsCache[entry.key] == null) {
@@ -462,6 +506,16 @@ class SettingKey {
   static const enableNSFW = 'EnableNSFW';
   static const videoPlayer = 'VideoPlayer';
   static const databaseVersion = 'DatabaseVersion';
+
+  /// ISO 8601 time of the last backup, empty before the first
+  static const lastBackup = 'LastBackup';
+
+  /// Automatic backup: name of an `AutoBackupInterval`, its folder, ISO 8601
+  /// time of the last one, JSON list of the files it wrote (oldest first)
+  static const autoBackupInterval = 'AutoBackupInterval';
+  static const autoBackupFolder = 'AutoBackupFolder';
+  static const autoBackupTime = 'AutoBackupTime';
+  static const autoBackupFiles = 'AutoBackupFiles';
   static const listMode = 'ListMode';
   static const keyI = 'KeyI';
   static const keyJ = 'KeyJ';

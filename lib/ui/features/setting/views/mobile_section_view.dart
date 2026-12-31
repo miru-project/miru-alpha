@@ -4,6 +4,7 @@ import 'package:miru_alpha/ui/core/index.dart';
 import 'package:miru_alpha/ui/features/dev_tool/dev_tool_page.dart';
 import 'package:miru_alpha/ui/features/setting/mobile_proxy_page.dart';
 import 'package:miru_alpha/ui/features/setting/setting_appearance.dart';
+import 'package:miru_alpha/ui/features/setting/setting_backup.dart';
 import 'package:miru_alpha/ui/features/setting/setting_download.dart';
 import 'package:miru_alpha/ui/features/setting/setting_extension.dart';
 import 'package:miru_alpha/ui/features/setting/setting_log.dart';
@@ -29,6 +30,10 @@ class MobileSectionView extends StatelessWidget {
     .extension => SettingScaffold(
       title: name.title,
       child: const SettingExtension(isMobile: true),
+    ),
+    .backup => SettingScaffold(
+      title: name.title,
+      child: const SettingBackup(isMobileLayout: true),
     ),
     .player => SettingScaffold(
       title: name.title,

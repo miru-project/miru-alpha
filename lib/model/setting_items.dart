@@ -3,6 +3,7 @@ enum SideBarName {
   general,
   appearance,
   extension,
+  backup,
   player,
   download,
   proxy,

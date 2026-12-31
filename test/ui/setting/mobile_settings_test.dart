@@ -9,6 +9,7 @@ import 'package:miru_alpha/model/setting_items.dart';
 import 'package:miru_alpha/provider/setting_page_provider.dart';
 import 'package:miru_alpha/ui/core/index.dart';
 import 'package:miru_alpha/ui/features/setting/mobile_proxy_page.dart';
+import 'package:miru_alpha/ui/features/setting/setting_backup.dart';
 import 'package:miru_alpha/ui/features/setting/setting_download.dart';
 import 'package:miru_alpha/ui/features/setting/setting_extension.dart';
 import 'package:miru_alpha/ui/features/setting/setting_log.dart';
@@ -70,6 +71,7 @@ void main() {
   final sections = <String, Type>{
     'settings.labels.appearance.name': SettingsRadiosTile,
     'settings.landing.repos': SettingExtension,
+    'settings.backup.title': SettingBackup,
     'settings.landing.player': SettingPlayer,
     'download.page_title': SettingDownload,
     'settings.landing.proxy': MobileProxyPage,

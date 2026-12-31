@@ -78,6 +78,8 @@ class WheelSheetFrame extends StatelessWidget {
     this.subtitle,
     this.action,
     this.onAction,
+    this.destructive = false,
+    this.gap = 0,
   });
 
   final String title;
@@ -85,6 +87,10 @@ class WheelSheetFrame extends StatelessWidget {
   final Widget child;
   final String? action;
   final VoidCallback? onAction;
+  final bool destructive;
+
+  /// More room above the button, for a [child] with an edge of its own.
+  final double gap;
 
   static Widget _capped(Widget child) => Center(
     heightFactor: 1,
@@ -102,8 +108,17 @@ class WheelSheetFrame extends StatelessWidget {
     onClose: () => Navigator.of(context).pop(),
     footer: action == null
         ? null
-        : _capped(FButton(onPress: onAction, child: Text(action!))),
-    child: _capped(child),
+        : _capped(
+            FButton(
+              variant: destructive ? .destructive : .primary,
+              onPress: onAction,
+              child: Text(action!),
+            ),
+          ),
+    child: Padding(
+      padding: EdgeInsets.only(bottom: gap),
+      child: _capped(child),
+    ),
   );
 }
 

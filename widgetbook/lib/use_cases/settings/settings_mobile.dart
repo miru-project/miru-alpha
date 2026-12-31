@@ -15,6 +15,7 @@ List<WidgetbookUseCase> settingsMobileUseCases() => [
   for (final name in const <SideBarName>[
     .general,
     .appearance,
+    .backup,
     .player,
     .download,
     .proxy,

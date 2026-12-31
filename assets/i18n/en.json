@@ -382,6 +382,67 @@
       "dev_tools_panel": "Developer panel",
       "dev_tools_information": "Console and network of JS extensions, docked under the window"
     },
+    "backup": {
+      "title": "Backup & restore",
+      "create": {
+        "name": "Create backup",
+        "information": "Library, history and settings in one file",
+        "action": "Choose where to save"
+      },
+      "logins": {
+        "name": "Include logins",
+        "information": "Anyone with the file can use them"
+      },
+      "restore": {
+        "name": "Restore from file",
+        "information": "Shows what is in the backup first"
+      },
+      "undo": {
+        "name": "Undo last restore",
+        "information": "Back to how it was {time}",
+        "body": "Favorites, history, repositories and settings return to how they were {time}. Changes made since then are lost, but you can undo this too.",
+        "confirm": "Undo restore"
+      },
+      "auto": {
+        "name": "Automatic backup",
+        "off": "Off",
+        "daily": "Daily",
+        "weekly": "Weekly",
+        "monthly": "Monthly",
+        "folder": "Backup folder",
+        "no_folder": "No folder yet, nothing is saved",
+        "choose": "Choose folder",
+        "contents": "Saved when Miru is open, without logins. The newest 5 are kept.",
+        "failed": "Automatic backup failed. Check the backup folder",
+        "not_writable": "Can't save there. Try a folder inside Download or Documents"
+      },
+      "contents": "Downloads and installed extensions are not included. Logins are AniList, TMDB, proxies and text typed into the settings of extensions.",
+      "last": "Last backup: {time}",
+      "save_title": "Save backup",
+      "saved": "Backup saved",
+      "restore_title": "Restore backup",
+      "made_on": "Made {time}",
+      "library": "Favorites & tracking",
+      "library_count": "{favorites} favorites, {groups} groups, {trackers} tracked",
+      "history": "History",
+      "history_count": "{n} episodes",
+      "sources": "Repositories",
+      "sources_count": "{n} repositories, with extension settings",
+      "settings": "App settings",
+      "settings_logins": "Includes logins",
+      "replace": "Replace current data",
+      "replace_information": "Removes favorites, history and repositories that aren't in the backup",
+      "merge_information": "Off: both are kept, the most recently watched progress wins",
+      "missing": "{n} sources in this backup are not installed. Add them on the Extensions page afterwards.",
+      "confirm": "Restore",
+      "restored": "Backup restored",
+      "undone": "Restore undone",
+      "failed_create": "Couldn't create the backup",
+      "failed_restore": "Couldn't restore. Nothing was changed",
+      "failed_read": "Couldn't read the file",
+      "not_backup": "Not a Miru backup, or the file is damaged",
+      "newer": "Made by a newer version. Update Miru first"
+    },
     "download_directory_information": "Where downloaded files are written",
     "network_policy_information": "Which connections downloads may use",
     "preferred_quality_information": "Quality the download sheet starts on",

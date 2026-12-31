@@ -1,6 +1,8 @@
 export 'generate/proto/miru_core_service.pb.dart';
 export 'generate/proto/miru_core_service.pbgrpc.dart';
 export 'generate/proto/common.pb.dart';
+export 'generate/proto/backup.pb.dart';
+export 'generate/proto/backup.pbgrpc.dart';
 export 'generate/proto/app_setting.pb.dart';
 export 'generate/proto/app_setting.pbgrpc.dart';
 export 'generate/proto/extension.pb.dart';

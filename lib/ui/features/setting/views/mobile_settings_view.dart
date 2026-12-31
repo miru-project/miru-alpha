@@ -72,6 +72,7 @@ class MobileSettingsView extends HookConsumerWidget {
                 children: [
                   section(.appearance, now: 'settings.labels.$theme'.i18n),
                   buildLanguageTile(ref, isMobileLayout: true),
+                  section(.backup),
                 ],
               ),
               _groupGap,

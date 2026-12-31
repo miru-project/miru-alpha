@@ -4,6 +4,7 @@ import 'package:miru_alpha/model/setting_items.dart';
 import 'package:miru_alpha/ui/features/main_page/desktop_sidebar.dart'
     show SafeFSidebar;
 import 'package:miru_alpha/ui/features/setting/setting_appearance.dart';
+import 'package:miru_alpha/ui/features/setting/setting_backup.dart';
 import 'package:miru_alpha/ui/features/setting/setting_developer.dart';
 import 'package:miru_alpha/ui/features/setting/setting_download.dart';
 import 'package:miru_alpha/ui/features/setting/setting_extension.dart';
@@ -110,6 +111,7 @@ class SettingsSectionBody extends StatelessWidget {
               .general => const SettingGeneral(),
               .appearance => const SettingAppearance(),
               .extension => const SettingExtension(),
+              .backup => const SettingBackup(),
               .player => const SettingPlayer(),
               .download => const SettingDownload(),
               .proxy => const SettingProxy(),

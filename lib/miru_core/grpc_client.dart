@@ -33,6 +33,7 @@ class MiruGrpcClient {
   static DbServiceClient? _dbClient;
   static NetworkServiceClient? _networkClient;
   static EventServiceClient? _eventClient;
+  static BackupServiceClient? _backupClient;
 
   /// What the current channel rides on: "abstract", "unix" (socket file) or
   /// "tcp". Logged once connected; shown in the network settings.
@@ -144,6 +145,7 @@ class MiruGrpcClient {
     _dbClient = null;
     _networkClient = null;
     _eventClient = null;
+    _backupClient = null;
     return true;
   }
 
@@ -185,6 +187,7 @@ class MiruGrpcClient {
     _dbClient = null;
     _networkClient = null;
     _eventClient = null;
+    _backupClient = null;
     connectedVia = '';
   }
 
@@ -203,6 +206,8 @@ class MiruGrpcClient {
       _networkClient ??= NetworkServiceClient(channel);
   static EventServiceClient get eventClient =>
       _eventClient ??= EventServiceClient(channel);
+  static BackupServiceClient get backupClient =>
+      _backupClient ??= BackupServiceClient(channel);
 
   // For backward compatibility during refactoring
   static MiruCoreServiceClient get client => coreClient;

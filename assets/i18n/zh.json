@@ -299,6 +299,67 @@
       "dev_tools_panel": "开发者面板",
       "dev_tools_information": "JS 扩展的控制台与网络请求，停靠在窗口底部"
     },
+    "backup": {
+      "title": "备份与恢复",
+      "create": {
+        "name": "创建备份",
+        "information": "将资料库、历史和设置存为一个文件",
+        "action": "选择保存位置"
+      },
+      "logins": {
+        "name": "包含登录信息",
+        "information": "拿到文件的人都能使用"
+      },
+      "restore": {
+        "name": "从文件恢复",
+        "information": "会先显示备份中的内容"
+      },
+      "undo": {
+        "name": "撤销上次恢复",
+        "information": "回到{time}的状态",
+        "body": "收藏、历史、仓库和设置将回到{time}的状态。之后的更改会丢失，但此操作也可以撤销。",
+        "confirm": "撤销恢复"
+      },
+      "auto": {
+        "name": "自动备份",
+        "off": "关闭",
+        "daily": "每天",
+        "weekly": "每周",
+        "monthly": "每月",
+        "folder": "备份文件夹",
+        "no_folder": "尚未选择文件夹，不会保存备份",
+        "choose": "选择文件夹",
+        "contents": "在 Miru 打开时保存，不含登录信息，保留最新的 5 份。",
+        "failed": "自动备份失败，请检查备份文件夹",
+        "not_writable": "无法保存到该位置，请尝试 Download 或 Documents 中的文件夹"
+      },
+      "contents": "不含下载内容和已安装的扩展。登录信息包括 AniList、TMDB、代理以及你在扩展设置中输入的内容。",
+      "last": "上次备份：{time}",
+      "save_title": "保存备份",
+      "saved": "备份已保存",
+      "restore_title": "恢复备份",
+      "made_on": "创建于{time}",
+      "library": "收藏与追踪",
+      "library_count": "{favorites} 个收藏，{groups} 个分组，{trackers} 个追踪",
+      "history": "历史",
+      "history_count": "{n} 集",
+      "sources": "扩展仓库",
+      "sources_count": "{n} 个仓库，含扩展设置",
+      "settings": "应用设置",
+      "settings_logins": "包含登录信息",
+      "replace": "替换现有数据",
+      "replace_information": "移除备份中没有的收藏、历史和仓库",
+      "merge_information": "关闭时两边都会保留，以最近观看的进度为准",
+      "missing": "此备份中有 {n} 个来源尚未安装，请稍后在扩展页面添加。",
+      "confirm": "恢复",
+      "restored": "备份已恢复",
+      "undone": "已撤销恢复",
+      "failed_create": "无法创建备份",
+      "failed_restore": "无法恢复，未做任何更改",
+      "failed_read": "无法读取文件",
+      "not_backup": "不是 Miru 备份，或文件已损坏",
+      "newer": "由更新的版本创建，请先更新 Miru"
+    },
     "download_directory_information": "下载文件的存储位置",
     "network_policy_information": "下载可使用的网络",
     "preferred_quality_information": "下载面板默认选中的画质",

@@ -28,7 +28,7 @@ class BackendConnection extends _$BackendConnection {
     while (true) {
       try {
         await Core.ensureInitialized();
-        _applyPersistedAppearance();
+        applyPersistedAppearance();
         return;
       } catch (error, stack) {
         logger.severe('Backend connection failed, retrying', error, stack);
@@ -39,7 +39,7 @@ class BackendConnection extends _$BackendConnection {
 
   /// Re-derives theme and translations from the now-loaded settings cache:
   /// the bootstrap seeded synchronous defaults so the first frames resolve.
-  void _applyPersistedAppearance() {
+  void applyPersistedAppearance() {
     try {
       ref.read(applicationControllerProvider.notifier).reloadFromSettings();
       final language = MiruSettings.getSettingSync<String>(SettingKey.language);
