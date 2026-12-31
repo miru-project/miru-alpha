@@ -236,6 +236,7 @@ class _FrameBody extends StatelessWidget {
                                 child: PaneMedia(
                                   width: canvas.width - ShellNavRail.width,
                                   left: false,
+                                  inset: true,
                                   child: child,
                                 ),
                               ),

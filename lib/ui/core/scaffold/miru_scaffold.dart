@@ -85,6 +85,7 @@ class MiruScaffold extends StatefulHookConsumerWidget {
   final Future<void> Function()? onRefresh;
 
   /// Widest the page's column gets, centred; the empty sides still scroll it.
+  /// The title bar (first header) keeps the page's full width.
   final double? contentWidth;
 
   @override
@@ -177,7 +178,7 @@ class _MiruScaffoldState extends ConsumerState<MiruScaffold> {
     );
   }
 
-  Widget _buildNonSnapSheetMode() {
+  Widget _buildNonSnapSheetMode(BuildContext context) {
     final slivers = <Widget>[
       ...widget.sliverHeaders.map(
         (delegate) => SliverPersistentHeader(delegate: delegate, pinned: true),
@@ -206,11 +207,13 @@ class _MiruScaffoldState extends ConsumerState<MiruScaffold> {
       keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
       slivers: spare > 0
           ? [
-              for (final sliver in slivers)
-                SliverPadding(
-                  padding: EdgeInsets.symmetric(horizontal: spare / 2),
-                  sliver: sliver,
-                ),
+              for (final (i, sliver) in slivers.indexed)
+                i == 0 && widget.sliverHeaders.isNotEmpty
+                    ? sliver
+                    : SliverPadding(
+                        padding: EdgeInsets.symmetric(horizontal: spare / 2),
+                        sliver: sliver,
+                      ),
             ]
           : slivers,
     );
@@ -359,22 +362,29 @@ class _MiruScaffoldState extends ConsumerState<MiruScaffold> {
     return Material(
       type: MaterialType.transparency,
       child: PlatformWidget(
-        mobileWidget: Padding(
-          padding: .only(top: MediaQuery.of(context).padding.top),
-          child: PopScope(
-            canPop: bottomInset == 0,
-            onPopInvokedWithResult: (didPop, result) {
-              if (didPop) return;
-              if (bottomInset > 0) {
-                FocusManager.instance.primaryFocus?.unfocus();
-              }
-            },
-            child: FTheme(
-              data: ref.watch(applicationControllerProvider).themeData,
-              child: SizedBox.expand(
-                child: widget.snapSheet.isNotEmpty && !isMobileTitleOnTop
-                    ? _buildSnapSheetMode(isMobileTitleOnTop)
-                    : _buildNonSnapSheetMode(),
+        mobileWidget: FTheme(
+          data: ref.watch(applicationControllerProvider).themeData,
+          child: Builder(
+            builder: (context) => ColoredBox(
+              color: context.theme.colors.background,
+              child: _SafePage(
+                child: PopScope(
+                  canPop: bottomInset == 0,
+                  onPopInvokedWithResult: (didPop, result) {
+                    if (didPop) return;
+                    if (bottomInset > 0) {
+                      FocusManager.instance.primaryFocus?.unfocus();
+                    }
+                  },
+                  child: SizedBox.expand(
+                    child: Builder(
+                      builder: (context) =>
+                          widget.snapSheet.isNotEmpty && !isMobileTitleOnTop
+                          ? _buildSnapSheetMode(isMobileTitleOnTop)
+                          : _buildNonSnapSheetMode(context),
+                    ),
+                  ),
+                ),
               ),
             ),
           ),
@@ -423,6 +433,31 @@ class _MiruScaffoldState extends ConsumerState<MiruScaffold> {
       controller: scrollController,
       keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
       slivers: slivers,
+    );
+  }
+}
+
+/// Pads the page by the safe area ([PaneMedia] sets a tablet's least) and tells
+/// it the width that is left.
+class _SafePage extends StatelessWidget {
+  const _SafePage({required this.child});
+
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    final media = MediaQuery.of(context);
+    final safe = media.padding.copyWith(bottom: 0);
+    return Padding(
+      padding: safe,
+      child: MediaQuery(
+        data: media
+            .copyWith(
+              size: Size(media.size.width - safe.horizontal, media.size.height),
+            )
+            .removePadding(removeLeft: true, removeRight: true),
+        child: child,
+      ),
     );
   }
 }

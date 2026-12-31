@@ -6,9 +6,11 @@ import 'package:hooks_riverpod/hooks_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:miru_alpha/provider/application_controller_provider.dart';
 import 'package:miru_alpha/provider/backend_connection_provider.dart';
+import 'package:miru_alpha/ui/core/scaffold/pane_media.dart';
 import 'package:miru_alpha/ui/features/main_page.dart';
 import 'package:miru_alpha/ui/features/main_page/shell_nav.dart';
 import 'package:miru_alpha/utils/core/device_util.dart';
+import 'package:miru_alpha/utils/router/router_util.dart';
 import 'package:miru_alpha/utils/store/miru_settings.dart';
 import 'package:miru_alpha/utils/theme/miru_themes.dart';
 import 'package:miru_alpha/utils/theme/theme.dart';
@@ -37,6 +39,7 @@ class _Page extends StatefulWidget {
   final String name;
   static int made = 0;
   static Size size = Size.zero;
+  static EdgeInsets padding = EdgeInsets.zero;
 
   @override
   State<_Page> createState() => _PageState();
@@ -52,6 +55,7 @@ class _PageState extends State<_Page> {
   @override
   Widget build(BuildContext context) {
     _Page.size = MediaQuery.sizeOf(context);
+    _Page.padding = MediaQuery.paddingOf(context);
     return Text('page ${widget.name}');
   }
 }
@@ -80,7 +84,11 @@ void main() {
       initialLocation: '/0',
       routes: [
         StatefulShellRoute.indexedStack(
-          builder: (_, _, shell) => Scaffold(body: MainPage(child: shell)),
+          // the app's own wrapper: it goes around the rail as well
+          pageBuilder: (_, state, shell) => RouterUtil.noTransitionPage(
+            state: state,
+            child: Scaffold(body: MainPage(child: shell)),
+          ),
           branches: [
             for (var i = 0; i < 5; i++)
               StatefulShellBranch(
@@ -118,6 +126,20 @@ void main() {
     await tester.tap(find.byKey(const ValueKey('nav-2')));
     await tester.pump(const Duration(milliseconds: 300));
     expect(find.text('page 2'), findsOneWidget);
+  });
+
+  testWidgets('a tablet page has a least inset, a phone the safe area only', (
+    tester,
+  ) async {
+    await pumpShell(tester, const Size(1280, 800));
+    expect(_Page.padding, PaneMedia.minInset);
+    expect(tester.getSize(find.byType(ShellNavRail)).width, ShellNavRail.width);
+    await resize(tester, const Size(412, 915));
+    expect(_Page.padding, EdgeInsets.zero);
+    // a bigger safe area is used as it is, not added to
+    tester.view.padding = const FakeViewPadding(top: 35);
+    await resize(tester, const Size(1280, 800));
+    expect(_Page.padding, PaneMedia.minInset.copyWith(top: 35));
   });
 
   testWidgets('phone, either way up: tabs along the bottom', (tester) async {

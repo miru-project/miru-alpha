@@ -522,6 +522,7 @@ class _MainPageState extends ConsumerState<MainPage>
                                     MediaQuery.widthOf(context) -
                                     ShellNavRail.extentOf(context),
                                 left: false,
+                                inset: true,
                                 child: Column(
                                   children: [page, _selectionBar(selecting)],
                                 ),
