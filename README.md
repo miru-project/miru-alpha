@@ -39,7 +39,8 @@ miru-app also work.
 ## Features
 
 - **Video:** HLS, direct links and torrents, with quality switching, external
-  subtitles and customizable desktop shortcuts. DLNA casting is experimental.
+  subtitles, optional Anime4K sharpening and customizable desktop shortcuts.
+  DLNA casting is experimental.
 - **Manga:** left-to-right, right-to-left and webtoon modes.
 - **Novels:** paged, scrolling and two-column layouts, with adjustable fonts
   and themes.
