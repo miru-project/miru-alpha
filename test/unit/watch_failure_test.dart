@@ -172,5 +172,17 @@ void main() {
       expect(await cause('v1.FuVKDycOKxSMSkIRF6xJ'), WatchCause.extension);
       expect(await cause('/gone/e1.mp4', isFile: true), WatchCause.file);
     });
+
+    test('is named by its own host behind the proxy', () {
+      String host(String url) => MiruRequest.targetOf(Uri.parse(url)).host;
+      // https://a.example/v.m3u8?t=1, unpadded as the core writes it
+      const target = 'aHR0cHM6Ly9hLmV4YW1wbGUvdi5tM3U4P3Q9MQ';
+      expect(
+        host('http://127.0.0.1:3000/proxy/v.m3u8?__u=$target'),
+        'a.example',
+      );
+      expect(host('http://127.0.0.1:3000/proxy/v.m3u8?__u=%00'), '127.0.0.1');
+      expect(host('https://b.example/v.m3u8?__u=$target'), 'b.example');
+    });
   });
 }

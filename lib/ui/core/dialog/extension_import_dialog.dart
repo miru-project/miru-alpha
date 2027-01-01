@@ -40,7 +40,7 @@ Future<void> showExtensionImportDialog(BuildContext context) async {
               await targetDir.create(recursive: true);
             }
             final targetPath = p.join(Core.extensionPath, filename);
-            await MiruRequest.rawDownload(editValue!, targetPath);
+            await MiruRequest.download(editValue!, targetPath);
             showSimpleToast('Install Success');
           } catch (e) {
             showSimpleToast('Install Failed: $e');

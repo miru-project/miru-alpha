@@ -162,8 +162,9 @@ Future<WatchFailure> diagnoseStream(
           : 'Not a web address: ${url.length > 40 ? '${url.substring(0, 40)}…' : url}',
     );
   }
+  final host = MiruRequest.targetOf(uri).host;
   WatchFailure at(String? answer) =>
-      WatchFailure(.video, message: message, host: uri.host, answer: answer);
+      WatchFailure(.video, message: message, host: host, answer: answer);
   final cancel = CancelToken();
   try {
     final response = await MiruRequest.rawStream(
@@ -176,7 +177,8 @@ Future<WatchFailure> diagnoseStream(
   } on DioException catch (error) {
     final response = error.response;
     return at(
-      response == null
+      response == null ||
+              response.headers.value(MiruRequest.proxyErrorHeader) != null
           ? null
           : '${response.statusCode} ${response.statusMessage ?? ''}'.trim(),
     );

@@ -332,7 +332,7 @@ class VideoPlayerNotifier extends _$VideoPlayerNotifier
                 .clamp(0.0, 1.0),
     );
 
-    Future.microtask(() => _init(mediaUrl, headers ?? const {}, qualityMap));
+    Future.microtask(_init);
     return initialState;
   }
 
@@ -398,7 +398,7 @@ class VideoPlayerNotifier extends _$VideoPlayerNotifier
       }
     }
     return VideoPlayerController.networkUrl(
-      Uri.parse(url),
+      Uri.parse(MiruRequest.streamUrl(url, headers)),
       httpHeaders: headers,
     );
   }
@@ -463,11 +463,9 @@ class VideoPlayerNotifier extends _$VideoPlayerNotifier
     setShowControls(true);
   }
 
-  void _init(
-    String? url,
-    Map<String, String> headers,
-    Map<String, String> familyQualityMap,
-  ) {
+  /// The page read the manifest before it made this player: the qualities
+  /// came with it, and there is nothing to ask the server again.
+  void _init() {
     ref.onDispose(() {
       _hideTimer?.cancel();
       _saveVolume();
@@ -482,38 +480,6 @@ class VideoPlayerNotifier extends _$VideoPlayerNotifier
       }
     });
     if (!state.external) _start();
-    if (torrent != null || url == null || localPath != null) {
-      return;
-    }
-    if (familyQualityMap.isNotEmpty) {
-      // The manifest was already fetched + parsed before the player was
-      // created (the master collapsed to its first variant there) — reuse
-      // it instead of re-fetching the same URL. V2 arrives here: the ladder
-      // is ready before the first frame, which is why V2 never shows a
-      // loading resolution pane.
-      state = state.copyWith(qualityMap: familyQualityMap);
-      return;
-    }
-    // V1 has no mirror step, so the ladder is fetched here — and the pane
-    // must say so. `qualityLoading` is what separates "still fetching" from
-    // "this source genuinely has one file"; without it the resolution tab
-    // renders "No quality options" while the request is in flight, which
-    // reads as a broken source.
-    state = state.copyWith(qualityLoading: true);
-    resolvePlayback(url, headers)
-        .then((source) {
-          state = state.copyWith(
-            qualityMap: source.qualityMap,
-            qualityLoading: false,
-          );
-        })
-        .catchError((Object e) {
-          // A failed ladder fetch is not a failed stream: the player keeps
-          // playing the url it already has, and the pane falls back to the
-          // single-file message rather than spinning forever.
-          _log.warning('quality ladder fetch failed: $e');
-          state = state.copyWith(qualityLoading: false);
-        });
   }
 
   /// Where [_start] goes on.
@@ -609,7 +575,7 @@ class VideoPlayerNotifier extends _$VideoPlayerNotifier
     if (!ref.mounted || ticket != _switchTicket) return;
     final old = vidController;
     final fresh = VideoPlayerController.networkUrl(
-      Uri.parse(src.playbackUrl),
+      Uri.parse(MiruRequest.streamUrl(src.playbackUrl, _streamHeaders)),
       // Keep the stream headers: a fresh controller without them drops the
       // Referer/User-Agent the source gates on, and the cast engine (fed
       // the same headers) would then send requests the local player never

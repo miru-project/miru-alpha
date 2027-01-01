@@ -1,12 +1,16 @@
+import 'dart:convert';
+
 import 'package:dio/dio.dart';
 
 class MiruRequest {
   static final _dio = Dio();
   static late final Uri baseHost;
   static late final Uri proxyBaseUrl;
+  static Uri? _core;
 
   static void ensureInitalized({required String host}) {
     baseHost = Uri.parse(host);
+    _core = baseHost;
     proxyBaseUrl = baseHost.replace(path: '/proxy/');
   }
 
@@ -76,10 +80,63 @@ class MiruRequest {
     await _dio.download(proxyUrl(url).toString(), savePath);
   }
 
-  /// Downloads [url] directly without going through the proxy.
-  /// Use this for user-supplied URLs (e.g. extension imports) that
-  /// should be fetched as-is.
-  static Future<void> rawDownload(String url, String savePath) async {
-    await _dio.download(url, savePath);
+  /// [url] as the video engine may open it: on the core, whoever it came from.
+  /// The engine follows links on its own, so it never gets another server's.
+  static String streamUrl(String url, Map<String, dynamic> headers) {
+    final core = _core;
+    final uri = Uri.tryParse(url);
+    if (core == null ||
+        uri == null ||
+        !uri.isScheme('http') && !uri.isScheme('https') ||
+        isStream(uri) ||
+        uri.origin == core.origin) {
+      return url;
+    }
+    final name = uri.pathSegments.where((it) => it.isNotEmpty).lastOrNull;
+    return core
+        .replace(
+          pathSegments: ['proxy', name ?? 'stream'],
+          queryParameters: {
+            '__u': _encode(url),
+            if (headers.isNotEmpty)
+              '__mh': _encode(
+                jsonEncode({
+                  for (final MapEntry(:key, :value) in headers.entries)
+                    key: '$value',
+                }),
+              ),
+          },
+        )
+        .toString();
+  }
+
+  /// A stream url of the core's proxy.
+  static bool isStream(Uri url) =>
+      url.path.startsWith('/proxy/') && url.queryParameters['__u'] != null;
+
+  /// The master playlist [url] with only [variant] and its audio in it, the
+  /// first one when null. The core does that; other playlists are not touched.
+  static String singleVariant(String url, [Uri? variant]) =>
+      isStream(Uri.parse(url))
+      ? '$url&__v=${variant == null ? '' : _encode('${targetOf(variant)}')}'
+      : url;
+
+  /// Unpadded, like the core.
+  static String _encode(String text) =>
+      base64Url.encode(utf8.encode(text)).replaceAll('=', '');
+
+  /// Set by the proxy on an answer of its own: the server was not reached.
+  static const proxyErrorHeader = 'miru-proxy-error';
+
+  /// The address behind a stream url of the core's proxy; any other url is
+  /// its own.
+  static Uri targetOf(Uri url) {
+    if (!isStream(url)) return url;
+    final target = url.queryParameters['__u']!;
+    try {
+      return Uri.parse(utf8.decode(base64Url.decode(base64.normalize(target))));
+    } on FormatException {
+      return url;
+    }
   }
 }

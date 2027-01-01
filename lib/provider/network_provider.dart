@@ -17,14 +17,15 @@ const _manifestTimeout = Duration(seconds: 8);
 /// media playlist: handing mdk/ffmpeg a master makes them probe EVERY
 /// variant on open (all playlists + segments of each bitrate — ~5x the
 /// bandwidth and seconds of start delay), while this app switches quality
-/// by URL itself. Media playlists, non-HLS urls, masters whose audio is a
-/// playlist of its own (one variant would be silent) and any failure come
-/// back unchanged.
+/// by URL itself. Where the audio is a playlist of its own, one variant
+/// would be silent: the core then serves the master with only that variant
+/// and its audio. Not read in time, it is opened the same way. Media
+/// playlists and non-HLS urls come back unchanged.
 Future<PlaybackSource> resolvePlayback(
   String url,
   Map<String, dynamic> headers,
 ) async {
-  final fallback = (qualityMap: const <String, String>{}, playbackUrl: url);
+  url = MiruRequest.streamUrl(url, headers);
   final cancel = CancelToken();
   try {
     final playlist = await _manifest(
@@ -32,18 +33,22 @@ Future<PlaybackSource> resolvePlayback(
       headers,
       cancel,
     ).timeout(_manifestTimeout);
-    if (playlist is! HlsMasterPlaylist ||
-        playlist.variants.isEmpty ||
-        playlist.audios.any((it) => it.url != null)) {
-      return fallback;
+    if (playlist is! HlsMasterPlaylist || playlist.variants.isEmpty) {
+      return (qualityMap: const <String, String>{}, playbackUrl: url);
     }
+    final split = playlist.audios.any((it) => it.url != null);
+    String open(Uri variant) =>
+        split ? MiruRequest.singleVariant(url, variant) : '$variant';
     return (
-      qualityMap: _qualities(playlist.variants),
-      playbackUrl: playlist.variants.first.url.toString(),
+      qualityMap: _qualities(playlist.variants, open),
+      playbackUrl: open(playlist.variants.first.url),
     );
   } catch (e) {
-    logger.warning('manifest not read, playing as-is', e);
-    return fallback;
+    logger.warning('manifest not read, playing its first variant', e);
+    return (
+      qualityMap: const <String, String>{},
+      playbackUrl: MiruRequest.singleVariant(url),
+    );
   } finally {
     // a plain video is still downloading
     cancel.cancel();
@@ -56,25 +61,40 @@ Future<HlsPlaylist?> _manifest(
   Map<String, dynamic> headers,
   CancelToken cancel,
 ) async {
-  // straight from the server, like the player: relative variants resolve
-  // against the final address
+  // the same url as the player: the core's proxy, which already rewrote the
+  // links; a direct one resolves against the final address
   final response = await MiruRequest.rawStream(
     url,
     headers: headers,
     cancelToken: cancel,
   );
-  final type = response.headers.value('content-type')?.toLowerCase() ?? '';
-  if (!type.contains('mpegurl') &&
-      !type.contains('m3u8') &&
-      !type.contains('mp2t')) {
-    return null;
+  final bytes = <int>[];
+  var known = false;
+  await for (final chunk in response.data!.stream) {
+    bytes.addAll(chunk);
+    if (known || bytes.length < _sniffLength) continue;
+    if (!_isPlaylist(bytes)) return null;
+    known = true;
   }
-  final text = await utf8.decodeStream(response.data!.stream);
+  if (!_isPlaylist(bytes)) return null;
+  final text = utf8.decode(bytes);
   return HlsPlaylistParser.create().parseString(response.realUri, text);
 }
 
+/// Room for a byte order mark and blank lines before the header.
+const _sniffLength = 64;
+
+/// By the body: servers also send playlists as text/plain or octet-stream.
+bool _isPlaylist(List<int> bytes) => utf8
+    .decode(bytes.take(_sniffLength).toList(), allowMalformed: true)
+    .trimLeft()
+    .startsWith('#EXTM3U');
+
 /// "1280x720"; the bitrate where the size is missing or not unique.
-Map<String, String> _qualities(List<Variant> variants) {
+Map<String, String> _qualities(
+  List<Variant> variants,
+  String Function(Uri variant) open,
+) {
   final qualities = <String, String>{};
   // best first; manifests list them in any order
   final sorted = [...variants]
@@ -96,7 +116,7 @@ Map<String, String> _qualities(List<Variant> variants) {
         ? size
         : [?size, ?rate].join(' · ');
     if (label.isNotEmpty) {
-      qualities.putIfAbsent(label, () => variant.url.toString());
+      qualities.putIfAbsent(label, () => open(variant.url));
     }
   }
   return qualities;

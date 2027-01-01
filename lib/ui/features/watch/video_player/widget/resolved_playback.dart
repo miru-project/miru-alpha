@@ -2,6 +2,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter_hooks/flutter_hooks.dart';
 import 'package:miru_alpha/provider/network_provider.dart';
 import 'package:miru_alpha/utils/core/log.dart';
+import 'package:miru_alpha/utils/http/request.dart';
 
 /// Resolves a watch URL to the source the player should load, ONCE per url.
 ///
@@ -30,7 +31,9 @@ PlaybackSource? useResolvedPlayback(String? url, Map<String, String> headers) {
         if (!cancelled) {
           resolved.value = (
             qualityMap: const <String, String>{},
-            playbackUrl: url,
+            playbackUrl: MiruRequest.singleVariant(
+              MiruRequest.streamUrl(url, headers),
+            ),
           );
         }
       },
