@@ -44,6 +44,7 @@ class HomeResumeRail extends ConsumerWidget {
     final history = ref.watch(
       historyPageProvider.select((s) => s.latestBySeries),
     );
+    final loading = ref.watch(historyPageProvider.select((s) => s.loading));
     final hidden = watchHiddenExtensions(ref);
     final items =
         (type == ExtensionType.all
@@ -69,7 +70,14 @@ class HomeResumeRail extends ConsumerWidget {
           ),
         ),
         const SizedBox(height: 12),
-        if (items.isEmpty)
+        // not empty, only not read yet
+        if (items.isEmpty && loading)
+          const HomeSkeletonRail(
+            height: _railHeight,
+            width: _cardWidth,
+            gap: 12,
+          )
+        else if (items.isEmpty)
           // Empty states are not dead ends (UX-review): no heavy card — the
           // guidance sits directly on the page background with a prominent
           // primary CTA into the catalogue.

@@ -40,7 +40,8 @@ class HomeDynamicFeed extends ConsumerWidget {
     // second dead-end empty state under the resume shelf (UX-review) — the
     // Trending rail carries the empty dashboard. Favorites from hidden
     // extensions don't count towards making the section visible.
-    if (visibleFavorites.isEmpty) return const SizedBox.shrink();
+    final loading = ref.watch(favoritePageProvider.select((s) => s.loading));
+    if (visibleFavorites.isEmpty && !loading) return const SizedBox.shrink();
     final selected = ref.watch(
       favoritePageProvider.select((s) => s.selectedFavoriteGroups),
     );
@@ -108,7 +109,12 @@ class HomeDynamicFeed extends ConsumerWidget {
           ),
         ),
         const SizedBox(height: 12),
-        if (items.isEmpty)
+        if (visibleFavorites.isEmpty)
+          const HomeSkeletonRail(
+            height: kHomePosterRailHeight,
+            width: kHomePosterWidth,
+          )
+        else if (items.isEmpty)
           Padding(
             padding: const EdgeInsets.symmetric(horizontal: kPageGutter),
             child: HomeEmpty(text: 'home.feed_empty'.i18n),

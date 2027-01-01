@@ -37,6 +37,41 @@ class HomePosterRail extends StatelessWidget {
   }
 }
 
+/// Placeholder cards at the size of what is still being read, so the sections
+/// below stay where they are.
+class HomeSkeletonRail extends StatelessWidget {
+  const HomeSkeletonRail({
+    super.key,
+    required this.height,
+    required this.width,
+    this.gap = 10,
+    this.radius = 10,
+    this.padding = kPageGutter,
+  });
+
+  final double height;
+  final double width;
+  final double gap;
+  final double radius;
+  final double padding;
+
+  @override
+  Widget build(BuildContext context) => SizedBox(
+    height: height,
+    child: ListView.separated(
+      scrollDirection: Axis.horizontal,
+      physics: const NeverScrollableScrollPhysics(),
+      padding: EdgeInsets.symmetric(horizontal: padding),
+      itemCount: 4,
+      separatorBuilder: (_, _) => SizedBox(width: gap),
+      itemBuilder: (_, _) => SizedBox(
+        width: width,
+        child: HomeMediaSkeletonBox(borderRadius: radius),
+      ),
+    ),
+  );
+}
+
 /// Shimmer placeholder shown while a poster / cover image is in flight —
 /// keeps the slot's aspect ratio so the rail doesn't shift when the pixels
 /// arrive (an empty URL still renders the permanent muted fallback instead).

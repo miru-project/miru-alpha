@@ -7,6 +7,7 @@ import 'package:miru_alpha/provider/home/favorite_page_provider.dart';
 import 'package:miru_alpha/ui/core/dialog/dialog.dart';
 import 'package:miru_alpha/ui/features/favorite/widget/favorite_group_sheet.dart';
 import 'package:miru_alpha/ui/features/history_favorite/shared/list_helpers.dart';
+import 'package:miru_alpha/ui/features/home/widget/dashboard/home_poster_rail.dart';
 import 'package:miru_alpha/ui/features/home/widget/dashboard/home_section_header.dart';
 import 'package:miru_alpha/utils/core/i18n.dart';
 import 'package:miru_alpha/ui/core/scaffold/page_gutter.dart';
@@ -32,6 +33,7 @@ class HomeTagStrip extends ConsumerWidget {
     final groups = ref.watch(
       favoritePageProvider.select((s) => s.favoriteGroups),
     );
+    final loading = ref.watch(favoritePageProvider.select((s) => s.loading));
     final hidden = watchHiddenExtensions(ref);
     // Tags whose every favorite belongs to a hidden extension disappear;
     // empty tags are the user's own and stay.
@@ -60,7 +62,15 @@ class HomeTagStrip extends ConsumerWidget {
         ),
         // No add chip in the rail: tags are created in the Manage sheet.
         // With no tags the rail is omitted rather than left as an empty band.
-        if (visibleGroups.isNotEmpty) ...[
+        if (visibleGroups.isEmpty && loading) ...[
+          const SizedBox(height: 12),
+          HomeSkeletonRail(
+            height: _chipHeight,
+            width: 88,
+            gap: 8,
+            padding: horizontalPadding,
+          ),
+        ] else if (visibleGroups.isNotEmpty) ...[
           const SizedBox(height: 12),
           ShaderMask(
             blendMode: BlendMode.dstIn,

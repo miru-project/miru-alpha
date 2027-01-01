@@ -179,11 +179,19 @@ class FavoritePageState {
 class FavoritePageNotifier extends _$FavoritePageNotifier {
   @override
   FavoritePageState build() {
-    // Watch the AniList collections so the join recomputes when AniList data
-    // loads or refreshes (the single favorite service owns the AniList join
-    // now — no separate lookup provider).
-    final anime = ref.watch(anilistCollectionProvider(AnilistType.anime)).value;
-    final manga = ref.watch(anilistCollectionProvider(AnilistType.manga)).value;
+    // The join recomputes when AniList data loads or refreshes (the single
+    // favorite service owns it, no separate lookup provider). Listened to,
+    // not watched: a rebuild would empty the lists until the DB is read again.
+    final anime = anilistCollectionProvider(AnilistType.anime);
+    final manga = anilistCollectionProvider(AnilistType.manga);
+    Map<String, FavoriteAnilist> join() =>
+        _joinAnilist(ref.read(anime).value, ref.read(manga).value);
+    for (final collection in [anime, manga]) {
+      ref.listen(collection, (before, now) {
+        if (identical(before?.value, now.value)) return;
+        state = state.copyWith(anilistByTitle: join());
+      });
+    }
     Future.microtask(init);
     return FavoritePageState(
       favorites: [],
@@ -192,7 +200,7 @@ class FavoritePageNotifier extends _$FavoritePageNotifier {
       selectedFavoriteGroups: [],
       selectedTypes: {},
       filterMode: FavoriteFilterMode.or,
-      anilistByTitle: _joinAnilist(anime, manga),
+      anilistByTitle: join(),
       loading: true,
     );
   }

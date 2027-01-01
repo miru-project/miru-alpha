@@ -1,4 +1,7 @@
+import 'dart:async';
+
 import 'package:flutter/widgets.dart';
+import 'package:flutter_hooks/flutter_hooks.dart';
 import 'package:forui/forui.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
 import 'package:miru_alpha/miru_core/core.dart';
@@ -18,10 +21,13 @@ const _swapDuration = Duration(milliseconds: 800);
 ///
 /// Mobile mounts it in the home top bar (over `Home`), the desktop sidebar
 /// header over the `Miru Alpha` brand row.
-class BackendConnectionTitle extends ConsumerWidget {
+class BackendConnectionTitle extends HookConsumerWidget {
   const BackendConnectionTitle({super.key, required this.title});
 
-  /// The real title, shown once the backend is online.
+  /// A usual start connects within this: no status, it would only flash.
+  static const _patience = Duration(milliseconds: 1500);
+
+  /// The real title, shown unless connecting takes long.
   final Widget title;
 
   /// The endpoint the backend connection actually uses, for the connecting
@@ -37,7 +43,13 @@ class BackendConnectionTitle extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final online = ref.watch(backendConnectionProvider).hasValue;
+    final waited = useState(false);
+    useEffect(() {
+      final timer = Timer(_patience, () => waited.value = true);
+      return timer.cancel;
+    }, const []);
+    final online =
+        ref.watch(backendConnectionProvider).hasValue || !waited.value;
     final typography = context.theme.typography;
     final colors = context.theme.colors;
 
