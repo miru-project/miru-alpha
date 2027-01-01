@@ -9,7 +9,7 @@ import 'package:miru_alpha/ui/features/watch/video_player/widget/cast_sheet.dart
 import 'package:miru_alpha/ui/features/watch/video_player/widget/player_hud.dart';
 import 'package:miru_alpha/ui/features/watch/video_player/widget/player_overlay_atoms.dart';
 import 'package:miru_alpha/ui/features/watch/video_player/widget/seek_bar.dart';
-import 'package:miru_alpha/ui/features/watch/widget/player_chrome_standins.dart';
+import 'package:miru_alpha/ui/features/watch/widget/player_chrome_scrim.dart';
 import 'package:miru_alpha/utils/core/i18n.dart';
 
 /// Landscape (fullscreen) mobile controls: the portrait chrome, widened.

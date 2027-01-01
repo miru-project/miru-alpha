@@ -5,6 +5,7 @@ import 'package:flutter/services.dart';
 import 'package:forui/forui.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:miru_alpha/model/extension_meta_data.dart';
 import 'package:miru_alpha/provider/watch/epidsode_provider.dart';
 import 'package:miru_alpha/provider/watch/player_keymap_provider.dart';
 import 'package:miru_alpha/provider/watch/video_player_provider.dart';
@@ -15,7 +16,9 @@ import 'package:miru_alpha/ui/features/watch/video_player/widget/player_seek_bur
 import 'package:miru_alpha/ui/features/watch/video_player/widget/player_shortcuts_dialog.dart';
 import 'package:miru_alpha/ui/features/watch/video_player/widget/player_theme.dart';
 import 'package:miru_alpha/ui/features/watch/video_player/widget/player_window.dart';
+import 'package:miru_alpha/ui/features/watch/widget/watch_stage.dart';
 import 'package:miru_alpha/utils/core/i18n.dart';
+import 'package:miru_alpha/utils/watch/episode_story.dart';
 import 'package:miru_alpha/utils/store/miru_settings.dart';
 
 /// Mouse and keyboard over the video: click plays or pauses, double-click is
@@ -26,11 +29,17 @@ class DesktopPlayer extends ConsumerStatefulWidget {
     required this.vidPr,
     required this.epProvider,
     required this.onClose,
+    required this.meta,
+    this.stageKey,
+    this.actions,
   });
 
   final VideoPlayerNotifierProvider vidPr;
   final EpisodeNotifierProvider epProvider;
   final VoidCallback onClose;
+  final ExtensionMeta meta;
+  final GlobalKey? stageKey;
+  final WatchActions? actions;
 
   @override
   ConsumerState<DesktopPlayer> createState() => _DesktopPlayerState();
@@ -42,6 +51,7 @@ class _DesktopPlayerState extends ConsumerState<DesktopPlayer> {
   static const _jump = 30;
   static const _volumeStep = .05;
 
+  bool _started = false;
   SeekBurst? _burst;
   _Hud? _hud;
   Timer? _hudTimer;
@@ -255,7 +265,15 @@ class _DesktopPlayerState extends ConsumerState<DesktopPlayer> {
   Widget build(BuildContext context) {
     // the window answers later: its new size brings the right icon
     MediaQuery.sizeOf(context);
-    final shown = ref.watch(widget.vidPr.select((s) => s.showControls));
+    // once: seeking back to the start is no loading
+    _started |= ref.watch(
+      widget.vidPr.select((s) => s.position > Duration.zero),
+    );
+    final failed = ref.watch(widget.vidPr.select((s) => s.playerError != null));
+    // no picture: the header stays as the way out, the rest has nothing to do
+    final pending = !_started || failed;
+    final shown =
+        ref.watch(widget.vidPr.select((s) => s.showControls)) || pending;
     return PlayerTheme(
       touch: false,
       child: MouseRegion(
@@ -283,7 +301,20 @@ class _DesktopPlayerState extends ConsumerState<DesktopPlayer> {
                   onTap: _click,
                 ),
               ),
-              DesktopPlayerStatus(vidPr: widget.vidPr),
+              DesktopPlayerStatus(
+                vidPr: widget.vidPr,
+                meta: widget.meta,
+                stageKey: widget.stageKey,
+                episode: ref.watch(
+                  widget.epProvider.select(
+                    (e) => episodeLineAt(
+                      e.epGroup[e.selectedGroupIndex].urls,
+                      e.selectedEpisodeIndex,
+                    ),
+                  ),
+                ),
+                actions: widget.actions,
+              ),
               if (_burst case final burst?)
                 IgnorePointer(
                   child: PlayerSeekBurst(
@@ -320,12 +351,13 @@ class _DesktopPlayerState extends ConsumerState<DesktopPlayer> {
                           onClose: widget.onClose,
                         ),
                         const Spacer(),
-                        DesktopPlayerFooter(
-                          vidPr: widget.vidPr,
-                          epProvider: widget.epProvider,
-                          fullscreen: PlayerWindow.isFullscreen,
-                          onAction: _run,
-                        ),
+                        if (!pending)
+                          DesktopPlayerFooter(
+                            vidPr: widget.vidPr,
+                            epProvider: widget.epProvider,
+                            fullscreen: PlayerWindow.isFullscreen,
+                            onAction: _run,
+                          ),
                       ],
                     ),
                   ),

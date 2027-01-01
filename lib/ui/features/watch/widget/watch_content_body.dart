@@ -11,7 +11,6 @@ import 'package:miru_alpha/miru_core/network.dart';
 import 'package:miru_alpha/provider/detial_provider.dart';
 import 'package:miru_alpha/provider/home/history_page_provider.dart';
 import 'package:miru_alpha/provider/watch/epidsode_provider.dart';
-import 'package:miru_alpha/ui/core/widget/pulsing_dot.dart';
 import 'package:miru_alpha/ui/features/detail/widget/episode/mobile_detail_tile.dart';
 import 'package:miru_alpha/ui/features/watch/widget/watch_header_section.dart';
 import 'package:miru_alpha/utils/core/html_text.dart';
@@ -22,23 +21,17 @@ import 'package:miru_alpha/utils/router/page_entry.dart';
 enum WatchPart { all, about, episodes }
 
 /// The scrollable content under the watch viewport, in the detail page's
-/// section language: header → [headerExtra] → tabbed Episodes / Overview.
+/// section language: header → tabbed Episodes / Overview.
 /// ONE composition shared by the page's three states (loaded / loading /
 /// error) so the episode list, tab switcher and header can never drift:
-/// the state deltas arrive as params ([statusMeta], [activeStatus],
-/// [headerExtra], [listFooter], [listActivity]).
+/// the state deltas arrive as params ([statusMeta], [activeStatus]).
 class WatchContentBody extends ConsumerWidget {
   const WatchContentBody({
     super.key,
     required this.param,
     required this.epProvider,
     this.statusMeta,
-    this.listActivity = false,
     this.activeStatus,
-    this.activeStatusDetail,
-    this.onActiveRetry,
-    this.headerExtra,
-    this.listFooter,
     this.part = WatchPart.all,
   });
 
@@ -51,27 +44,9 @@ class WatchContentBody extends ConsumerWidget {
   /// Replaces the header's default "S{n} · Episode n" meta line.
   final Widget? statusMeta;
 
-  /// Puts the pulsing activity dot inside the Episodes tab label — the
-  /// loading state's "work happening behind this tab" mark.
-  final bool listActivity;
-
   /// Status pinned onto the active episode's row (resolving / failed);
   /// `null` keeps the loaded page's selected-row behaviour.
   final EpisodeTileStatus? activeStatus;
-
-  /// One-line reason under a failed active row.
-  final String? activeStatusDetail;
-
-  /// Retry callback handed to a failed active row.
-  final VoidCallback? onActiveRetry;
-
-  /// Panel between the header and the tabs — the error state's
-  /// diagnostics accordion. Nothing renders when absent.
-  final Widget? headerExtra;
-
-  /// Footnote under the episode list — the loading state's slow-bridge
-  /// hint. Nothing renders when absent.
-  final Widget? listFooter;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -102,8 +77,6 @@ class WatchContentBody extends ConsumerWidget {
       groupIndex: groupIndex,
       episodes: episodes,
       activeStatus: activeStatus,
-      activeStatusDetail: activeStatusDetail,
-      onActiveRetry: onActiveRetry,
     );
     // The detail's description, pasted as-is (user directive): no tracker
     // strip, no metadata chrome around it. The detail flow may never have
@@ -115,10 +88,7 @@ class WatchContentBody extends ConsumerWidget {
             episodeCount: episodes.length,
             groupName: group?.title ?? '',
           );
-    final footer = [
-      if (listFooter != null) ...[const SizedBox(height: 8), listFooter!],
-      const SizedBox(height: 24),
-    ];
+    const footer = [SizedBox(height: 24)];
 
     if (part == WatchPart.episodes) {
       return _column([
@@ -143,7 +113,6 @@ class WatchContentBody extends ConsumerWidget {
         statusMeta: statusMeta,
         upNext: part == WatchPart.all,
       ),
-      if (headerExtra != null) ...[const SizedBox(height: 12), headerExtra!],
       const SizedBox(height: 16),
       if (part == WatchPart.about) ...[
         overview,
@@ -155,28 +124,7 @@ class WatchContentBody extends ConsumerWidget {
         FTabs(
           expands: false,
           children: [
-            FTabEntry(
-              label: listActivity
-                  ? Row(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        Flexible(
-                          child: Text(
-                            'media.episodes'.i18n,
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                          ),
-                        ),
-                        const SizedBox(width: 6),
-                        PulsingDot(
-                          color: context.theme.colors.primary,
-                          size: 5,
-                        ),
-                      ],
-                    )
-                  : Text('media.episodes'.i18n),
-              child: list,
-            ),
+            FTabEntry(label: Text('media.episodes'.i18n), child: list),
             FTabEntry(
               label: Text('media.overview'.i18n),
               child: Column(
@@ -228,8 +176,6 @@ class EpisodeList extends HookConsumerWidget {
     required this.groupIndex,
     required this.episodes,
     this.activeStatus,
-    this.activeStatusDetail,
-    this.onActiveRetry,
   });
 
   final WatchParams param;
@@ -241,8 +187,6 @@ class EpisodeList extends HookConsumerWidget {
 
   /// Status for the active row — see [WatchContentBody.activeStatus].
   final EpisodeTileStatus? activeStatus;
-  final String? activeStatusDetail;
-  final VoidCallback? onActiveRetry;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -394,8 +338,6 @@ class EpisodeList extends HookConsumerWidget {
           ),
           selected: status == null && isActive,
           status: status,
-          statusDetail: isActive ? activeStatusDetail : null,
-          onRetry: onActiveRetry,
           onPress: () =>
               epNotifier.selectEpisode(displayedGroup.value, realIndex),
         );

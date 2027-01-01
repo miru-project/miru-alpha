@@ -282,7 +282,7 @@ class MobileDetailTile extends ConsumerWidget {
             ),
       suffix: resolving
           ? EpisodeResolvingPill(accent: accent)
-          : failed
+          : failed && onRetry != null
           ? EpisodeRetryButton(onRetry: onRetry, color: errorColor)
           : selected
           // the download button's box: one column of icons

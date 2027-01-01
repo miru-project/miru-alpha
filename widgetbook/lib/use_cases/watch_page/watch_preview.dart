@@ -18,8 +18,9 @@ import 'package:miru_alpha/provider/watch/epidsode_provider.dart';
 import 'package:miru_alpha/provider/watch/video_player_provider.dart';
 import 'package:miru_alpha/ui/features/watch/widget/watch_canvas_frame.dart';
 import 'package:miru_alpha/ui/features/watch/widget/watch_content_body.dart';
-import 'package:miru_alpha/ui/features/watch/widget/watch_error_state.dart';
-import 'package:miru_alpha/ui/features/watch/widget/watch_loading_state.dart';
+import 'package:miru_alpha/ui/features/watch/widget/watch_stage.dart';
+import 'package:miru_alpha/ui/features/watch/widget/watch_stage_canvas.dart';
+import 'package:miru_alpha/utils/watch/watch_failure.dart';
 import 'package:miru_alpha/ui/features/watch/widget/watch_video_viewport.dart';
 import 'package:miru_alpha/ui/features/watch/video_player/widget/side_settings_menu.dart';
 import 'package:miru_alpha/utils/core/episode_label.dart';
@@ -361,10 +362,11 @@ List<WidgetbookComponent> buildWatchPreviewComponents() {
           () => _Stage(
             key: UniqueKey(),
             tick: _tick(),
-            child: WatchLoadingState(
+            child: WatchPendingPage(
               param: _params,
               epProvider: _ep,
               onBack: () {},
+              stage: _pendingStage(null),
             ),
           ),
         ),
@@ -373,14 +375,15 @@ List<WidgetbookComponent> buildWatchPreviewComponents() {
           () => _Stage(
             key: UniqueKey(),
             tick: _tick(),
-            child: WatchErrorState(
+            child: WatchPendingPage(
               param: _params,
               epProvider: _ep,
-              error: StateError('extension bridge: request timed out'),
-              trace: StackTrace.empty,
               onBack: () {},
-              onRetry: () {},
-              onSelectMirror: (_) {},
+              stage: _pendingStage(
+                WatchFailure.of(
+                  StateError('extension bridge: request timed out'),
+                ),
+              ),
             ),
           ),
         ),
@@ -405,3 +408,11 @@ List<WidgetbookComponent> buildWatchPreviewComponents() {
     ),
   ];
 }
+
+WatchStage _pendingStage(WatchFailure? failure) => WatchStage(
+  meta: _params.meta,
+  episode: 'Episode 1',
+  step: .extension,
+  failure: failure,
+  actions: (onRetry: () {}, onMirror: null),
+);

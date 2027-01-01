@@ -17,7 +17,7 @@ import 'package:miru_alpha/provider/watch/watch_pip_provider.dart';
 import 'package:miru_alpha/ui/features/watch/mobile_watch_page.dart';
 import 'package:miru_alpha/ui/features/watch/video_player/widget/player_hud.dart';
 import 'package:miru_alpha/ui/features/watch/video_player/widget/player_overlay_atoms.dart';
-import 'package:miru_alpha/ui/features/watch/widget/watch_loading_viewport.dart';
+import 'package:miru_alpha/ui/features/watch/widget/watch_stage.dart';
 import 'package:miru_alpha/ui/features/watch/widget/watch_video_viewport.dart';
 import 'package:miru_alpha/utils/core/i18n.dart';
 import 'package:miru_alpha/utils/router/page_entry.dart';
@@ -201,7 +201,7 @@ void main() {
     expect(_History.saved.single.url, 'https://x/1');
     expect(_History.saved.single.progress, 300);
     await tester.pump();
-    expect(find.byType(WatchLoadingViewport), findsOneWidget);
+    expect(find.byType(WatchStage), findsOneWidget);
     expect(find.text('Episode 2'), findsWidgets);
     await arrive();
     expect(find.byType(WatchVideoViewport), findsOneWidget);

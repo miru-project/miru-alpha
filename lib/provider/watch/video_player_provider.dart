@@ -1,15 +1,15 @@
 import 'dart:async';
 import 'dart:io';
 
-import 'package:collection/collection.dart';
 import 'package:dio/dio.dart';
 import 'package:flutter/foundation.dart' show listEquals;
-import 'package:flutter/services.dart' show rootBundle;
+import 'package:flutter/services.dart' show PlatformException, rootBundle;
 import 'package:logging/logging.dart';
 import 'package:miru_alpha/miru_core/network.dart';
 import 'package:miru_alpha/miru_core/grpc_client.dart';
 import 'package:miru_alpha/miru_core/proto/proto.dart' as proto;
 import 'package:miru_alpha/model/index.dart';
+import 'package:miru_alpha/provider/extension_provider.dart';
 import 'package:miru_alpha/provider/cast/dlna_cast_bridge.dart';
 import 'package:miru_alpha/provider/cast/dlna_cast_provider.dart';
 import 'package:miru_alpha/provider/network_provider.dart';
@@ -355,6 +355,7 @@ class VideoPlayerNotifier extends _$VideoPlayerNotifier
   void setSession({
     List<ExtensionBangumiWatchSubtitle>? subtitlesRaw,
     pb_extension.ExtensionWatch? v2watch,
+    String? mirrorUrl,
   }) {
     if (!ref.mounted) return;
     final nextSubtitles =
@@ -363,7 +364,7 @@ class VideoPlayerNotifier extends _$VideoPlayerNotifier
         state.v2watch == v2watch) {
       return;
     }
-    if (state.v2watch != v2watch) _mirrorUrl = null;
+    if (state.v2watch != v2watch) _mirrorUrl = mirrorUrl;
     state = state.copyWith(subtitlesRaw: nextSubtitles, v2watch: v2watch);
   }
 
@@ -470,26 +471,37 @@ class VideoPlayerNotifier extends _$VideoPlayerNotifier
         );
       }
     });
-    vidController.initialize().then((_) {
-      vidController.addListener(_updatePosition);
-      vidController.setVolume(state.muted ? 0 : state.volume);
-      vidController.play();
-      // mdk applies subtitle.* properties only once the player is initialized;
-      // a setProperty before init (the build-time call) is a silent no-op, so
-      // the persisted style is pushed here — this is what makes the colour/
-      // size survive a restart instead of rendering libass defaults.
-      _log.info(
-        'post-init applySubtitleStyle color=${SubtitleStyle.current().toMdkProperties()[SubtitleProperty.color]}',
-      );
-      applySubtitleStyleToEngine(vidController, ownFile: state.subtitleOn);
-      _applyUpscale();
+    vidController.initialize().then(
+      (_) {
+        vidController.addListener(_updatePosition);
+        vidController.setVolume(state.muted ? 0 : state.volume);
+        vidController.play();
+        // mdk applies subtitle.* properties only once the player is initialized;
+        // a setProperty before init (the build-time call) is a silent no-op, so
+        // the persisted style is pushed here — this is what makes the colour/
+        // size survive a restart instead of rendering libass defaults.
+        _log.info(
+          'post-init applySubtitleStyle color=${SubtitleStyle.current().toMdkProperties()[SubtitleProperty.color]}',
+        );
+        applySubtitleStyleToEngine(vidController, ownFile: state.subtitleOn);
+        _applyUpscale();
 
-      state = state.copyWith(
-        isPlaying: true,
-        duration: vidController.value.duration,
-        buffered: vidController.value.buffered,
-      );
-    });
+        state = state.copyWith(
+          isPlaying: true,
+          duration: vidController.value.duration,
+          buffered: vidController.value.buffered,
+        );
+      },
+      onError: (Object error, StackTrace stack) {
+        // nothing listens to the controller yet: said here or never
+        _log.warning('video open failed', error, stack);
+        if (!ref.mounted) return;
+        state = state.copyWith(
+          playerError:
+              vidController.value.errorDescription ?? _openError(error),
+        );
+      },
+    );
     if (torrent != null || url == null || localPath != null) {
       return;
     }
@@ -548,6 +560,25 @@ class VideoPlayerNotifier extends _$VideoPlayerNotifier
   /// the surface never renders a dead controller.
   ///
   /// The same episode goes on where it was; [fromStart] for another one.
+  static String _openError(Object error) =>
+      (error is PlatformException ? error.message : null) ?? '$error';
+
+  /// False for a torrent or a file: they have no other stream to open.
+  bool get canReopen => _familyTorrent == null && _familyLocalPath == null;
+
+  /// Opens [url] after an error, which goes meanwhile and comes back when
+  /// this one fails too.
+  Future<void> retryWith(String url) async {
+    if (!canReopen) return;
+    state = state.copyWith(clearPlayerError: true);
+    try {
+      await changeVideoQuality(url);
+    } catch (error, stack) {
+      _log.warning('retry failed', error, stack);
+      if (ref.mounted) state = state.copyWith(playerError: _openError(error));
+    }
+  }
+
   Future<void> changeVideoQuality(String url, {bool fromStart = false}) async {
     _seekTarget = null;
     if (_familyTorrent != null || _familyLocalPath != null) return;
@@ -1048,14 +1079,7 @@ class VideoPlayerNotifier extends _$VideoPlayerNotifier
   /// The mirror on screen: the last one picked, else the source's default.
   String? get mirrorUrl {
     final watch = state.v2watch;
-    if (_mirrorUrl != null || watch == null) return _mirrorUrl;
-    // the rule of the loader (`extension_provider`)
-    final group =
-        watch.groups.firstWhereOrNull((g) => g.title == watch.defaultGroup) ??
-        watch.groups.firstOrNull;
-    final mirrors = group?.mirrors ?? const [];
-    return (mirrors.elementAtOrNull(watch.defaultIndex) ?? mirrors.firstOrNull)
-        ?.url;
+    return _mirrorUrl ?? (watch == null ? null : pickMirror(watch, null)?.url);
   }
 
   String? _mirrorUrl;

@@ -7,26 +7,31 @@ import 'package:material_ui/material_ui.dart';
 import 'package:forui/forui.dart';
 import 'package:flutter_hooks/flutter_hooks.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
+import 'package:miru_alpha/model/index.dart';
 import 'package:miru_alpha/model/watch_result.dart';
 import 'package:miru_alpha/provider/cast/dlna_cast_provider.dart';
 import 'package:miru_alpha/provider/watch/epidsode_provider.dart';
+import 'package:miru_alpha/provider/watch/stream_failure_provider.dart';
 import 'package:miru_alpha/provider/watch/video_player_provider.dart';
 import 'package:miru_alpha/provider/watch/watch_pip_provider.dart';
 import 'package:miru_alpha/provider/extension_provider.dart';
+import 'package:miru_alpha/provider/network_provider.dart';
 import 'package:miru_alpha/ui/features/watch/video_player/widget/resolved_playback.dart';
 import 'package:miru_alpha/ui/core/widget/eq_bars.dart';
 import 'package:miru_alpha/ui/features/watch/widget/rotation_notice.dart';
 import 'package:miru_alpha/ui/features/watch/widget/watch_canvas_frame.dart';
 import 'package:miru_alpha/ui/features/watch/widget/watch_content_body.dart';
-import 'package:miru_alpha/ui/features/watch/widget/watch_error_state.dart';
-import 'package:miru_alpha/ui/features/watch/widget/watch_loading_state.dart';
+import 'package:miru_alpha/ui/features/watch/widget/watch_stage.dart';
+import 'package:miru_alpha/ui/features/watch/widget/watch_stage_canvas.dart';
 import 'package:miru_alpha/ui/features/watch/widget/watch_video_viewport.dart';
 import 'package:miru_alpha/ui/features/watch/watch_data.dart' as watch_data;
 import 'package:miru_alpha/utils/core/device_util.dart';
 import 'package:miru_alpha/utils/watch/episode_story.dart';
 import 'package:miru_alpha/utils/core/i18n.dart';
 import 'package:miru_alpha/utils/core/system_ui.dart';
+import 'package:miru_alpha/ui/features/detail/widget/episode/mobile_detail_tile.dart';
 import 'package:miru_alpha/utils/router/page_entry.dart';
+import 'package:miru_alpha/utils/watch/watch_failure.dart';
 import 'package:miru_alpha/utils/store/miru_settings.dart';
 import 'package:miru_alpha/utils/store/settings_revision_provider.dart';
 import 'package:miru_alpha/utils/watch/device_orientation.dart';
@@ -58,6 +63,9 @@ class _MobileWatchPageState extends ConsumerState<MobileWatchPage> {
 
   /// The player taken back; dropped with the episode it plays.
   WatchPipSession? _resumed;
+
+  /// The loading picture moves over the player and stays until it plays.
+  final _loadingCanvas = GlobalKey();
 
   @override
   void initState() {
@@ -241,6 +249,18 @@ class _MobileWatchPageState extends ConsumerState<MobileWatchPage> {
       return null;
     }, [url, mirrorOverride.value]);
     final snapshot = ref.watch(watchSessionProvider);
+    // Multi-variant masters collapse to one variant BEFORE the player is
+    // created (see [useResolvedPlayback]). Done here, so the loading state
+    // stays up meanwhile instead of giving way to an empty page.
+    final loaded = snapshot.isLoading || snapshot.hasError || resumed != null
+        ? null
+        : snapshot.value;
+    final stream = loaded == null ? null : _streamOf(loaded, widget.param.type);
+    final resolved = useResolvedPlayback(
+      stream?.url,
+      stream?.headers ?? const {},
+    );
+    final resolving = stream != null && resolved == null;
     if (resumed != null) {
       return _MobileWatchLoaded(
         key: ObjectKey(resumed),
@@ -252,43 +272,64 @@ class _MobileWatchPageState extends ConsumerState<MobileWatchPage> {
       );
     }
 
-    // Back leaves fullscreen first here too, like over a loaded video.
-    Widget waiting(Widget child) => PopScope(
-      canPop: !(fullscreen.value && DeviceUtil.isMobile),
-      onPopInvokedWithResult: (didPop, _) {
-        if (!didPop) fullscreen.value = false;
-      },
-      child: child,
+    final WatchActions actions = (
+      onRetry: ref.read(watchSessionProvider.notifier).retry,
+      onMirror: (mirror) => mirrorOverride.value = mirror,
     );
-    return snapshot.when(
-      loading: () => waiting(
-        WatchLoadingState(
+    final failure = useMemoized(
+      () => snapshot.hasError && !snapshot.isLoading
+          ? WatchFailure.of(snapshot.error!)
+          : null,
+      [snapshot],
+    );
+    final value = snapshot.value;
+    if (failure != null || snapshot.isLoading || resolving || value == null) {
+      // Back leaves fullscreen first here too, like over a loaded video.
+      return PopScope(
+        canPop: !(fullscreen.value && DeviceUtil.isMobile),
+        onPopInvokedWithResult: (didPop, _) {
+          if (!didPop) fullscreen.value = false;
+        },
+        child: WatchPendingPage(
           param: widget.param,
           epProvider: epProvider,
           fullscreen: fullscreen.value,
+          canvasKey: _loadingCanvas,
           onBack: () => Navigator.of(context).maybePop(),
+          stage: WatchStage(
+            meta: meta,
+            episode: episodeLineAt(
+              epNotifier.epGroup[epNotifier.selectedGroupIndex].urls,
+              epNotifier.selectedEpisodeIndex,
+            ),
+            step: resolving ? .source : .extension,
+            mirrors: otherMirrors(loaded?.v2watch, loaded?.mirrorUrl),
+            failure: failure,
+            actions: actions,
+          ),
         ),
-      ),
-      error: (error, trace) => waiting(
-        WatchErrorState(
-          param: widget.param,
-          epProvider: epProvider,
-          error: error,
-          trace: trace,
-          fullscreen: fullscreen.value,
-          onBack: () => Navigator.of(context).maybePop(),
-          onRetry: () => ref.read(watchSessionProvider.notifier).retry(),
-          onSelectMirror: (mirrorUrl) => mirrorOverride.value = mirrorUrl,
-        ),
-      ),
-      data: (value) => _MobileWatchLoaded(
-        param: widget.param,
-        result: value,
-        url: url,
-        screen: screen,
-      ),
+      );
+    }
+    return _MobileWatchLoaded(
+      param: widget.param,
+      result: value,
+      resolved: resolved,
+      loadingCanvas: _loadingCanvas,
+      actions: actions,
+      url: url,
+      screen: screen,
     );
   }
+}
+
+/// The stream whose variants have to be read first; null for a download or a
+/// torrent.
+ExtensionBangumiWatch? _streamOf(WatchResult result, ExtensionType type) {
+  if (result.data is proto.Download) return null;
+  final watch = watch_data.toBangumiWatch(
+    watch_data.unwrapAll(result.data, type),
+  );
+  return watch_data.torrentOf(watch) == null ? watch : null;
 }
 
 /// How the page shows its video, whichever episode that is.
@@ -313,6 +354,9 @@ class _MobileWatchLoaded extends HookConsumerWidget {
     required this.result,
     required this.url,
     required this.screen,
+    this.resolved,
+    this.loadingCanvas,
+    this.actions,
     this.vidPr,
   });
 
@@ -320,6 +364,10 @@ class _MobileWatchLoaded extends HookConsumerWidget {
   final WatchResult result;
   final String url;
   final _WatchScreen screen;
+
+  final PlaybackSource? resolved;
+  final GlobalKey? loadingCanvas;
+  final WatchActions? actions;
 
   /// The running player, when there is one already.
   final VideoPlayerNotifierProvider? vidPr;
@@ -337,22 +385,6 @@ class _MobileWatchLoaded extends HookConsumerWidget {
           );
 
     final torrent = watch_data.torrentOf(bangumi);
-
-    // Multi-variant masters collapse to one variant BEFORE the player is
-    // created (see [useResolvedPlayback]); torrent/local skips the resolve.
-    final resolveUrl =
-        (vidPr == null && downloadData?.savePath == null && torrent == null)
-        ? bangumi?.url
-        : null;
-    final resolved = useResolvedPlayback(
-      resolveUrl,
-      bangumi?.headers ?? const {},
-    );
-    if (resolveUrl != null && resolved == null) {
-      // One manifest round-trip (~300ms): black canvas instead of letting
-      // mdk probe every variant of the master playlist.
-      return const SizedBox.expand(child: ColoredBox(color: Colors.black));
-    }
 
     final vidProvider =
         vidPr ??
@@ -373,6 +405,7 @@ class _MobileWatchLoaded extends HookConsumerWidget {
         () => notifier.setSession(
           subtitlesRaw: bangumi?.subtitles,
           v2watch: result.v2watch,
+          mirrorUrl: result.mirrorUrl,
         ),
       );
       return null;
@@ -425,6 +458,30 @@ class _MobileWatchLoaded extends HookConsumerWidget {
           () => Future.microtask(() => pip.dropPull(vidProvider)),
       [vidProvider],
     );
+    final asked = ref.watch(streamFailureProvider(vidProvider)).value;
+    final failure = asked?.cause == .file ? null : asked;
+    void leaving(VoidCallback go) {
+      if (ref.read(vidProvider).position > Duration.zero) {
+        _saveProgress(ref, vidProvider);
+      }
+      go();
+    }
+
+    final WatchActions? ways = switch (actions) {
+      (:final onRetry?, :final onMirror?) => (
+        onRetry: () {
+          final player = ref.read(vidProvider.notifier);
+          // it played: only the connection went, go on in place
+          if (player.position > Duration.zero && player.canReopen) {
+            player.retryWith(player.vidController.dataSource);
+          } else {
+            leaving(onRetry);
+          }
+        },
+        onMirror: (mirror) => leaving(() => onMirror(mirror)),
+      ),
+      _ => null,
+    };
     // Back, system or chevron, goes up one level: panel, fullscreen, page. A
     // desktop window is fullscreen by its shape, there back leaves the page.
     return PopScope(
@@ -461,6 +518,8 @@ class _MobileWatchLoaded extends HookConsumerWidget {
                 autoRotate: screen.autoRotate,
                 onToggleAutoRotate: screen.onToggleAutoRotate,
                 rotationNotice: screen.notice,
+                actions: ways,
+                loadingCanvas: loadingCanvas,
               )
             // No page app bar: the canvas' own top row is the header.
             : WatchPageFrame(
@@ -490,6 +549,8 @@ class _MobileWatchLoaded extends HookConsumerWidget {
                     autoRotate: screen.autoRotate,
                     onToggleAutoRotate: screen.onToggleAutoRotate,
                     rotationNotice: screen.notice,
+                    actions: ways,
+                    loadingCanvas: loadingCanvas,
                   ),
                 ),
                 body: (part) => _PullFade(
@@ -500,6 +561,9 @@ class _MobileWatchLoaded extends HookConsumerWidget {
                       param: param,
                       epProvider: epProvider,
                       part: part,
+                      activeStatus: failure == null
+                          ? null
+                          : EpisodeTileStatus.failed,
                     ),
                   ),
                 ),

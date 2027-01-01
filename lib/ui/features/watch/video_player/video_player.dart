@@ -18,7 +18,11 @@ import 'package:miru_alpha/ui/features/watch/video_player/widget/resolved_playba
 import 'package:miru_alpha/provider/watch/video_player_provider.dart';
 import 'package:miru_alpha/ui/features/watch/video_player/widget/player_seek_burst.dart';
 import 'package:miru_alpha/ui/features/watch/video_player/widget/resume_offer.dart';
+import 'package:miru_alpha/ui/features/watch/widget/watch_stage.dart';
+import 'package:miru_alpha/ui/features/watch/widget/watch_stage_canvas.dart';
 import 'package:miru_alpha/utils/core/device_util.dart';
+import 'package:miru_alpha/utils/watch/episode_story.dart';
+import 'package:miru_alpha/utils/watch/watch_failure.dart';
 import 'package:miru_alpha/utils/store/miru_settings.dart';
 import 'package:miru_alpha/miru_core/proto/generate/proto/extension_model.pb.dart'
     as pb_extension;
@@ -33,9 +37,12 @@ class MiruVideoPlayer extends HookConsumerWidget {
     required this.meta,
     required this.epProvider,
     required this.hasOriented,
+    this.stageKey,
+    this.actions,
   }) : value = null,
        torrent = null,
        mediaUrl = null,
+       mirrorUrl = null,
        v2watch = null;
 
   const MiruVideoPlayer({
@@ -48,7 +55,13 @@ class MiruVideoPlayer extends HookConsumerWidget {
     required this.mediaUrl,
     this.torrent,
     this.v2watch,
+    this.mirrorUrl,
+    this.stageKey,
+    this.actions,
   }) : localPath = null;
+
+  final GlobalKey? stageKey;
+  final WatchActions? actions;
 
   final ExtensionBangumiWatch? value;
   final String name;
@@ -59,6 +72,9 @@ class MiruVideoPlayer extends HookConsumerWidget {
   final ExtensionBangumiWatchTorrent? torrent;
   final String? localPath;
   final pb_extension.ExtensionWatch? v2watch;
+
+  /// The mirror [value] came from.
+  final String? mirrorUrl;
   @override
   Widget build(context, WidgetRef ref) {
     final screenRatio = MediaQuery.of(context).size;
@@ -71,10 +87,26 @@ class MiruVideoPlayer extends HookConsumerWidget {
       resolveUrl,
       value?.headers ?? const {},
     );
-    // The resolve takes one manifest fetch (~300ms): keep the canvas black
-    // instead of opening the master playlist.
     if (resolveUrl != null && resolved == null) {
-      return const SizedBox.expand(child: ColoredBox(color: Colors.black));
+      return WatchStageWindow(
+        epProvider: epProvider,
+        onClose: () => context.pop(),
+        stage: WatchStage(
+          key: stageKey,
+          meta: meta,
+          episode: ref.watch(
+            epProvider.select(
+              (e) => episodeLineAt(
+                e.epGroup[e.selectedGroupIndex].urls,
+                e.selectedEpisodeIndex,
+              ),
+            ),
+          ),
+          step: .source,
+          mirrors: otherMirrors(v2watch, mirrorUrl),
+          actions: actions ?? (onRetry: null, onMirror: null),
+        ),
+      );
     }
     final vidProvider = videoPlayerProvider(
       resolved?.playbackUrl ?? value?.url,
@@ -93,6 +125,7 @@ class MiruVideoPlayer extends HookConsumerWidget {
         () => notifier.setSession(
           subtitlesRaw: value?.subtitles,
           v2watch: v2watch,
+          mirrorUrl: mirrorUrl,
         ),
       );
       return null;
@@ -186,6 +219,8 @@ class MiruVideoPlayer extends HookConsumerWidget {
                 hasOriented: hasOriented,
                 meta: meta,
                 name: name,
+                stageKey: stageKey,
+                actions: actions,
               ),
             );
           },
@@ -246,7 +281,11 @@ class _VideoPlayer extends StatefulHookConsumerWidget {
     required this.hasOriented,
     required this.meta,
     required this.name,
+    this.stageKey,
+    this.actions,
   });
+  final GlobalKey? stageKey;
+  final WatchActions? actions;
   final VideoPlayerNotifierProvider vidPr;
   final EpisodeNotifierProvider epProvider;
   final bool hasOriented;
@@ -323,6 +362,9 @@ class _VideoPlayerState extends ConsumerState<_VideoPlayer> {
         vidPr: widget.vidPr,
         epProvider: widget.epProvider,
         onClose: close,
+        meta: widget.meta,
+        stageKey: widget.stageKey,
+        actions: widget.actions,
       );
     }
     return KeyboardListener(

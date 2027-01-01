@@ -1,20 +1,7 @@
-/// Mirrors test/ui/features/watch/watch_loading_error_states_test.dart states
-/// for the catalog.
-///
-/// Skipped states (behaviour / interaction audits with no distinct visuals):
-/// - skipped: 'slow-bridge hint appears after 3 seconds' — folded into the
-///   portrait loading use-case: the hint appears live after 3s on canvas.
-/// - skipped: 'disabled viewport shells are not tappable controls' — same
-///   render as the portrait loading use-case; interaction assertion only.
-/// - skipped: 'error details dialog shows the dump and copy' — interactive:
-///   tap the card's 'Error details' ghost button in the catalog.
-/// - skipped: 'Retry Connection uses the smaller size' — same render as the
-///   extension-failure use-case; size assertion only.
-/// - skipped: 'watch error taxonomy' group — pure unit tests, no widgets.
-/// - skipped: 'retry re-requests the same url and clears the error' —
-///   behaviour; the Retry button is live in the catalog use-case.
-
+/// Loading and failing: the stage on every layout, and the rows below it.
 library;
+
+import 'dart:async';
 
 import 'package:forui/forui.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
@@ -24,17 +11,18 @@ import 'package:miru_alpha/miru_core/proto/generate/proto/extension_model.pb.dar
 import 'package:miru_alpha/model/extension_meta_data.dart';
 import 'package:miru_alpha/model/index.dart';
 import 'package:miru_alpha/provider/download_provider.dart';
-import 'package:miru_alpha/provider/extension_provider.dart';
 import 'package:miru_alpha/provider/home/favorite_page_provider.dart';
 import 'package:miru_alpha/provider/home/history_page_provider.dart';
 import 'package:miru_alpha/provider/watch/epidsode_provider.dart';
 import 'package:miru_alpha/provider/watch/video_player_provider.dart';
 import 'package:miru_alpha/ui/features/detail/widget/episode/mobile_detail_tile.dart';
-import 'package:miru_alpha/ui/features/watch/widget/watch_error_state.dart';
 import 'package:miru_alpha/ui/features/watch/widget/watch_header_section.dart';
-import 'package:miru_alpha/ui/features/watch/widget/watch_loading_state.dart';
+import 'package:miru_alpha/ui/features/watch/widget/watch_stage.dart';
+import 'package:miru_alpha/ui/features/watch/widget/watch_stage_canvas.dart';
 import 'package:miru_alpha/ui/features/watch/widget/watch_video_viewport.dart';
 import 'package:miru_alpha/utils/router/page_entry.dart';
+import 'package:miru_alpha/utils/theme/theme.dart';
+import 'package:miru_alpha/utils/watch/watch_failure.dart';
 // ignore: depend_on_referenced_packages
 import 'package:video_player/video_player.dart';
 import 'package:widgetbook/widgetbook.dart';
@@ -46,120 +34,30 @@ const _url = 'https://example.com/daemons';
 /// The mirrored-from-tests components of the loading / error states test.
 List<WidgetbookComponent> buildLoadingErrorStateComponents() => [
   WidgetbookComponent(
-    name: 'WatchLoadingState',
+    name: 'WatchStage',
     useCases: [
-      WidgetbookUseCase(
-        name: 'Portrait · resolving Ep 1 (slow hint after 3s)',
-        builder: (context) => PhoneFrame(
-          rail: false,
-          child: _Scope(
-            create: () => ProviderContainer(
-              overrides: [
-                downloadProvider.overrideWith(_FakeDownloads.new),
-                historyPageProvider.overrideWith(_FakeHistory.new),
-              ],
-            ),
-            child: WatchLoadingState(
-              param: _param(),
-              epProvider: episodeProvider(_param()),
-              onBack: () {},
-            ),
+      // the whole way, on a loop; Retry starts it over
+      for (final flow in _Flow.values)
+        for (final layout in _Layout.values)
+          WidgetbookUseCase(
+            name: '${layout.name} · ${flow.label}',
+            builder: (_) {
+              final demo = _FlowDemo(flow: flow, layout: layout);
+              return switch (layout) {
+                .phone => PhoneFrame(rail: false, forceDark: true, child: demo),
+                .landscape => _Canvas(
+                  size: const Size(915, 412),
+                  touch: true,
+                  child: demo,
+                ),
+                .desktop => _Canvas(
+                  size: const Size(1280, 720),
+                  touch: false,
+                  child: demo,
+                ),
+              };
+            },
           ),
-        ),
-      ),
-      WidgetbookUseCase(
-        name: 'Landscape-short 1000x520 · fullscreen loading viewport',
-        builder: (context) => _Canvas(
-          size: const Size(1000, 520),
-          child: _Scope(
-            create: () => ProviderContainer(
-              overrides: [
-                downloadProvider.overrideWith(_FakeDownloads.new),
-                historyPageProvider.overrideWith(_FakeHistory.new),
-              ],
-            ),
-            child: WatchLoadingState(
-              param: _param(),
-              epProvider: episodeProvider(_param()),
-              onBack: () {},
-            ),
-          ),
-        ),
-      ),
-    ],
-  ),
-  WidgetbookComponent(
-    name: 'WatchErrorState',
-    useCases: [
-      WidgetbookUseCase(
-        name: 'Portrait · extension failure (no mirrors)',
-        builder: (context) => PhoneFrame(
-          rail: false,
-          child: _Scope(
-            create: () => ProviderContainer(
-              overrides: [
-                downloadProvider.overrideWith(_FakeDownloads.new),
-                historyPageProvider.overrideWith(_FakeHistory.new),
-              ],
-            ),
-            child: WatchErrorState(
-              param: _param(),
-              epProvider: episodeProvider(_param()),
-              error: Exception('HLS decrypt timeout after 8.2s'),
-              trace: StackTrace.current,
-              onBack: () {},
-              onRetry: () {},
-              onSelectMirror: (_) {},
-            ),
-          ),
-        ),
-      ),
-      WidgetbookUseCase(
-        name: 'Portrait · mirror failure (Switch Mirror)',
-        builder: (context) => PhoneFrame(
-          rail: false,
-          child: _Scope(
-            create: () => ProviderContainer(
-              overrides: [
-                downloadProvider.overrideWith(_FakeDownloads.new),
-                historyPageProvider.overrideWith(_FakeHistory.new),
-              ],
-            ),
-            child: WatchErrorState(
-              param: _param(),
-              epProvider: episodeProvider(_param()),
-              error: WatchMirrorException(_v2watch(), Exception('gateway 504')),
-              trace: StackTrace.current,
-              onBack: () {},
-              onRetry: () {},
-              onSelectMirror: (_) {},
-            ),
-          ),
-        ),
-      ),
-      WidgetbookUseCase(
-        name: 'Landscape-short 1000x520 · mirror failure fullscreen',
-        builder: (context) => _Canvas(
-          size: const Size(1000, 520),
-          child: _Scope(
-            create: () => ProviderContainer(
-              overrides: [
-                downloadProvider.overrideWith(_FakeDownloads.new),
-                historyPageProvider.overrideWith(_FakeHistory.new),
-              ],
-            ),
-            child: WatchErrorState(
-              param: _param(),
-              epProvider: episodeProvider(_param()),
-              error: WatchMirrorException(_v2watch(), Exception('gateway')),
-              trace: StackTrace.current,
-              onBack: () {},
-              onRetry: () {},
-              onSelectMirror: (_) {},
-            ),
-          ),
-        ),
-      ),
     ],
   ),
   WidgetbookComponent(
@@ -292,6 +190,157 @@ List<WidgetbookComponent> buildLoadingErrorStateComponents() => [
   ),
 ];
 
+enum _Layout { phone, landscape, desktop }
+
+/// How it ends, with the servers the source came with.
+enum _Flow {
+  plays('plays'),
+  extensionFails('extension fails'),
+  sourceFails('source fails'),
+  slow('slow source');
+
+  const _Flow(this.label);
+
+  final String label;
+
+  static const _said = 'media open error, invalid or unsupported media';
+
+  WatchFailure? get failure => switch (this) {
+    extensionFails => const WatchFailure(
+      .extension,
+      message: 'ReferenceError: unpack is not defined',
+      trace: '  at watch (example.a.js:16:24(16))',
+    ),
+    sourceFails => const WatchFailure(
+      .video,
+      message: _said,
+      host: 'cdn.example.com',
+      answer: '403 Forbidden',
+    ),
+    _ => null,
+  };
+}
+
+class _FlowDemo extends StatefulWidget {
+  const _FlowDemo({required this.flow, required this.layout});
+
+  final _Flow flow;
+  final _Layout layout;
+
+  @override
+  State<_FlowDemo> createState() => _FlowDemoState();
+}
+
+class _FlowDemoState extends State<_FlowDemo> {
+  /// 0 extension, 1 source, 2 the end
+  int _at = 0;
+  Timer? _timer;
+
+  @override
+  void initState() {
+    super.initState();
+    _next();
+  }
+
+  @override
+  void dispose() {
+    _timer?.cancel();
+    super.dispose();
+  }
+
+  void _next() {
+    final wait = switch ((_at, widget.flow)) {
+      (0, _) => 2,
+      (1, _Flow.slow) => 14,
+      (1, _) => 2,
+      _ => 5,
+    };
+    _timer = Timer(Duration(seconds: wait), () {
+      if (!mounted) return;
+      final skip = _at == 0 && widget.flow == .extensionFails;
+      _go(skip ? 2 : (_at + 1) % 3);
+    });
+  }
+
+  void _go(int at) {
+    _timer?.cancel();
+    setState(() => _at = at);
+    _next();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final failure = _at == 2 ? widget.flow.failure : null;
+    final plays = _at == 2 && failure == null;
+    final stage = WatchStage(
+      meta: _meta(),
+      episode: 'Episode 1 · Asa and Yuru',
+      step: _at == 0 ? .extension : .source,
+      failure: failure,
+      // known once the extension answered
+      mirrors: _at == 0 || widget.flow == .extensionFails
+          ? const []
+          : otherMirrors(_v2watch(), null),
+      actions: (onRetry: () => _go(0), onMirror: (_) => _go(0)),
+    );
+    final param = _param();
+    final page = switch (widget.layout) {
+      .desktop => WatchStageWindow(
+        stage: stage,
+        epProvider: episodeProvider(param),
+        onClose: () {},
+      ),
+      _ => WatchPendingPage(
+        param: param,
+        epProvider: episodeProvider(param),
+        stage: stage,
+        fullscreen: widget.layout == .landscape,
+        onBack: () {},
+      ),
+    };
+    return _Scope(
+      create: () => ProviderContainer(
+        overrides: [
+          downloadProvider.overrideWith(_FakeDownloads.new),
+          historyPageProvider.overrideWith(_FakeHistory.new),
+          favoritePageProvider.overrideWith(_FakeFavorites.new),
+        ],
+      ),
+      child: Stack(
+        fit: StackFit.expand,
+        children: [
+          page,
+          // the picture, where the player takes over
+          Align(
+            alignment: Alignment.topCenter,
+            child: IgnorePointer(
+              child: AnimatedOpacity(
+                opacity: plays ? 1 : 0,
+                duration: const Duration(milliseconds: 250),
+                child: AspectRatio(
+                  aspectRatio: widget.layout == .phone
+                      ? 16 / 9
+                      : widget.layout == .landscape
+                      ? 915 / 412
+                      : 1280 / 720,
+                  child: const ColoredBox(
+                    color: Color(0xFF31507A),
+                    child: Icon(
+                      FLucideIcons.play,
+                      size: 48,
+                      color: Color(0xFFFFFFFF),
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
 Detail _detail() => Detail(
   title: 'Daemons',
   detailUrl: _url,
@@ -302,20 +351,30 @@ Detail _detail() => Detail(
 /// A phone-sized canvas with an explicit size — the landscape stand-in for
 /// [PhoneFrame] (mirrors the tests' setSurfaceSize shapes).
 class _Canvas extends StatelessWidget {
-  const _Canvas({required this.size, required this.child});
+  const _Canvas({required this.size, required this.touch, required this.child});
 
   final Size size;
+
+  /// A finger's sizes, or a mouse's: the catalog's own theme is neither's.
+  final bool touch;
   final Widget child;
 
   @override
   Widget build(BuildContext context) {
+    final platform = PhoneFrame.platformTheme(context, forceDark: true);
+    final theme = touch ? platform.touch : platform.desktop;
+    // the app's own switch between the two
+    ThemeUtils.mobilePreviewWidth = touch ? size.width : null;
     return Center(
       child: SizedBox(
         width: size.width,
         height: size.height,
-        child: ColoredBox(
-          color: context.theme.colors.background,
-          child: ClipRect(child: child),
+        child: FTheme(
+          data: theme,
+          child: ColoredBox(
+            color: theme.colors.background,
+            child: ClipRect(child: child),
+          ),
         ),
       ),
     );

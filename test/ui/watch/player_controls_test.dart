@@ -1,3 +1,5 @@
+import 'dart:io';
+
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:forui/forui.dart';
@@ -21,8 +23,10 @@ import 'package:miru_alpha/ui/features/watch/video_player/widget/player_seek_bur
 import 'package:miru_alpha/ui/features/watch/video_player/widget/player_theme.dart';
 import 'package:miru_alpha/ui/features/watch/video_player/widget/side_settings_menu.dart';
 import 'package:miru_alpha/ui/features/watch/widget/watch_content_body.dart';
-import 'package:miru_alpha/ui/features/watch/widget/watch_error_viewport.dart';
 import 'package:miru_alpha/ui/features/watch/widget/watch_header_section.dart';
+import 'package:miru_alpha/ui/features/watch/widget/watch_stage.dart';
+import 'package:miru_alpha/ui/features/watch/widget/watch_stage_canvas.dart';
+import 'package:miru_alpha/utils/watch/watch_failure.dart';
 import 'package:miru_alpha/ui/features/watch/widget/watch_video_viewport.dart';
 import 'package:miru_alpha/utils/core/episode_label.dart';
 import 'package:miru_alpha/utils/core/i18n.dart';
@@ -57,6 +61,27 @@ class _Player extends VideoPlayerNotifier {
 
   @override
   void playOrPause() => state = state.copyWith(isPlaying: !state.isPlaying);
+
+  void fail(String error) => state = state.copyWith(playerError: error);
+}
+
+/// Plays a download that is not there.
+class _GonePlayer extends _Player {
+  @override
+  VideoPlayerTickState build(
+    String? mediaUrl, {
+    List<pb.ExtensionBangumiWatchSubtitle>? subtitlesRaw,
+    Map<String, String>? headers,
+    Size? initialRatio,
+    ExtensionBangumiWatchTorrent? torrent,
+    String? localPath,
+    pb.ExtensionWatch? v2watch,
+    Map<String, String> qualityMap = const {},
+  }) {
+    final state = super.build(mediaUrl);
+    vidController = VideoPlayerController.file(File('/nowhere/e1.mp4'));
+    return state;
+  }
 }
 
 class _Downloads extends DownloadNotifier {
@@ -127,13 +152,14 @@ Future<ProviderContainer> _pump(
   Widget child, {
   Size size = const Size(915, 412),
   EdgeInsets padding = EdgeInsets.zero,
+  _Player Function() player = _Player.new,
 }) async {
   tester.view.devicePixelRatio = 1;
   tester.view.physicalSize = size;
   addTearDown(tester.view.reset);
   final container = ProviderContainer(
     overrides: [
-      _vid.overrideWith(_Player.new),
+      _vid.overrideWith(player),
       downloadProvider.overrideWith(_Downloads.new),
       historyPageProvider.overrideWith(_History.new),
       favoritePageProvider.overrideWith(_Favorites.new),
@@ -416,12 +442,22 @@ void main() {
       var backs = 0;
       await _pump(
         tester,
-        WatchErrorViewport(
+        WatchStageCanvas(
           title: 'Show',
+          episodeName: 'Episode 1',
           onBack: () => backs++,
-          onRetry: () {},
-          mirrors: [pb.ExtensionMirror(name: 'A', url: 'https://x/a')],
-          detailText: '403',
+          stage: WatchStage(
+            meta: _meta,
+            episode: 'Episode 1',
+            step: .source,
+            mirrors: [
+              pb.ExtensionMirrorGroup(
+                mirrors: [pb.ExtensionMirror(name: 'A', url: 'https://x/a')],
+              ),
+            ],
+            failure: const WatchFailure(.video, message: '403'),
+            actions: (onRetry: () {}, onMirror: (_) {}),
+          ),
         ),
         size: Size(width, width * 9 / 16),
       );
@@ -465,13 +501,90 @@ void main() {
     player.openSettings(0);
     await tester.pump(const Duration(milliseconds: 400));
     final chrome = tester.widget<AnimatedOpacity>(
-      find.byType(AnimatedOpacity).first,
+      find
+          .ancestor(
+            of: find.byType(MobileLandscapeControls),
+            matching: find.byType(AnimatedOpacity),
+          )
+          .first,
     );
     expect(chrome.opacity, 0);
     await tester.tapAt(const Offset(200, 200));
     await tester.pump();
     expect(c.read(_vid).showSettings, isFalse);
     await tester.pump(const Duration(seconds: 4));
+  });
+
+  testWidgets('loading picture until the video moves; an error fits, with a '
+      'way back', (tester) async {
+    var closed = 0;
+    final c = await _pump(
+      tester,
+      Align(
+        alignment: Alignment.topLeft,
+        child: SizedBox(
+          // phone height; wider, the test font is
+          width: 640,
+          height: 202,
+          child: WatchVideoViewport(
+            vidPr: _vid,
+            epProvider: _ep,
+            meta: _meta,
+            title: 'Show',
+            episodeName: 'Episode 1',
+            videoType: '',
+            fullscreen: false,
+            onToggleFullscreen: () {},
+            onClose: () => closed++,
+          ),
+        ),
+      ),
+    );
+    final player = c.read(_vid.notifier) as _Player;
+    expect(find.byType(WatchStage), findsOneWidget);
+
+    player.fail('invalid or unsupported media');
+    await tester.pump(const Duration(milliseconds: 300));
+    expect(tester.takeException(), isNull);
+    expect(find.text('common.retry'), findsOneWidget);
+    await tester.tapAt(const Offset(24, 24));
+    await tester.pump(const Duration(milliseconds: 400));
+    expect(closed, 1);
+
+    player.clearPlayerError();
+    player.seek(const Duration(seconds: 1));
+    await tester.pump(const Duration(milliseconds: 300));
+    await tester.pump(const Duration(milliseconds: 300));
+    expect(find.byType(WatchStage), findsNothing);
+  });
+
+  testWidgets('a download that is gone is streamed, no error shown', (
+    tester,
+  ) async {
+    var streamed = 0;
+    final c = await _pump(
+      tester,
+      WatchVideoViewport(
+        vidPr: _vid,
+        epProvider: _ep,
+        meta: _meta,
+        title: 'Show',
+        episodeName: 'Episode 1',
+        videoType: '',
+        fullscreen: false,
+        onToggleFullscreen: () {},
+        onClose: () {},
+        actions: (onRetry: () => streamed++, onMirror: (_) {}),
+      ),
+      player: _GonePlayer.new,
+    );
+    (c.read(_vid.notifier) as _Player).fail('no such file');
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 400));
+    expect(streamed, 1);
+    expect(find.byIcon(FLucideIcons.circleAlert), findsNothing);
+    expect(find.text('common.retry'), findsNothing);
+    await tester.pumpWidget(const SizedBox());
   });
 
   testWidgets('landscape: subtitles open without a track, tabs switch', (
@@ -489,6 +602,7 @@ void main() {
         fullscreen: true,
         onToggleFullscreen: () {},
         onClose: () {},
+        surface: const SizedBox(),
       ),
     );
     c.read(_vid.notifier).setShowControls(true);

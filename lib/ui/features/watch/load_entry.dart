@@ -2,6 +2,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:flutter_hooks/flutter_hooks.dart';
 import 'package:miru_alpha/provider/extension_provider.dart';
 import 'package:miru_alpha/utils/core/i18n.dart';
+import 'package:miru_alpha/utils/watch/episode_story.dart';
 import 'package:forui/forui.dart';
 import 'package:flutter/services.dart';
 import 'package:go_router/go_router.dart';
@@ -11,6 +12,9 @@ import 'package:miru_alpha/ui/features/watch/novel_reader/novel_reader.dart';
 import 'package:miru_alpha/ui/features/watch/video_player/video_player.dart';
 import 'package:miru_alpha/ui/features/watch/video_player/widget/player_window.dart';
 import 'package:miru_alpha/ui/features/watch/widget/title_link.dart';
+import 'package:miru_alpha/ui/features/watch/widget/watch_stage.dart';
+import 'package:miru_alpha/ui/features/watch/widget/watch_stage_canvas.dart';
+import 'package:miru_alpha/utils/watch/watch_failure.dart';
 import 'package:miru_alpha/provider/application_controller_provider.dart';
 import 'package:miru_alpha/model/index.dart';
 import 'package:miru_alpha/model/watch_result.dart';
@@ -36,6 +40,9 @@ class _WatchLoadEntryState extends ConsumerState<WatchLoadEntry> {
   late double maxWidth;
   late EpisodeNotifierProvider _epProvider;
   bool _hasOriented = false;
+
+  /// One loading view from the extension to the player: its line slides on.
+  final _stageKey = GlobalKey();
 
   /// Captured while mounted so [dispose] can end the reader session without
   /// touching `ref` (a ref read in dispose throws). The notifier is kept
@@ -112,6 +119,13 @@ class _WatchLoadEntryState extends ConsumerState<WatchLoadEntry> {
         .urls[epNotifier.selectedEpisodeIndex]
         .url;
     final meta = widget.param.meta;
+    // Another server than the extension's first, for this episode only.
+    final mirror = useState<({String url, String mirror})?>(null);
+    final mirrorUrl = mirror.value?.url == url ? mirror.value?.mirror : null;
+    final WatchActions actions = (
+      onRetry: ref.read(watchSessionProvider.notifier).retry,
+      onMirror: (to) => mirror.value = (url: url, mirror: to),
+    );
     // Session injection: the single watch session loads on entry and on
     // every episode change — the family re-key it replaces.
     useEffect(() {
@@ -121,10 +135,11 @@ class _WatchLoadEntryState extends ConsumerState<WatchLoadEntry> {
           watchUrl: url,
           detailUrl: widget.param.detailUrl,
           meta: meta,
+          mirrorUrl: mirrorUrl,
         ),
       );
       return null;
-    }, [url]);
+    }, [url, mirrorUrl]);
     return Consumer(
       builder: (context, ref, child) {
         final snapshot = ref.watch(watchSessionProvider);
@@ -133,6 +148,22 @@ class _WatchLoadEntryState extends ConsumerState<WatchLoadEntry> {
           final session = ref.read(watchSessionProvider.notifier);
           _manga = (result: result, url: session.loadedUrl);
         }
+        final video = widget.param.type == ExtensionType.bangumi;
+        Widget stage({WatchFailure? failure}) => WatchStageWindow(
+          epProvider: _epProvider,
+          onClose: () => context.pop(),
+          stage: WatchStage(
+            key: _stageKey,
+            meta: meta,
+            episode: episodeLineAt(
+              epNotifier.epGroup[epNotifier.selectedGroupIndex].urls,
+              epNotifier.selectedEpisodeIndex,
+            ),
+            step: .extension,
+            failure: failure,
+            actions: actions,
+          ),
+        );
         return FTheme(
           data: ref.watch(applicationControllerProvider).themeData,
           child: snapshot.when(
@@ -149,6 +180,8 @@ class _WatchLoadEntryState extends ConsumerState<WatchLoadEntry> {
                       epProvider: _epProvider,
                       hasOriented: _hasOriented,
                       localPath: downloadData.savePath,
+                      stageKey: _stageKey,
+                      actions: actions,
                     );
                   default:
                     return MiruNovelReader.local(
@@ -175,6 +208,9 @@ class _WatchLoadEntryState extends ConsumerState<WatchLoadEntry> {
                     epProvider: _epProvider,
                     torrent: watch_data.torrentOf(data),
                     v2watch: value.v2watch,
+                    mirrorUrl: value.mirrorUrl,
+                    stageKey: _stageKey,
+                    actions: actions,
                   );
                 default:
                   final data = watch_data.toNovelWatch(
@@ -190,33 +226,39 @@ class _WatchLoadEntryState extends ConsumerState<WatchLoadEntry> {
                   );
               }
             },
-            error: (error, trace) => FScaffold(
-              header: FHeader.nested(
-                // opened from history: other chapters are found there
-                title: TitleLink(
-                  onPress: widget.param.detailUrl.isEmpty
-                      ? null
-                      : () => openTitleDetail(
-                          context,
-                          meta: meta,
-                          url: widget.param.detailUrl,
+            error: (error, trace) => video
+                ? stage(failure: WatchFailure.of(error))
+                : FScaffold(
+                    header: FHeader.nested(
+                      // opened from history: other chapters are found there
+                      title: TitleLink(
+                        onPress: widget.param.detailUrl.isEmpty
+                            ? null
+                            : () => openTitleDetail(
+                                context,
+                                meta: meta,
+                                url: widget.param.detailUrl,
+                              ),
+                        child: Text(
+                          widget.param.name,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
                         ),
-                  child: Text(
-                    widget.param.name,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
+                      ),
+                      prefixes: [
+                        FHeaderAction.back(onPress: () => context.pop()),
+                      ],
+                    ),
+                    child: Center(
+                      child: ErrorDisplay.grpc(err: error, stack: trace),
+                    ),
                   ),
-                ),
-                prefixes: [FHeaderAction.back(onPress: () => context.pop())],
-              ),
-              child: Center(
-                child: ErrorDisplay.grpc(err: error, stack: trace),
-              ),
-            ),
-            loading: () => switch (_manga) {
-              final manga? => _mangaReader(manga, url),
-              null => const Center(child: FCircularProgress()),
-            },
+            loading: () => video
+                ? stage()
+                : switch (_manga) {
+                    final manga? => _mangaReader(manga, url),
+                    null => const Center(child: FCircularProgress()),
+                  },
           ),
         );
       },

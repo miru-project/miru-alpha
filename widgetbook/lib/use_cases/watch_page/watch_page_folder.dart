@@ -3,9 +3,7 @@ import 'package:widgetbook/widgetbook.dart';
 import 'mobile_landscape_controls.dart';
 import 'player_seek_burst.dart';
 import 'seek_bar_scrub.dart';
-import 'watch_error_layout_matrix.dart';
 import 'watch_loading_error_states.dart';
-import 'watch_loading_rotor.dart';
 import 'watch_mobile_page.dart';
 
 /// The 'Watch (mirrored)' folder: every widget-test state of
@@ -20,8 +18,6 @@ WidgetbookFolder buildWatchMirroredFolder() => WidgetbookFolder(
   children: _mergeByName([
     ...buildMobilePageComponents(),
     ...buildLoadingErrorStateComponents(),
-    ...buildErrorLayoutMatrixComponents(),
-    ...buildLoadingRotorComponents(),
     ...buildPlayerSeekBurstComponents(),
     ...buildSeekBarScrubComponents(),
     ...buildMobileLandscapeControlsComponents(),
