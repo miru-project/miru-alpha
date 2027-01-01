@@ -28,8 +28,8 @@ void main() {
 
   test('light mode gets the light ramp', () {
     final colors = ThemeUtils.composeColors('neutral', 'none', true);
-    expect(colors.download.warning, const Color(0xFFB45309));
-    expect(colors.download.completed, const Color(0xFF15803D));
+    expect(colors.download.warning, const Color(0xFF92400E));
+    expect(colors.download.completed, const Color(0xFF166534));
   });
 
   test('a bare FColors without the extension falls back, not throws', () {

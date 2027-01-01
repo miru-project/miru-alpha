@@ -15,14 +15,20 @@ String extensionTypeLabel(ExtensionType type) => switch (type) {
   ExtensionType.all => 'common.all'.i18n,
 };
 
-/// Semantic label tint for a media-type badge — the store card's twin of the
-/// directory card's accent (video sky, manga emerald, novel purple).
-Color? extensionTypeAccent(ExtensionType type) => switch (type) {
-  ExtensionType.bangumi => const Color(0xFF7DD3FC),
-  ExtensionType.manga => const Color(0xFF6EE7B7),
-  ExtensionType.fikushon => const Color(0xFFD8B4FE),
-  ExtensionType.all => null,
-};
+/// Label tint of a media-type badge (video sky, manga emerald, novel purple);
+/// 4.5:1 on the card in light and dark.
+Color? extensionTypeAccent(ExtensionType type, Brightness brightness) {
+  final dark = brightness == Brightness.dark;
+  return switch (type) {
+    ExtensionType.bangumi =>
+      dark ? const Color(0xFF7DD3FC) : const Color(0xFF0369A1),
+    ExtensionType.manga =>
+      dark ? const Color(0xFF6EE7B7) : const Color(0xFF046C4E),
+    ExtensionType.fikushon =>
+      dark ? const Color(0xFFD8B4FE) : const Color(0xFF7E22CE),
+    ExtensionType.all => null,
+  };
+}
 
 IconData _extensionTypeGlyph(ExtensionType type) => switch (type) {
   ExtensionType.bangumi => FLucideIcons.clapperboard,
@@ -120,7 +126,7 @@ class ExtensionStoreCard extends StatelessWidget {
         SmallBadge(
           label: extensionTypeLabel(data.type),
           variant: .outline,
-          labelColor: extensionTypeAccent(data.type),
+          labelColor: extensionTypeAccent(data.type, colors.brightness),
         ),
         if (data.nsfw) ...[
           const SizedBox(width: 4),
@@ -159,11 +165,7 @@ class ExtensionStoreCard extends StatelessWidget {
           ? data.description!
           : _bodyFallback(data),
       style: typography.body.sm.copyWith(
-        color: broken
-            ? colors.destructive
-            : hasDescription
-            ? colors.mutedForeground
-            : colors.mutedForeground.withAlpha(140),
+        color: broken ? colors.destructive : colors.mutedForeground,
       ),
       maxLines: 1,
       overflow: TextOverflow.ellipsis,

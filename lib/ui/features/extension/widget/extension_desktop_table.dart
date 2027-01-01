@@ -300,7 +300,7 @@ class ExtensionDesktopTable extends StatelessWidget {
             SmallBadge(
               label: extensionTypeLabel(data.type),
               variant: .outline,
-              labelColor: extensionTypeAccent(data.type),
+              labelColor: extensionTypeAccent(data.type, colors.brightness),
             ),
             width: 84,
             alignment: Alignment.center,

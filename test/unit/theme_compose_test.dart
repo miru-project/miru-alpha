@@ -8,11 +8,12 @@ void main() {
     // Light background is subtly tinted towards the zinc border (not pure
     // white) so the base colour is perceptible on surfaces.
     expect(c.background.toARGB32(), 0xFFF2F2F3);
-    // tinted light: muted sits below the background (forui surface order),
-    // not the raw zinc muted 0xFFF4F4F5 that ended up lighter than the bg
-    expect(c.muted.toARGB32(), 0xFFEAEAEB);
+    // fills and lines are darkened against the page, not the raw zinc ones
+    // (ratios: theme_contrast_test)
+    final page = c.background.computeLuminance();
+    expect(c.muted.computeLuminance(), lessThan(page));
     expect(c.secondary, c.muted);
-    expect(c.border.toARGB32(), 0xFFE4E4E7); // zinc border
+    expect(c.border.computeLuminance(), lessThan(c.muted.computeLuminance()));
     expect(c.primary.toARGB32(), 0xFFC10007); // red primary (light)
     expect(c.primaryForeground.toARGB32(), 0xFFFEF2F2);
   });

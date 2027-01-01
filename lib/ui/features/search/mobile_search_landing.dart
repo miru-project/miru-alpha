@@ -211,7 +211,7 @@ class _SourceCard extends StatelessWidget {
       child: Container(
         padding: const EdgeInsets.all(11),
         decoration: BoxDecoration(
-          color: colors.background,
+          color: colors.card,
           borderRadius: BorderRadius.circular(12),
           border: Border.all(color: colors.border),
         ),

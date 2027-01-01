@@ -47,9 +47,9 @@ class DownloadStatusColors extends ThemeExtension<DownloadStatusColors> {
   factory DownloadStatusColors.forBrightness(Brightness brightness) =>
       brightness == Brightness.light
       ? const DownloadStatusColors(
-          warning: Color(0xFFB45309),
-          converting: Color(0xFFB45309),
-          completed: Color(0xFF15803D),
+          warning: Color(0xFF92400E),
+          converting: Color(0xFF92400E),
+          completed: Color(0xFF166534),
         )
       : const DownloadStatusColors(
           warning: Color(0xFFF59E0B),

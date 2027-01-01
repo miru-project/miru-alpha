@@ -56,15 +56,20 @@ class ThemeUtils {
     return (math.max(la, lb) + 0.05) / (math.min(la, lb) + 0.05);
   }
 
-  /// Darkens [fg] toward black in 5 % steps until it reaches [min]:1 on
-  /// [bg] (WCAG text floor).
+  /// Darkens [fg] toward black in 2 % steps until it reaches [min]:1 on
+  /// [bg] (4.5 = WCAG text floor).
   static Color _ensureContrast(Color fg, Color bg, [double min = 4.5]) {
     var c = fg;
-    for (var i = 0; i < 20 && _contrast(c, bg) < min; i++) {
-      c = Color.lerp(c, const Color(0xFF000000), 0.05)!;
+    for (var i = 0; i < 80 && _contrast(c, bg) < min; i++) {
+      c = Color.lerp(c, const Color(0xFF000000), 0.02)!;
     }
     return c;
   }
+
+  /// Light fills (chips, selected rows, skeletons, tracks) and lines on the
+  /// page. forui's own are 1.10 and 1.27 on white; the tint took them to 1.07
+  /// and 1.13, and cards to 1.00, so controls melted into the page.
+  static const double _lightFill = 1.22, _lightLine = 1.4;
 
   static int _blend(int from, int to, double t) {
     final a =
@@ -131,32 +136,31 @@ class ThemeUtils {
     final tintedBackground = applyTint
         ? _blend(baseColors_.background, baseColors_.border, t)
         : baseColors_.background;
+    // Cards keep a quarter of the tint: lighter than the page, so cards,
+    // fields, menus and dialogs lift off it.
     final tintedCard = applyTint
-        ? _blend(baseColors_.card, baseColors_.border, t)
+        ? _blend(baseColors_.card, baseColors_.border, t / 4)
         : baseColors_.card;
 
-    // The tint darkens background/card but not muted/secondary, which
-    // inverted forui's surface order (tabs indicator, skeletons, progress
-    // track ~1.0:1) and dropped mutedForeground / destructive under 4.5:1.
-    // Keep the raised surfaces below the tinted background and lift the two
-    // text colours back over the floor on the darkest surface they sit on.
-    final surface = applyTint
-        ? Color.lerp(
-            Color(tintedBackground),
-            Color(baseColors_.foreground),
-            0.035,
-          )!.toARGB32()
-        : baseColors_.muted;
-    final secondarySurface = applyTint ? surface : baseColors_.secondary;
-    final mutedForeground = applyTint
-        ? _ensureContrast(Color(baseColors_.mutedForeground), Color(surface))
+    // Measured against the page at any tint, or a strong tint hides them.
+    final page = Color(tintedBackground);
+    final fill = light
+        ? _ensureContrast(Color(baseColors_.secondary), page, _lightFill)
+        : Color(baseColors_.secondary);
+    final line = light
+        ? _ensureContrast(Color(baseColors_.border), page, _lightLine)
+        // White at 14 %, 1.4:1 like the light one (forui: 10 %, 1.26:1).
+        : Color(baseColors_.border).withAlpha(0x24);
+    // Text that also sits on a fill keeps 4.5:1 there.
+    final mutedForeground = light
+        ? _ensureContrast(Color(baseColors_.mutedForeground), fill)
         : Color(baseColors_.mutedForeground);
-    final destructive = applyTint
-        ? _ensureContrast(
-            Color(baseColors_.destructive),
-            Color(tintedBackground),
-          )
+    final destructive = light
+        ? _ensureContrast(Color(baseColors_.destructive), fill)
         : Color(baseColors_.destructive);
+    final error = light
+        ? _ensureContrast(Color(baseColors_.error), fill)
+        : Color(baseColors_.error);
 
     return FColors(
       brightness: light ? Brightness.light : Brightness.dark,
@@ -170,16 +174,16 @@ class ThemeUtils {
       primaryForeground: Color(
         primaryColors_?.primaryForeground ?? baseColors_.primaryForeground,
       ),
-      secondary: Color(secondarySurface),
+      secondary: fill,
       secondaryForeground: Color(baseColors_.secondaryForeground),
-      muted: Color(surface),
+      muted: fill,
       mutedForeground: mutedForeground,
       destructive: destructive,
       destructiveForeground: Color(baseColors_.destructiveForeground),
-      error: Color(baseColors_.error),
+      error: error,
       errorForeground: Color(baseColors_.errorForeground),
       card: Color(tintedCard),
-      border: Color(baseColors_.border),
+      border: line,
       // The downloads accents (warning/converting/completed) ride the
       // ThemeExtension — FColors has no amber/green rungs of its own.
       extensions: [

@@ -290,7 +290,7 @@ class OfflineEpisodeRow extends StatelessWidget {
             : (FLucideIcons.pause, colors.foreground),
       OfflineEpisodeState.queued => (
         FLucideIcons.clock,
-        colors.mutedForeground.withAlpha(160),
+        colors.mutedForeground,
       ),
       OfflineEpisodeState.expired => (FLucideIcons.refreshCw, colors.error),
     };

@@ -7,6 +7,7 @@ import 'package:miru_alpha/utils/core/i18n.dart';
 import 'package:miru_alpha/utils/router/page_entry.dart';
 import 'package:miru_alpha/ui/core/core/image_widget.dart';
 import 'package:miru_alpha/ui/features/extension/widget/text_cover.dart';
+import 'package:miru_alpha/utils/theme/download_colors.dart';
 
 /// Reference card for the mobile store list: 44px rounded icon, name with
 /// type/update/NSFW badges, a metadata line, an optional two-line
@@ -241,7 +242,9 @@ class _ExtensionAction extends StatelessWidget {
   final VoidCallback onUninstall;
 
   /// Same "healthy" green the search pills use for an up-to-date state.
-  static const _upToDate = Color(0xFF34D399);
+  static Color _upToDate(FColors colors) => colors.brightness == Brightness.dark
+      ? const Color(0xFF34D399)
+      : colors.download.completed;
 
   FButtonContentStyleDelta get _contentStyle => .delta(
     // 44dp meets the mobile touch minimum (44x44) without growing the card:
@@ -290,7 +293,7 @@ class _ExtensionAction extends StatelessWidget {
           child: Row(
             mainAxisSize: MainAxisSize.min,
             children: [
-              Icon(FLucideIcons.check, size: 14, color: _upToDate),
+              Icon(FLucideIcons.check, size: 14, color: _upToDate(colors)),
               const SizedBox(width: 4),
               Text('extension.installed'.i18n),
             ],

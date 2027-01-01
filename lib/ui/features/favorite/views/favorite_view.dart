@@ -635,6 +635,10 @@ class _FavoriteCard extends StatelessWidget {
                 ImageWidget(
                   imageUrl: imageUrl,
                   fit: BoxFit.cover,
+                  loadingChild: ColoredBox(
+                    color: colors.muted,
+                    child: const Center(child: FCircularProgress()),
+                  ),
                   errChild: FavoriteCoverFallback(title: title, type: type),
                 ),
                 Positioned.fill(
@@ -973,9 +977,8 @@ class FavoriteCoverFallback extends StatelessWidget {
           begin: Alignment.topLeft,
           end: Alignment.bottomRight,
           colors: [
-            colors.muted.withAlpha(55),
-            colors.muted.withAlpha(20),
-            colors.background,
+            colors.muted,
+            Color.lerp(colors.muted, colors.background, 0.5)!,
           ],
         ),
       ),

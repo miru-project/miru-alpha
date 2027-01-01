@@ -257,7 +257,8 @@ class _ResumeCard extends ConsumerWidget {
                               end: Alignment.topCenter,
                               colors: [
                                 colors.background.withAlpha(190),
-                                Colors.transparent,
+                                // not Colors.transparent: black, grey on light
+                                colors.background.withAlpha(0),
                               ],
                             ),
                           ),

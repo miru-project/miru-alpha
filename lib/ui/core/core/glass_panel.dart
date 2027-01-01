@@ -9,7 +9,7 @@ class GlassPanel extends StatelessWidget {
     required this.child,
     this.borderRadius = const BorderRadius.all(Radius.circular(16)),
     this.blurSigma = 24,
-    this.color = const Color(0x99121212),
+    this.color,
     this.borderColor,
     this.borderWidth = 1,
   });
@@ -17,7 +17,9 @@ class GlassPanel extends StatelessWidget {
   final Widget child;
   final BorderRadiusGeometry borderRadius;
   final double blurSigma;
-  final Color color;
+
+  /// Null: the theme's panel, dark glass or near-opaque card.
+  final Color? color;
   final Color? borderColor;
   final double borderWidth;
 
@@ -30,9 +32,13 @@ class GlassPanel extends StatelessWidget {
         filter: ImageFilter.blur(sigmaX: blurSigma, sigmaY: blurSigma),
         child: Container(
           decoration: BoxDecoration(
-            color: color,
+            color:
+                color ??
+                (theme.colors.brightness == Brightness.dark
+                    ? const Color(0x99121212)
+                    : theme.colors.card.withValues(alpha: 0.94)),
             border: Border.all(
-              color: borderColor ?? theme.colors.border.withAlpha(80),
+              color: borderColor ?? theme.colors.border,
               width: borderWidth,
             ),
             borderRadius: borderRadius,

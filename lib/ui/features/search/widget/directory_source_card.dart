@@ -8,6 +8,9 @@ import 'package:miru_alpha/ui/features/extension/widget/text_cover.dart';
 import 'package:miru_alpha/ui/core/widget/small_badge.dart';
 import 'package:miru_alpha/ui/features/search/widget/search_filter_controls.dart';
 import 'package:miru_alpha/utils/core/i18n.dart';
+import 'package:miru_alpha/domain/models/extension.dart' as domain;
+import 'package:miru_alpha/ui/features/extension/widget/extension_store_card.dart'
+    show extensionTypeAccent;
 
 /// Short media word for a source card's type badge.
 String directorySourceTypeLabel(ExtensionType type) => switch (type) {
@@ -17,15 +20,12 @@ String directorySourceTypeLabel(ExtensionType type) => switch (type) {
   ExtensionType.all => 'common.all'.i18n,
 };
 
-/// Semantic label tint for a media-type badge — one stable hue per type
-/// (video sky, manga emerald, novel purple) from the approved accent set, so
-/// badges read by colour at a glance on dark cards.
-Color? directorySourceTypeAccent(ExtensionType type) => switch (type) {
-  ExtensionType.bangumi => const Color(0xFF7DD3FC),
-  ExtensionType.manga => const Color(0xFF6EE7B7),
-  ExtensionType.fikushon => const Color(0xFFD8B4FE),
-  ExtensionType.all => null,
-};
+/// [extensionTypeAccent] for the search model's own type enum.
+Color? directorySourceTypeAccent(ExtensionType type, Brightness brightness) =>
+    extensionTypeAccent(
+      domain.ExtensionType.values.byName(type.name),
+      brightness,
+    );
 
 /// The search directory's source card (mock 3-row anatomy): monogram + name +
 /// type + visibility badge, then `vX · LANG`, then a 1-line description, with
@@ -141,7 +141,10 @@ class _DirectorySourceCardState extends State<DirectorySourceCard> {
                       SmallBadge(
                         label: directorySourceTypeLabel(meta.type),
                         variant: .outline,
-                        labelColor: directorySourceTypeAccent(meta.type),
+                        labelColor: directorySourceTypeAccent(
+                          meta.type,
+                          colors.brightness,
+                        ),
                       ),
                     ],
                   ),
@@ -266,9 +269,7 @@ class _DirAction extends StatelessWidget {
       child: Icon(
         icon,
         size: 15,
-        color: active
-            ? colors.foreground
-            : colors.mutedForeground.withValues(alpha: 0.55),
+        color: active ? colors.foreground : colors.mutedForeground,
       ),
     );
   }

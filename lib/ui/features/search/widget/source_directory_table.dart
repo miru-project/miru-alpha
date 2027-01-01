@@ -183,7 +183,10 @@ class SourceDirectoryTable extends StatelessWidget {
             SmallBadge(
               label: directorySourceTypeLabel(meta.type),
               variant: .outline,
-              labelColor: directorySourceTypeAccent(meta.type),
+              labelColor: directorySourceTypeAccent(
+                meta.type,
+                colors.brightness,
+              ),
             ),
             width: 90,
             alignment: Alignment.center,
@@ -217,7 +220,7 @@ class SourceDirectoryTable extends StatelessWidget {
                     size: 14,
                     color: row.pinned
                         ? colors.foreground
-                        : colors.mutedForeground.withValues(alpha: 0.55),
+                        : colors.mutedForeground,
                   ),
                 ),
                 FButton.icon(
@@ -232,7 +235,7 @@ class SourceDirectoryTable extends StatelessWidget {
                     size: 14,
                     color: row.hidden
                         ? colors.foreground
-                        : colors.mutedForeground.withValues(alpha: 0.55),
+                        : colors.mutedForeground,
                   ),
                 ),
               ],
