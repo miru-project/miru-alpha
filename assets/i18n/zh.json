@@ -149,6 +149,13 @@
       "invalid_url": "无效链接,需要.js文件"
     },
     "repo": {
+      "reset": {
+        "name": "恢复默认仓库",
+        "title": "恢复默认仓库？",
+        "remove": "将移除 {names}，只保留默认仓库。已安装的扩展不受影响。",
+        "restore": "将重新添加默认仓库。",
+        "failed": "恢复默认仓库失败"
+      },
       "management": "仓库管理",
       "add_repo": "添加仓库?",
       "official_repo": "官方仓库",

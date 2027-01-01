@@ -268,6 +268,16 @@ void main() {
     );
   });
 
+  testWidgets('resetting names what goes before it does', (tester) async {
+    await pump(tester, section: .extension);
+    await tester.tap(row('extension.repo.reset.name'));
+    await tester.pumpAndSettle();
+    expect(
+      find.text('extension.repo.reset.remove'.fill({'names': 'Official'})),
+      findsOneWidget,
+    );
+  });
+
   testWidgets('licences close the dialog, escape closes it too', (
     tester,
   ) async {

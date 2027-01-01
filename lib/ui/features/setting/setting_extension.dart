@@ -11,6 +11,7 @@ import 'package:miru_alpha/ui/features/extension/view_models/extension_view_mode
 import 'package:miru_alpha/utils/core/log.dart';
 import 'package:miru_alpha/ui/core/dialog/dialog.dart';
 import 'package:miru_alpha/ui/features/setting/widget/removable_tile.dart';
+import 'package:miru_alpha/ui/features/setting/widget/repo_reset_tile.dart';
 import 'package:miru_alpha/ui/features/setting/widget/setting_group.dart';
 import 'package:miru_alpha/ui/features/setting/widget/settings_list.dart';
 
@@ -249,9 +250,18 @@ class SettingExtension extends HookConsumerWidget {
           error: (err, st) =>
               Text('extension.repo.load_error'.fill({'error': err.toString()})),
           data: (repos) => isMobile
-              ? _mobile(context, ref, repos, selected)
+              ? _mobile(
+                  context,
+                  ref,
+                  repos,
+                  selected,
+                  // a ticked repo may be gone by now
+                  selected.value.intersection({for (final r in repos) r.link}),
+                )
               : _desktop(context, ref, repos),
         ),
+        if (reposAsync.value case final repos?)
+          SettingGroup(children: [RepoResetTile(repos: repos)]),
       ],
     );
   }
@@ -288,12 +298,13 @@ class SettingExtension extends HookConsumerWidget {
     WidgetRef ref,
     List<RepoConfig> repos,
     ValueNotifier<Set<String>> selected,
+    Set<String> ticked,
   ) => SettingGroup(
     title: 'extension.repo.management',
     children: [
       for (final repo in repos)
         FTile(
-          prefix: selected.value.contains(repo.link)
+          prefix: ticked.contains(repo.link)
               ? const Icon(FLucideIcons.check)
               : const SizedBox(width: 18),
           title: Text(
@@ -301,11 +312,11 @@ class SettingExtension extends HookConsumerWidget {
             style: const TextStyle(fontWeight: FontWeight.w500),
           ),
           subtitle: Text(repo.link),
-          onPress: () => selected.value = selected.value.contains(repo.link)
-              ? selected.value.difference({repo.link})
-              : {...selected.value, repo.link},
+          onPress: () => selected.value = ticked.contains(repo.link)
+              ? ticked.difference({repo.link})
+              : {...ticked, repo.link},
         ),
-      if (selected.value.isEmpty)
+      if (ticked.isEmpty)
         FTile(
           title: Text('common.add'.i18n),
           prefix: const Icon(FLucideIcons.plus),
@@ -321,7 +332,7 @@ class SettingExtension extends HookConsumerWidget {
           prefix: const Icon(FLucideIcons.trash),
           onPress: () => showRepoRemoveDialog(context, ref, [
             for (final repo in repos)
-              if (selected.value.contains(repo.link)) repo,
+              if (ticked.contains(repo.link)) repo,
           ]),
         ),
     ],

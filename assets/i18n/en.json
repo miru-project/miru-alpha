@@ -232,6 +232,13 @@
       "invalid_url": "Invalid url need a .js file"
     },
     "repo": {
+      "reset": {
+        "name": "Reset to the default repository",
+        "title": "Reset repositories?",
+        "remove": "This removes {names} and keeps only the default repository. Installed extensions stay.",
+        "restore": "This adds the default repository back.",
+        "failed": "Couldn't reset the repositories"
+      },
       "management": "Repo Management",
       "add_repo": "Add Repo?",
       "official_repo": "Official Repo",
