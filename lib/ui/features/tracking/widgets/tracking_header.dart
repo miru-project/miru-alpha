@@ -45,7 +45,7 @@ class TrackerSelector extends StatelessWidget {
         semanticsLabel: '${'tracking.pick'.i18n}, ${selected.name}',
         prefix: account?.avatar == null
             ? selected.logo(size: 16, color: context.theme.colors.foreground)
-            : _Avatar(tracker: selected, account: account!, size: 24),
+            : TrackerAvatar(tracker: selected, account: account!, size: 24),
         suffix: Icon(
           FLucideIcons.chevronsUpDown,
           size: 16,
@@ -90,8 +90,9 @@ class TrackerSelector extends StatelessWidget {
 }
 
 /// The user's picture; the tracker's logo without one, or until it loads.
-class _Avatar extends StatelessWidget {
-  const _Avatar({
+class TrackerAvatar extends StatelessWidget {
+  const TrackerAvatar({
+    super.key,
     required this.tracker,
     required this.account,
     required this.size,
@@ -136,7 +137,7 @@ class _SheetTitle extends StatelessWidget {
     return Row(
       children: [
         if (account case final account?) ...[
-          _Avatar(tracker: tracker, account: account, size: 44),
+          TrackerAvatar(tracker: tracker, account: account, size: 44),
           const SizedBox(width: 12),
         ],
         Expanded(

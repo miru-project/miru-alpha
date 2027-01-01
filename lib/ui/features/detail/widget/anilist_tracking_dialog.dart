@@ -1,177 +1,106 @@
-import 'package:material_ui/material_ui.dart';
-import 'package:flutter/services.dart';
-import 'package:flutter_hooks/flutter_hooks.dart';
 import 'package:forui/forui.dart';
-import 'package:miru_alpha/ui/core/widget/miru_dialog.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
+import 'package:material_ui/material_ui.dart';
+import 'package:miru_alpha/model/anilist_model.dart';
 import 'package:miru_alpha/provider/detial_provider.dart';
 import 'package:miru_alpha/provider/tracking/anilist_track_page_provider.dart';
-import 'package:miru_alpha/utils/core/i18n.dart';
-import 'package:miru_alpha/utils/router/page_entry.dart';
-import 'package:miru_alpha/utils/tracking/anilist_provider.dart';
 import 'package:miru_alpha/ui/core/core/image_widget.dart';
 import 'package:miru_alpha/ui/core/core/toast.dart';
 import 'package:miru_alpha/ui/core/dialog/dialog.dart';
+import 'package:miru_alpha/ui/core/widget/miru_dialog.dart';
+import 'package:miru_alpha/ui/features/detail/widget/tracking/number_stepper.dart';
+import 'package:miru_alpha/utils/core/i18n.dart';
+import 'package:miru_alpha/utils/router/page_entry.dart';
+import 'package:miru_alpha/utils/tracking/anilist_provider.dart';
 
-class AnilistTrackingDialog extends HookConsumerWidget {
-  final AnilistProgressParam param;
-  final DetialProvider detailPr;
-  final Animation<double> animation;
-  final FDialogStyle style;
-
+/// Desktop editor for one AniList entry: from the detail page ([detailPr]
+/// then shows the change) or from the tracking page. Pops true when something
+/// was saved.
+class AnilistTrackingDialog extends ConsumerWidget {
   const AnilistTrackingDialog({
     super.key,
     required this.param,
-    required this.detailPr,
+    this.detailPr,
     required this.animation,
     required this.style,
   });
 
+  final AnilistProgressParam param;
+  final DetialProvider? detailPr;
+  final Animation<double> animation;
+  final FDialogStyle style;
+
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final isLoading = ref.watch(
-      anilistTrackPageProvider(param.mediaId).select((e) => e.isLoading),
-    );
-    final media = ref.watch(
-      anilistTrackPageProvider(param.mediaId).select((e) => e.media),
-    );
-    final score = ref.watch(
-      anilistTrackPageProvider(param.mediaId).select((e) => e.score),
-    );
-    final progress = ref.watch(
-      anilistTrackPageProvider(param.mediaId).select((e) => e.progress),
-    );
-    final status = ref.watch(
-      anilistTrackPageProvider(param.mediaId).select((e) => e.status),
-    );
-    final isSaving = ref.watch(
-      anilistTrackPageProvider(param.mediaId).select((e) => e.isSaving),
-    );
-    final entry = ref.watch(
-      anilistTrackPageProvider(param.mediaId).select((e) => e.entry),
-    );
+    final state = ref.watch(anilistTrackPageProvider(param.mediaId));
     final notifier = ref.read(anilistTrackPageProvider(param.mediaId).notifier);
-    final progressController = useTextEditingController(
-      text: progress.toString(),
-    );
-    final scoreController = useTextEditingController(text: score.toString());
+    final media = state.media;
 
-    useEffect(() {
-      if (progressController.text != progress.toString()) {
-        progressController.text = progress.toString();
+    /// Runs [action], says how it went, closes when it worked.
+    Future<void> apply(
+      Future<bool> Function() action, {
+      required String done,
+      required String failed,
+    }) async {
+      final success = await action();
+      if (!context.mounted) return;
+      showSimpleToast((success ? done : failed).i18n);
+      if (!success) return;
+      if (detailPr case final detailPr?) {
+        ref
+            .read(detailPr.notifier)
+            .fetchDetailInfo(param.package, param.detailUrl);
       }
-      return null;
-    }, [progress]);
+      Navigator.of(context).pop(true);
+    }
 
-    useEffect(() {
-      if (scoreController.text != score.toString()) {
-        scoreController.text = score.toString();
-      }
-      return null;
-    }, [score]);
-
-    Future<void> saveProgress() async {
-      final success = await notifier.saveProgress(
+    Future<void> save() => apply(
+      () => notifier.saveProgress(
         detailUrl: param.detailUrl,
         package: param.package,
         title: media?.title.userPreferred ?? 'common.unknown'.i18n,
-      );
-      if (context.mounted) {
-        showSimpleToast(
-          success
-              ? 'tracking.anilist.progress_saved'.i18n
-              : 'tracking.anilist.progress_save_failed'.i18n,
-        );
-        if (success) {
-          ref
-              .read(detailPr.notifier)
-              .fetchDetailInfo(param.package, param.detailUrl);
-          Navigator.of(context).pop();
-        }
-      }
-    }
+      ),
+      done: 'tracking.anilist.progress_saved',
+      failed: 'tracking.anilist.progress_save_failed',
+    );
 
-    Future<void> unlinkTracker() async {
-      final success = await notifier.unlinkTracker(
+    Future<void> unlink() => apply(
+      () => notifier.unlinkTracker(
         detailUrl: param.detailUrl,
         package: param.package,
-      );
-      if (context.mounted) {
-        showSimpleToast(
-          success
-              ? 'tracking.anilist.tracker_unlinked'.i18n
-              : 'tracking.anilist.tracker_unlink_failed'.i18n,
-        );
-        if (success) {
-          ref
-              .read(detailPr.notifier)
-              .fetchDetailInfo(param.package, param.detailUrl);
-          Navigator.of(context).pop();
-        }
-      }
-    }
+      ),
+      done: 'tracking.anilist.tracker_unlinked',
+      failed: 'tracking.anilist.tracker_unlink_failed',
+    );
 
-    Future<void> showDeleteConfirmation() async {
-      showMiruDialog(
+    Future<void> delete() async {
+      final confirmed = await showMiruDialog<bool>(
         context: context,
         title: Text('common.warning'.i18n),
         body: Text(
-          'tracking.anilist.delete_warning'.i18n.replaceAll(
-            '{provider}',
-            'AniList',
-          ),
+          'tracking.anilist.delete_warning'.i18n.fill({'provider': 'AniList'}),
         ),
         actions: [
-          FButton(
-            variant: .destructive,
-            onPress: () async {
-              Navigator.of(context).pop();
-              final success = await notifier.deleteEntry(
-                detailUrl: param.detailUrl,
-                package: param.package,
-              );
-              if (context.mounted) {
-                showSimpleToast(
-                  success
-                      ? 'tracking.anilist.entry_deleted'.i18n
-                      : 'tracking.anilist.entry_delete_failed'.i18n,
-                );
-                if (success) {
-                  ref
-                      .read(detailPr.notifier)
-                      .fetchDetailInfo(param.package, param.detailUrl);
-                  Navigator.of(context).pop();
-                }
-              }
-            },
-            child: Text('common.delete'.i18n),
-          ),
           FButton(
             variant: .ghost,
             onPress: () => Navigator.of(context).pop(),
             child: Text('common.cancel'.i18n),
           ),
+          FButton(
+            variant: .destructive,
+            onPress: () => Navigator.of(context).pop(true),
+            child: Text('common.delete'.i18n),
+          ),
         ],
       );
-    }
-
-    if (isLoading) {
-      return MiruDialog(
-        style: style,
-        animation: animation,
-        actions: [
-          FButton(
-            variant: .ghost,
-            onPress: () => Navigator.of(context).pop(),
-            child: Text('common.close'.i18n),
-          ),
-        ],
-        body: const Center(
-          child: Padding(
-            padding: EdgeInsets.all(24.0),
-            child: FCircularProgress.loader(),
-          ),
+      if (confirmed != true || !context.mounted) return;
+      await apply(
+        () => notifier.deleteEntry(
+          detailUrl: param.detailUrl,
+          package: param.package,
         ),
+        done: 'tracking.anilist.entry_deleted',
+        failed: 'tracking.anilist.entry_delete_failed',
       );
     }
 
@@ -180,9 +109,18 @@ class AnilistTrackingDialog extends HookConsumerWidget {
         style: style,
         animation: animation,
         title: Text('tracking.anilist.tracking_progress'.i18n),
-        body: Center(child: Text('tracking.anilist.failed_load_media'.i18n)),
+        body: state.isLoading
+            ? const Padding(
+                padding: EdgeInsets.all(24),
+                child: Center(
+                  heightFactor: 1,
+                  child: FCircularProgress.loader(),
+                ),
+              )
+            : Text('tracking.anilist.failed_load_media'.i18n),
         actions: [
           FButton(
+            variant: .outline,
             onPress: () => Navigator.of(context).pop(),
             child: Text('common.close'.i18n),
           ),
@@ -190,241 +128,168 @@ class AnilistTrackingDialog extends HookConsumerWidget {
       );
     }
 
+    final type = media.type == 'MANGA' ? AnilistType.manga : AnilistType.anime;
+    final busy = state.isSaving;
     return MiruDialog(
       style: style,
       animation: animation,
-      body: SizedBox(
-        width: 500,
-        height: 600,
-        child: SingleChildScrollView(
-          child: Column(
+      constraints: const BoxConstraints(minWidth: 280, maxWidth: 480),
+      body: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          _MediaHeader(media: media),
+          const SizedBox(height: 20),
+          FSelect<AnilistMediaListStatus>(
+            label: Text('common.status'.i18n),
+            items: {
+              for (final s in AnilistMediaListStatus.values)
+                AniListProvider.mediaListStatusToTranslate(s, type): s,
+            },
+            control: .lifted(
+              value: state.status,
+              onChange: (s) {
+                if (s != null) notifier.setStatus(s);
+              },
+            ),
+          ),
+          const SizedBox(height: 16),
+          Row(
             crossAxisAlignment: CrossAxisAlignment.start,
-            mainAxisSize: MainAxisSize.min,
+            spacing: 16,
             children: [
-              Row(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  if (media.coverImage.large != null)
-                    ClipRRect(
-                      borderRadius: BorderRadius.circular(8),
-                      child: ImageWidget(
-                        imageUrl: media.coverImage.large!,
-                        width: 80,
-                        height: 120,
-                      ),
-                    ),
-                  const SizedBox(width: 16),
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(
-                          media.title.userPreferred ?? 'common.unknown'.i18n,
-                          style: context.theme.typography.body.lg.copyWith(
-                            fontWeight: FontWeight.w600,
-                          ),
-                          maxLines: 2,
-                          overflow: TextOverflow.ellipsis,
-                        ),
-                        const SizedBox(height: 8),
-                        Text(
-                          [
-                            media.status,
-                            if (media.episodes != null)
-                              '${'tracking.anilist.total'.i18n}: ${media.episodes} ${'media.episodes'.i18n}',
-                            if (media.chapters != null)
-                              '${'tracking.anilist.total'.i18n}: ${media.chapters} ${'media.chapters'.i18n}',
-                          ].join(' • '),
-                          style: TextStyle(
-                            color: context.theme.colors.mutedForeground,
-                            fontSize: 13,
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                ],
-              ),
-              const FDivider(),
-              _buildSectionTitle(context, 'common.status'.i18n),
-              const SizedBox(height: 8),
-              FSelectTileGroup<AnilistMediaListStatus>.builder(
-                count: AnilistMediaListStatus.values.length,
-                control: FMultiValueControl.managedRadio(
-                  initial: status,
-                  onChange: (selected) {
-                    if (selected.isNotEmpty) {
-                      notifier.setStatus(selected.first);
-                    }
-                  },
+              Expanded(
+                child: NumberStepper(
+                  label: 'tracking.anilist.progress'.i18n,
+                  value: state.progress.toDouble(),
+                  max: (media.episodes ?? media.chapters)?.toDouble(),
+                  onChanged: (v) => notifier.setProgress(v.toInt()),
                 ),
-                tileBuilder: (context, index) {
-                  final status = AnilistMediaListStatus.values[index];
-                  return FSelectTile(
-                    value: status,
-                    title: Text(
-                      AniListProvider.mediaListStatusToTranslate(
-                        status,
-                        media.type == "MANGA"
-                            ? AnilistType.manga
-                            : AnilistType.anime,
-                      ),
-                    ),
-                  );
-                },
               ),
-              const SizedBox(height: 16),
-              Row(
-                children: [
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        _buildSectionTitle(
-                          context,
-                          'tracking.anilist.progress'.i18n,
-                        ),
-                        const SizedBox(height: 8),
-                        Row(
-                          children: [
-                            FButton.icon(
-                              variant: .outline,
-                              onPress: () =>
-                                  notifier.setProgress(progress.toInt() - 1),
-                              child: const Icon(FLucideIcons.minus, size: 14),
-                            ),
-                            const SizedBox(width: 8),
-                            Expanded(
-                              child: FTextField(
-                                inputFormatters: <TextInputFormatter>[
-                                  FilteringTextInputFormatter.digitsOnly,
-                                ],
-                                control: FTextFieldControl.managed(
-                                  controller: progressController,
-                                  onChange: (val) {
-                                    final v = int.tryParse(val.text);
-                                    if (v != null) notifier.setProgress(v);
-                                  },
-                                ),
-                                keyboardType: TextInputType.number,
-                                hint: '0',
-                                suffixBuilder: (context, style, states) => Padding(
-                                  padding: const EdgeInsets.only(right: 8),
-                                  child: Text(
-                                    '/ ${media.episodes ?? media.chapters ?? "?"}',
-                                    style: const TextStyle(fontSize: 10),
-                                  ),
-                                ),
-                              ),
-                            ),
-                            const SizedBox(width: 8),
-                            FButton.icon(
-                              variant: .outline,
-                              onPress: () =>
-                                  notifier.setProgress(progress.toInt() + 1),
-                              child: const Icon(FLucideIcons.plus, size: 14),
-                            ),
-                          ],
-                        ),
-                      ],
-                    ),
-                  ),
-                  const SizedBox(width: 16),
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        _buildSectionTitle(
-                          context,
-                          'tracking.anilist.score'.i18n,
-                        ),
-                        const SizedBox(height: 8),
-                        Row(
-                          children: [
-                            FButton.icon(
-                              variant: .outline,
-                              onPress: () => notifier.setScore(score - 0.5),
-                              child: const Icon(FLucideIcons.minus, size: 14),
-                            ),
-                            const SizedBox(width: 8),
-                            Expanded(
-                              child: FTextField(
-                                inputFormatters: <TextInputFormatter>[
-                                  FilteringTextInputFormatter.digitsOnly,
-                                ],
-                                control: FTextFieldControl.managed(
-                                  controller: scoreController,
-                                  onChange: (val) {
-                                    final v = double.tryParse(val.text);
-                                    if (v != null) notifier.setScore(v);
-                                  },
-                                ),
-                                keyboardType:
-                                    const TextInputType.numberWithOptions(
-                                      decimal: true,
-                                    ),
-                                hint: '0.0',
-                                suffixBuilder: (context, style, states) =>
-                                    const Padding(
-                                      padding: EdgeInsets.only(right: 8),
-                                      child: Text(
-                                        '/ 10.0',
-                                        style: TextStyle(fontSize: 10),
-                                      ),
-                                    ),
-                              ),
-                            ),
-                            const SizedBox(width: 8),
-                            FButton.icon(
-                              variant: .outline,
-                              onPress: () => notifier.setScore(score + 0.5),
-                              child: const Icon(FLucideIcons.plus, size: 14),
-                            ),
-                          ],
-                        ),
-                      ],
-                    ),
-                  ),
-                ],
+              Expanded(
+                child: NumberStepper(
+                  label: 'tracking.anilist.score'.i18n,
+                  value: state.score,
+                  max: 10,
+                  step: .5,
+                  decimals: true,
+                  onChanged: notifier.setScore,
+                ),
               ),
             ],
           ),
-        ),
+          const SizedBox(height: 24),
+          Row(
+            spacing: 8,
+            children: [
+              if (state.entry != null)
+                _IconAction(
+                  icon: FLucideIcons.trash2,
+                  label: 'tracking.delete_entry'.i18n,
+                  onPress: busy ? null : delete,
+                ),
+              if (param.isLinked)
+                _IconAction(
+                  icon: FLucideIcons.unlink,
+                  label: 'tracking.unlink'.i18n,
+                  onPress: busy ? null : unlink,
+                ),
+              const Spacer(),
+              FButton(
+                variant: .ghost,
+                mainAxisSize: .min,
+                onPress: () => Navigator.of(context).pop(),
+                child: Text('common.cancel'.i18n),
+              ),
+              FButton(
+                mainAxisSize: .min,
+                onPress: busy ? null : save,
+                prefix: busy ? const FCircularProgress() : null,
+                child: Text('common.save'.i18n),
+              ),
+            ],
+          ),
+        ],
       ),
-      actions: [
-        FButton(
-          prefix: Icon(FLucideIcons.save),
-          onPress: isSaving ? null : saveProgress,
-          child: isSaving
-              ? const FCircularProgress.loader()
-              : Text('tracking.anilist.save_progress'.i18n),
+    );
+  }
+}
+
+class _MediaHeader extends StatelessWidget {
+  const _MediaHeader({required this.media});
+
+  final AnilistMedia media;
+
+  @override
+  Widget build(BuildContext context) {
+    final t = context.theme;
+    final total = media.episodes ?? media.chapters;
+    final unit = media.episodes != null ? 'media.episodes' : 'media.chapters';
+    final next = media.nextAiringEpisode;
+    return Row(
+      spacing: 16,
+      children: [
+        if (media.coverImage.large case final cover?)
+          ImageWidget(
+            imageUrl: cover,
+            width: 60,
+            height: 90,
+            fit: BoxFit.cover,
+            borderRadius: 8,
+          ),
+        Expanded(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                media.title.userPreferred ?? 'common.unknown'.i18n,
+                maxLines: 2,
+                overflow: TextOverflow.ellipsis,
+                style: t.typography.body.md.copyWith(
+                  color: t.colors.foreground,
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
+              if (total != null || next != null) ...[
+                const SizedBox(height: 4),
+                Text(
+                  [
+                    if (total != null) '$total ${unit.i18n}',
+                    if (next != null)
+                      '${'tracking.anilist.aired'.i18n}: ${next.episode - 1}',
+                  ].join(' · '),
+                  style: t.typography.body.sm.copyWith(
+                    color: t.colors.mutedForeground,
+                  ),
+                ),
+              ],
+            ],
+          ),
         ),
-        if (param.isLinked)
-          FButton(
-            prefix: const Icon(FLucideIcons.unlink),
-            variant: .secondary,
-            onPress: isSaving ? null : unlinkTracker,
-            child: Text('tracking.unlink'.i18n),
-          ),
-        if (entry != null)
-          FButton(
-            prefix: const Icon(FLucideIcons.trash),
-            variant: .destructive,
-            onPress: isSaving ? null : showDeleteConfirmation,
-            child: Text('tracking.delete_entry'.i18n),
-          ),
-        const SizedBox(width: 8),
       ],
     );
   }
+}
 
-  Widget _buildSectionTitle(BuildContext context, String title) {
-    return Text(
-      title,
-      style: context.theme.typography.body.sm.copyWith(
-        fontWeight: FontWeight.w600,
-        color: context.theme.colors.mutedForeground,
-      ),
-    );
-  }
+class _IconAction extends StatelessWidget {
+  const _IconAction({
+    required this.icon,
+    required this.label,
+    required this.onPress,
+  });
+
+  final IconData icon;
+  final String label;
+  final VoidCallback? onPress;
+
+  @override
+  Widget build(BuildContext context) => FTooltip(
+    tipBuilder: (_, _) => Text(label),
+    child: FButton.icon(
+      variant: .ghost,
+      semanticsLabel: label,
+      onPress: onPress,
+      child: Icon(icon),
+    ),
+  );
 }

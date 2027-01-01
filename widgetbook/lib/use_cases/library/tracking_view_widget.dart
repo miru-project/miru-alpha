@@ -8,13 +8,21 @@ import 'package:material_ui/material_ui.dart';
 import 'package:miru_alpha/data/services/trackers/tracker.dart';
 import 'package:miru_alpha/domain/models/tracking.dart';
 import 'package:miru_alpha/miru_core/proto/proto.dart' as proto;
+import 'package:miru_alpha/model/anilist_model.dart';
+import 'package:miru_alpha/provider/application_controller_provider.dart';
 import 'package:miru_alpha/provider/backend_connection_provider.dart';
+import 'package:miru_alpha/provider/tracking/anilist_track_page_provider.dart';
 import 'package:miru_alpha/provider/tracking/tracker_provider.dart';
+import 'package:miru_alpha/ui/features/detail/widget/anilist_tracking_dialog.dart';
 import 'package:miru_alpha/ui/features/tracking/view_models/tracking_view_model.dart';
 import 'package:miru_alpha/ui/features/tracking/views/tracking_view.dart';
+import 'package:miru_alpha/utils/router/page_entry.dart';
 import 'package:miru_alpha/utils/store/miru_settings.dart';
+import 'package:miru_alpha/utils/theme/miru_themes.dart';
 import 'package:widgetbook/widgetbook.dart';
 
+import '../breakpoint_scope.dart';
+import '../catalog_layout_scope.dart';
 import '../use_case_harness.dart';
 
 WidgetbookComponent buildTrackingViewComponent() => WidgetbookComponent(
@@ -25,9 +33,18 @@ WidgetbookComponent buildTrackingViewComponent() => WidgetbookComponent(
       builder: (_) => _page(const [_Series(), _Films()]),
     ),
     WidgetbookUseCase(
+      name: 'Two trackers light',
+      builder: (_) => _page(const [_Series(), _Films()], dark: false),
+    ),
+    WidgetbookUseCase(
+      name: 'Films first',
+      builder: (_) => _page(const [_Films(), _Series()]),
+    ),
+    WidgetbookUseCase(
       name: 'Signed out',
       builder: (_) => _page(const [_Series(signedIn: false), _Films()]),
     ),
+    WidgetbookUseCase(name: 'Desktop editor', builder: (_) => _editor()),
     WidgetbookUseCase(
       name: 'Many trackers',
       builder: (_) => _page([
@@ -39,26 +56,94 @@ WidgetbookComponent buildTrackingViewComponent() => WidgetbookComponent(
   ],
 );
 
-Widget _page(List<Tracker> trackers) {
+Widget _page(List<Tracker> trackers, {bool dark = true}) {
   MiruSettings.seedDefaults();
-  return ProviderScope(
-    key: UniqueKey(),
-    overrides: [
-      backendConnectionProvider.overrideWith(_Up.new),
-      trackersProvider.overrideWithValue(trackers),
-      trackingBrowseProvider.overrideWith(_Browse.new),
-      trackingBrowserProvider.overrideWithValue((_) async => true),
-    ],
-    child: PhoneFrame(
-      child: MaterialApp.router(
-        routerConfig: GoRouter(
-          routes: [
-            GoRoute(path: '/', builder: (_, _) => const TrackingView()),
-            GoRoute(path: '/search/input', builder: (_, _) => const Scaffold()),
+  final theme = dark ? MiruThemes.zinc.dark : MiruThemes.zinc.light;
+  // A container of its own: under the catalog's scope the account would ask
+  // the real connection, which never comes up here.
+  return Consumer(
+    builder: (_, ref, _) {
+      final desktop =
+          ref.watch(catalogLayoutProvider) == CatalogBreakpoint.desktop;
+      return UncontrolledProviderScope(
+        key: UniqueKey(),
+        container: ProviderContainer(
+          overrides: [
+            applicationControllerProvider.overrideWith(
+              () => _App(desktop ? theme.desktop : theme.touch, dark: dark),
+            ),
+            backendConnectionProvider.overrideWith(_Up.new),
+            trackersProvider.overrideWithValue(trackers),
+            trackingBrowseProvider.overrideWith(_Browse.new),
+            trackingBrowserProvider.overrideWithValue((_) async => true),
           ],
         ),
+        child: PhoneFrame(
+          forceDark: dark,
+          child: MaterialApp.router(
+            debugShowCheckedModeBanner: false,
+            routerConfig: GoRouter(
+              routes: [
+                GoRoute(path: '/', builder: (_, _) => const TrackingView()),
+                for (final path in ['/search', '/search/input'])
+                  GoRoute(path: path, builder: (_, _) => const Scaffold()),
+              ],
+            ),
+          ),
+        ),
+      );
+    },
+  );
+}
+
+class _App extends ApplicationController {
+  _App(this.theme, {required this.dark});
+  final FThemeData theme;
+  final bool dark;
+
+  @override
+  ApplicationState build() => ApplicationState(
+    themeText: dark ? 'dark' : 'light',
+    baseColor: 'zinc',
+    primaryColor: 'zinc',
+    themeData: theme,
+    themeMode: dark ? ThemeMode.dark : ThemeMode.light,
+    language: 'en',
+  );
+}
+
+/// The desktop dialog behind "Edit progress".
+Widget _editor() => ProviderScope(
+  key: UniqueKey(),
+  overrides: [anilistTrackPageProvider(1).overrideWith(_Entry.new)],
+  child: PhoneFrame(
+    child: Builder(
+      builder: (context) => AnilistTrackingDialog(
+        param: const AnilistProgressParam.entry(1),
+        animation: kAlwaysCompleteAnimation,
+        style: context.theme.dialogStyle,
       ),
     ),
+  ),
+);
+
+class _Entry extends AnilistTrackPage {
+  @override
+  AnilistTrackPageState build(int mediaId) => AnilistTrackPageState(
+    isLoading: false,
+    media: AnilistMedia(
+      id: 1,
+      type: 'ANIME',
+      status: 'FINISHED',
+      episodes: 28,
+      title: AnilistTitle(userPreferred: 'Frieren: Beyond Journey’s End'),
+      coverImage: AnilistCoverImage(
+        large: 'https://picsum.photos/200/300?random=1',
+      ),
+    ),
+    entry: AnilistEntry(id: 1, status: 'CURRENT', progress: 5, score: 8.5),
+    progress: 5,
+    score: 8.5,
   );
 }
 
@@ -147,6 +232,9 @@ class _Series extends _Fake {
     ],
     TrackingList.completed: [
       _entry(media, 4, 'Mushishi', progress: 26, total: 26, score: 10),
+    ],
+    TrackingList.planning: [
+      for (var i = 20; i < 32; i++) _entry(media, i, 'Planned $i', progress: 0),
     ],
   };
 }

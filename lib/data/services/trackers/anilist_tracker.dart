@@ -6,7 +6,10 @@ import 'package:miru_alpha/domain/models/tracking.dart';
 import 'package:miru_alpha/miru_core/proto/proto.dart' as proto;
 import 'package:miru_alpha/model/anilist_model.dart';
 import 'package:miru_alpha/provider/tracking/anilist_provider.dart';
+import 'package:miru_alpha/ui/core/dialog/dialog.dart';
 import 'package:miru_alpha/ui/core/widget/app_svgs.dart';
+import 'package:miru_alpha/ui/features/detail/widget/anilist_tracking_dialog.dart';
+import 'package:miru_alpha/utils/core/device_util.dart';
 import 'package:miru_alpha/utils/router/page_entry.dart';
 import 'package:miru_alpha/utils/tracking/anilist_provider.dart';
 
@@ -77,12 +80,20 @@ class AnilistTracker extends Tracker {
   bool get canEdit => true;
 
   @override
-  Future<bool> edit(BuildContext context, DomainTrackingEntry entry) async =>
-      await context.push<bool>(
-        '/anilistProgress',
-        extra: AnilistProgressParam.entry(entry.mediaId),
-      ) ??
-      false;
+  Future<bool> edit(BuildContext context, DomainTrackingEntry entry) async {
+    final param = AnilistProgressParam.entry(entry.mediaId);
+    final changed = DeviceUtil.isMobileLayout(context)
+        ? await context.push<bool>('/anilistProgress', extra: param)
+        : await showMiruDialog<bool>(
+            context: context,
+            builder: (_, style, animation) => AnilistTrackingDialog(
+              param: param,
+              style: style,
+              animation: animation,
+            ),
+          );
+    return changed ?? false;
+  }
 
   static AnilistType _type(TrackingMedia media) =>
       media == TrackingMedia.manga ? AnilistType.manga : AnilistType.anime;

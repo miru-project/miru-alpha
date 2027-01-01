@@ -307,7 +307,7 @@ void main() {
 
   for (final (size, scale) in const [
     (Size(320, 640), 2.0),
-    (Size(1400, 900), 1.0),
+    (Size(900, 700), 1.0),
   ]) {
     testWidgets('fits $size at ${scale}x', (tester) async {
       await _pump(

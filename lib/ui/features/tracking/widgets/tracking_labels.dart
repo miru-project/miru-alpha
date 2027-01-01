@@ -1,6 +1,7 @@
 import 'package:forui/forui.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:miru_alpha/domain/models/tracking.dart';
+import 'package:miru_alpha/utils/core/device_util.dart';
 import 'package:miru_alpha/utils/core/i18n.dart';
 
 String trackingMediaLabel(TrackingMedia media) =>
@@ -54,6 +55,7 @@ class TrackingBlock extends StatelessWidget {
   Widget build(BuildContext context) {
     final colors = context.theme.colors;
     final body = context.theme.typography.body;
+    final desktop = !DeviceUtil.isMobileLayout(context);
     return SliverFillRemaining(
       hasScrollBody: false,
       child: Padding(
@@ -62,7 +64,18 @@ class TrackingBlock extends StatelessWidget {
         child: Column(
           mainAxisAlignment: MainAxisAlignment.center,
           children: [
-            if (icon case final icon?)
+            if (icon case final icon? when desktop)
+              // As on desktop History and Favorites.
+              Container(
+                width: 56,
+                height: 56,
+                decoration: BoxDecoration(
+                  color: colors.muted,
+                  shape: BoxShape.circle,
+                ),
+                child: Icon(icon, size: 24, color: colors.mutedForeground),
+              )
+            else if (icon case final icon?)
               Icon(icon, size: 40, color: colors.mutedForeground)
             else
               const FCircularProgress(),
@@ -83,6 +96,7 @@ class TrackingBlock extends StatelessWidget {
             if (action case final action?) ...[
               const SizedBox(height: 16),
               FButton(
+                size: desktop ? .sm : .md,
                 mainAxisSize: .min,
                 onPress: onAction,
                 // Large text wraps instead of overflowing.
@@ -95,6 +109,7 @@ class TrackingBlock extends StatelessWidget {
               const SizedBox(height: 8),
               FButton(
                 variant: .ghost,
+                size: desktop ? .sm : .md,
                 mainAxisSize: .min,
                 onPress: onSecondary,
                 // Large text wraps instead of overflowing.
