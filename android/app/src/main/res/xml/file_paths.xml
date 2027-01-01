@@ -1,10 +1,11 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!--
-  Paths the app's FileProvider may expose to other apps. Only the private
-  files dir is shared, and only so the update flow can hand a downloaded APK
-  to the system package installer.
+  Paths the app's FileProvider may expose to other apps, one file at a time:
+  a downloaded APK for the system package installer, a downloaded video
+  (external storage) for another player.
 -->
 <paths xmlns:android="http://schemas.android.com/apk/res/android">
     <files-path name="files" path="." />
     <cache-path name="cache" path="." />
+    <external-path name="external" path="." />
 </paths>

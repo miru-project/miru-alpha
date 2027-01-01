@@ -7,6 +7,7 @@ import 'package:miru_alpha/ui/core/index.dart';
 import 'package:miru_alpha/utils/core/graphics_card.dart';
 import 'package:miru_alpha/utils/core/i18n.dart';
 import 'package:miru_alpha/utils/store/miru_settings.dart';
+import 'package:miru_alpha/utils/watch/external_player.dart';
 import 'package:miru_alpha/utils/watch/preferred_resolution.dart';
 import 'package:miru_alpha/utils/watch/video_upscale.dart';
 import 'package:miru_alpha/ui/features/setting/widget/settings_list.dart';
@@ -470,6 +471,19 @@ class SettingPlayer extends HookConsumerWidget {
                       ? 'settings.player.graphics_card.restart'.i18n
                       : 'settings.player.graphics_card.failed'.i18n,
                 ),
+              ),
+            if (ExternalPlayer.supported)
+              SettingsRadiosTile.detailed(
+                isMobileLayout: isMobileLayout,
+                title: 'settings.player.external.name',
+                subtitle: 'settings.player.external.information',
+                value: ExternalPlayer.current().id,
+                entry: [
+                  for (final it in ExternalPlayer.options)
+                    RadioTileEntry(value: it.id, title: it.title),
+                ],
+                onChanged: (value) =>
+                    MiruSettings.setSettingSync(SettingKey.videoPlayer, value),
               ),
             // the phone's watch page only
             if (isMobileLayout)

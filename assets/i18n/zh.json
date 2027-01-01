@@ -600,6 +600,12 @@
       },
       "subtitle_style_flags": {
         "name": "样式"
+      },
+      "external": {
+        "name": "视频播放器",
+        "information": "视频在哪里打开",
+        "off": "内置",
+        "other": "每次询问"
       }
     },
     "about": {
@@ -1394,7 +1400,16 @@
     "cast_connected": "正在投屏到 {name}",
     "cast_failed": "无法连接 {name}",
     "cast_stopped": "投屏已停止",
-    "load_failed": "观看内容加载失败"
+    "load_failed": "观看内容加载失败",
+    "open_external": "在 {name} 中打开",
+    "open_external_other": "在其他应用中打开",
+    "external_missing": "未安装 {name}",
+    "external_none": "没有可播放此视频的应用",
+    "external_failed": "无法打开 {name}",
+    "external_streaming": "正在其他应用中播放",
+    "play_here": "在此播放",
+    "continue_external": "在 {name} 中继续播放",
+    "continue_external_other": "在其他应用中继续播放"
   },
   "detail": {
     "groups": "共 {n} 组",

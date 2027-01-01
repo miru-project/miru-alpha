@@ -122,6 +122,16 @@ class _DesktopPlayerState extends ConsumerState<DesktopPlayer> {
   }
 
   void _run(PlayerAction action) {
+    // nothing plays here to act on
+    if (_state.external &&
+        !const {
+          PlayerAction.previousEpisode,
+          PlayerAction.nextEpisode,
+          PlayerAction.fullscreen,
+          PlayerAction.shortcuts,
+        }.contains(action)) {
+      return;
+    }
     final step = MiruSettings.getSettingSync<int>(SettingKey.playerSeekStep);
     switch (action) {
       case .playPause:
@@ -267,11 +277,12 @@ class _DesktopPlayerState extends ConsumerState<DesktopPlayer> {
     MediaQuery.sizeOf(context);
     // once: seeking back to the start is no loading
     _started |= ref.watch(
-      widget.vidPr.select((s) => s.position > Duration.zero),
+      widget.vidPr.select((s) => s.position > Duration.zero && !s.external),
     );
+    final external = ref.watch(widget.vidPr.select((s) => s.external));
     final failed = ref.watch(widget.vidPr.select((s) => s.playerError != null));
     // no picture: the header stays as the way out, the rest has nothing to do
-    final pending = !_started || failed;
+    final pending = !_started || failed || external;
     final shown =
         ref.watch(widget.vidPr.select((s) => s.showControls)) || pending;
     return PlayerTheme(
@@ -305,6 +316,8 @@ class _DesktopPlayerState extends ConsumerState<DesktopPlayer> {
                 vidPr: widget.vidPr,
                 meta: widget.meta,
                 stageKey: widget.stageKey,
+                epProvider: widget.epProvider,
+                title: ref.watch(widget.epProvider.select((e) => e.name)),
                 episode: ref.watch(
                   widget.epProvider.select(
                     (e) => episodeLineAt(

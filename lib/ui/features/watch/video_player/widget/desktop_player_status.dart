@@ -4,8 +4,10 @@ import 'package:hooks_riverpod/hooks_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:miru_alpha/model/extension_meta_data.dart';
 import 'package:miru_alpha/provider/cast/dlna_cast_provider.dart';
+import 'package:miru_alpha/provider/watch/epidsode_provider.dart';
 import 'package:miru_alpha/provider/watch/stream_failure_provider.dart';
 import 'package:miru_alpha/provider/watch/video_player_provider.dart';
+import 'package:miru_alpha/ui/features/watch/video_player/widget/external_player.dart';
 import 'package:miru_alpha/ui/features/watch/video_player/widget/play_pause_glyph.dart';
 import 'package:miru_alpha/ui/features/watch/widget/watch_stage.dart';
 import 'package:miru_alpha/utils/watch/watch_failure.dart';
@@ -17,6 +19,8 @@ class DesktopPlayerStatus extends HookConsumerWidget {
     super.key,
     required this.vidPr,
     required this.meta,
+    required this.epProvider,
+    required this.title,
     required this.episode,
     this.stageKey,
     this.actions,
@@ -24,6 +28,8 @@ class DesktopPlayerStatus extends HookConsumerWidget {
 
   final VideoPlayerNotifierProvider vidPr;
   final ExtensionMeta meta;
+  final EpisodeNotifierProvider epProvider;
+  final String title;
   final String episode;
 
   /// The page's loading view, taken over until the video plays.
@@ -48,7 +54,18 @@ class DesktopPlayerStatus extends HookConsumerWidget {
       player.mirrorUrl,
     );
     final started = useRef(false);
-    started.value |= ref.watch(vidPr.select((s) => s.position > Duration.zero));
+    started.value |= ref.watch(
+      vidPr.select((s) => s.position > Duration.zero && !s.external),
+    );
+    if (ref.watch(vidPr.select((s) => s.external))) {
+      return ExternalCanvas(
+        vidPr: vidPr,
+        epProvider: epProvider,
+        title: title,
+        episodeName: episode,
+        onMirror: actions?.onMirror,
+      );
+    }
     started.value |= ref.watch(
       dlnaCastProvider.select((s) => s.castUrl != null),
     );

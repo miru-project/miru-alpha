@@ -683,6 +683,12 @@
       },
       "subtitle_style_flags": {
         "name": "Style"
+      },
+      "external": {
+        "name": "Video player",
+        "information": "Where videos open",
+        "off": "Built-in",
+        "other": "Ask every time"
       }
     },
     "about": {
@@ -1462,7 +1468,16 @@
     "cast_connected": "Now casting to {name}",
     "cast_failed": "Could not connect to {name}",
     "cast_stopped": "Cast stopped",
-    "load_failed": "Failed to load watch content"
+    "load_failed": "Failed to load watch content",
+    "open_external": "Open in {name}",
+    "open_external_other": "Open in another app",
+    "external_missing": "{name} isn't installed",
+    "external_none": "No app can play this",
+    "external_failed": "Couldn't open {name}",
+    "external_streaming": "Playing in another app",
+    "play_here": "Play here",
+    "continue_external": "Continue in {name}",
+    "continue_external_other": "Continue in another app"
   },
   "detail": {
     "groups": "{n} groups",

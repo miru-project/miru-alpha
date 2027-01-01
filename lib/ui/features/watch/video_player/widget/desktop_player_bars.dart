@@ -6,6 +6,7 @@ import 'package:miru_alpha/provider/watch/epidsode_provider.dart';
 import 'package:miru_alpha/provider/watch/player_keymap_provider.dart';
 import 'package:miru_alpha/provider/watch/video_player_provider.dart';
 import 'package:miru_alpha/ui/core/scaffold/window_drag_bar.dart';
+import 'package:miru_alpha/ui/features/watch/video_player/widget/external_player.dart';
 import 'package:miru_alpha/ui/features/watch/video_player/widget/play_pause_glyph.dart';
 import 'package:miru_alpha/ui/features/watch/video_player/widget/player_hud.dart';
 import 'package:miru_alpha/ui/features/watch/video_player/widget/player_shortcuts_dialog.dart';
@@ -13,6 +14,7 @@ import 'package:miru_alpha/ui/features/watch/video_player/widget/player_tip.dart
 import 'package:miru_alpha/ui/features/watch/video_player/widget/resume_offer.dart';
 import 'package:miru_alpha/ui/features/watch/video_player/widget/seek_bar.dart';
 import 'package:miru_alpha/utils/core/i18n.dart';
+import 'package:miru_alpha/utils/watch/external_player.dart';
 
 String speedLabel(double s) => '${s % 1 == 0 ? s.toStringAsFixed(1) : s}x';
 
@@ -141,7 +143,8 @@ class DesktopPlayerFooter extends ConsumerWidget {
       vidPr.select((s) => (s.v2watch?.groups.isNotEmpty ?? false) ? 3 : 2),
     );
     final fitWidth = ref.watch(playerFitWidthProvider);
-    ref.watch(epProvider);
+    final ep = ref.watch(epProvider);
+    final external = ExternalPlayer.current();
     final episodes = ref.read(epProvider.notifier);
     final player = ref.read(vidPr.notifier);
 
@@ -222,6 +225,23 @@ class DesktopPlayerFooter extends ConsumerWidget {
                     child: const Icon(FLucideIcons.captions, size: 18),
                   ),
                   button(FLucideIcons.listVideo, .episodes),
+                  if (external != .off)
+                    _BarButton(
+                      label: externalPlayerLabel(external),
+                      onPress: () => openExternalPlayer(
+                        player,
+                        external,
+                        ep.name,
+                        ep
+                            .epGroup[ep.selectedGroupIndex]
+                            .urls[ep.selectedEpisodeIndex]
+                            .name,
+                      ),
+                      child: const Icon(
+                        FLucideIcons.squareArrowOutUpRight,
+                        size: 18,
+                      ),
+                    ),
                   button(FLucideIcons.keyboard, .shortcuts),
                   // the icon shows what a press does
                   button(

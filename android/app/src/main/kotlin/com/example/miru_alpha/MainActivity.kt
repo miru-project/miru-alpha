@@ -1,11 +1,14 @@
 package miru.alpha
 
+import android.content.ActivityNotFoundException
+import android.content.ComponentName
 import android.content.Intent
 import android.net.Uri
 import android.provider.DocumentsContract
 import androidx.core.content.FileProvider
 import io.flutter.embedding.android.FlutterActivity
 import io.flutter.embedding.engine.FlutterEngine
+import io.flutter.plugin.common.MethodCall
 import io.flutter.plugin.common.MethodChannel
 import java.io.File
 
@@ -19,13 +22,17 @@ import java.io.File
 class MainActivity : FlutterActivity() {
     private val updateChannel = "miru.alpha/update"
     private val pickDirectoryChannel = "miru.alpha/pickDirectory"
+    private val externalPlayerChannel = "miru.alpha/externalPlayer"
 
     private companion object {
         // A private request code no plugin uses.
         const val PICK_DIRECTORY_CODE = 42701
+        const val EXTERNAL_PLAYER_CODE = 42702
+        const val VLC = "org.videolan.vlc"
     }
 
     private var pendingDirectoryResult: MethodChannel.Result? = null
+    private var pendingPlayerResult: MethodChannel.Result? = null
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
@@ -52,6 +59,13 @@ class MainActivity : FlutterActivity() {
                             result.error("ABI_UNAVAILABLE", error.message, null)
                         }
                     }
+                    else -> result.notImplemented()
+                }
+            }
+        MethodChannel(flutterEngine.dartExecutor.binaryMessenger, externalPlayerChannel)
+            .setMethodCallHandler { call, result ->
+                when (call.method) {
+                    "open" -> openExternalPlayer(call, result)
                     else -> result.notImplemented()
                 }
             }
@@ -90,6 +104,95 @@ class MainActivity : FlutterActivity() {
             }
     }
 
+    /// Answers once the viewer is back: position and duration in ms, or null.
+    private fun openExternalPlayer(call: MethodCall, result: MethodChannel.Result) {
+        val target = call.argument<String>("package")
+        val position = call.argument<Int>("position") ?: 0
+        val subtitles = call.argument<List<String>>("subtitles").orEmpty()
+            .map(Uri::parse).toTypedArray()
+        val uri = try {
+            call.argument<String>("path")?.let {
+                FileProvider.getUriForFile(this, "$packageName.fileprovider", File(it))
+            } ?: Uri.parse(call.argument<String>("url"))
+        } catch (error: IllegalArgumentException) {
+            result.error("OPEN_FAILED", error.message, null)
+            return
+        }
+        val view = Intent(Intent.ACTION_VIEW).apply {
+            setDataAndType(uri, "video/*")
+            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            putExtra("title", call.argument<String>("title"))
+            if (target == VLC) {
+                // the activity that reports back
+                component = ComponentName(VLC, "$VLC.gui.video.VideoPlayerActivity")
+                putExtra("position", position.toLong())
+                putExtra("from_start", position == 0)
+            } else {
+                // MX Player's extras: mpv and most others read them
+                setPackage(target)
+                putExtra("position", position)
+                putExtra("return_result", true)
+                putExtra(
+                    "headers",
+                    call.argument<List<String>>("headers").orEmpty().toTypedArray(),
+                )
+                if (subtitles.isNotEmpty()) {
+                    putExtra("subs", subtitles)
+                    putExtra("subs.enable", subtitles.copyOf(1))
+                    putExtra(
+                        "subs.name",
+                        call.argument<List<String>>("subtitleNames").orEmpty().toTypedArray(),
+                    )
+                }
+            }
+        }
+        pendingPlayerResult?.success(null)
+        pendingPlayerResult = null
+        try {
+            // only while in front: not allowed later
+            call.argument<String>("notification")?.let {
+                startForegroundService(
+                    Intent(this, ExternalPlayerService::class.java)
+                        .putExtra(ExternalPlayerService.TEXT, it),
+                )
+            }
+            startActivityForResult(
+                if (target == null) Intent.createChooser(view, null) else view,
+                EXTERNAL_PLAYER_CODE,
+            )
+            pendingPlayerResult = result
+        } catch (error: ActivityNotFoundException) {
+            stopExternalPlayerService()
+            result.error("NOT_FOUND", error.message, null)
+        } catch (error: Exception) {
+            stopExternalPlayerService()
+            result.error("OPEN_FAILED", error.message, null)
+        }
+    }
+
+    private fun stopExternalPlayerService() {
+        stopService(Intent(this, ExternalPlayerService::class.java))
+    }
+
+    override fun onDestroy() {
+        if (isFinishing) stopExternalPlayerService()
+        super.onDestroy()
+    }
+
+    private fun onExternalPlayerClosed(data: Intent?) {
+        stopExternalPlayerService()
+        // VLC's own name, then everyone else's
+        fun millis(vlc: String, others: String): Long =
+            data?.getLongExtra(vlc, 0L)?.takeIf { it > 0 }
+                ?: data?.getIntExtra(others, 0)?.toLong()
+                ?: 0L
+        val position = millis("extra_position", "position")
+        pendingPlayerResult?.success(
+            if (position > 0) listOf(position, millis("extra_duration", "duration")) else null,
+        )
+        pendingPlayerResult = null
+    }
+
     private fun pickDirectory(initialUri: Uri, result: MethodChannel.Result) {
         if (pendingDirectoryResult != null) {
             result.error("PICK_IN_PROGRESS", "A directory pick is already open", null)
@@ -125,6 +228,10 @@ class MainActivity : FlutterActivity() {
                 }
                 pending.success(treeUri?.toString())
             }
+            return
+        }
+        if (requestCode == EXTERNAL_PLAYER_CODE) {
+            onExternalPlayerClosed(data)
             return
         }
         // Other results (file_picker's own picks) belong to their listeners —

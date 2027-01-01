@@ -326,9 +326,41 @@ class PlayerPlayPauseDisc extends StatelessWidget {
   final double iconSize;
 
   @override
+  Widget build(BuildContext context) => PlayerDisc(
+    label: 'media.video_player.play'.i18n,
+    onPress: onPress,
+    box: box,
+    child: PlayPauseGlyph(
+      playing: isPlaying,
+      size: iconSize,
+      color: Colors.white,
+    ),
+  );
+}
+
+/// The dark glass disc on the middle of the picture.
+class PlayerDisc extends StatelessWidget {
+  const PlayerDisc({
+    super.key,
+    required this.label,
+    required this.onPress,
+    required this.child,
+    this.box = 64,
+    this.color = kPlayerDisc,
+    this.pressedColor = kPlayerDiscPressed,
+  });
+
+  final String label;
+  final VoidCallback onPress;
+  final double box;
+  final Color color;
+  final Color pressedColor;
+  final Widget child;
+
+  @override
   Widget build(BuildContext context) {
     return Semantics(
-      label: 'media.video_player.play'.i18n,
+      label: label,
       button: true,
       child: FButton.icon(
         variant: .ghost,
@@ -336,15 +368,12 @@ class PlayerPlayPauseDisc extends StatelessWidget {
         style: .delta(
           decoration: .delta([
             .base(
-              .boxDelta(
-                color: kPlayerDisc,
-                borderRadius: BorderRadius.circular(999),
-              ),
+              .boxDelta(color: color, borderRadius: BorderRadius.circular(999)),
             ),
             .match(
               {.hovered, .pressed},
               .boxDelta(
-                color: kPlayerDiscPressed,
+                color: pressedColor,
                 borderRadius: BorderRadius.circular(999),
               ),
             ),
@@ -353,11 +382,7 @@ class PlayerPlayPauseDisc extends StatelessWidget {
             constraints: BoxConstraints(minWidth: box, minHeight: box),
           ),
         ),
-        child: PlayPauseGlyph(
-          playing: isPlaying,
-          size: iconSize,
-          color: Colors.white,
-        ),
+        child: child,
       ),
     );
   }

@@ -6,6 +6,7 @@ import 'package:hooks_riverpod/hooks_riverpod.dart';
 import 'package:miru_alpha/model/extension_meta_data.dart';
 import 'package:miru_alpha/model/index.dart';
 import 'package:miru_alpha/ui/features/watch/video_player/widget/desktop_player.dart';
+import 'package:miru_alpha/ui/features/watch/video_player/widget/external_player.dart';
 import 'package:miru_alpha/ui/features/watch/video_player/widget/mobile_gesture.dart';
 import 'package:miru_alpha/ui/features/watch/video_player/widget/player_scaffold.dart';
 import 'package:miru_alpha/ui/features/watch/video_player/widget/player_theme.dart';
@@ -356,6 +357,15 @@ class _VideoPlayerState extends ConsumerState<_VideoPlayer> {
     useEffect(
       () => ref.read(widget.epProvider.notifier).onBeforeSwitch(_saveProgress),
       [widget.vidPr],
+    );
+    final ep = ref.watch(widget.epProvider);
+    useExternalPlayer(
+      ref,
+      vidPr: widget.vidPr,
+      epProvider: widget.epProvider,
+      title: ep.name,
+      episodeName:
+          ep.epGroup[ep.selectedGroupIndex].urls[ep.selectedEpisodeIndex].name,
     );
     if (!DeviceUtil.isMobile) {
       return DesktopPlayer(

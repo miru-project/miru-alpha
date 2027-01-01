@@ -6,6 +6,7 @@ import 'package:hooks_riverpod/hooks_riverpod.dart';
 import 'package:miru_alpha/provider/watch/epidsode_provider.dart';
 import 'package:miru_alpha/provider/watch/video_player_provider.dart';
 import 'package:miru_alpha/ui/features/watch/video_player/widget/cast_sheet.dart';
+import 'package:miru_alpha/ui/features/watch/video_player/widget/external_player.dart';
 import 'package:miru_alpha/ui/features/watch/video_player/widget/player_hud.dart';
 import 'package:miru_alpha/ui/features/watch/video_player/widget/player_overlay_atoms.dart';
 import 'package:miru_alpha/ui/features/watch/video_player/widget/seek_bar.dart';
@@ -186,6 +187,11 @@ class _HeaderRow extends ConsumerWidget {
               enabled: autoRotate ?? false,
               onPress: onToggleAutoRotate!,
             ),
+          ExternalPlayerButton(
+            vidPr: vidPr,
+            title: title,
+            episodeName: episodeName,
+          ),
           PlayerCircleButton(
             onPress: () =>
                 showDlnaCastSheet(context, vidPr: vidPr, title: title),

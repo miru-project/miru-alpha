@@ -8,6 +8,7 @@ import 'package:miru_alpha/provider/watch/epidsode_provider.dart';
 import 'package:miru_alpha/provider/watch/stream_failure_provider.dart';
 import 'package:miru_alpha/provider/watch/video_player_provider.dart';
 import 'package:miru_alpha/ui/features/watch/video_player/widget/cast_sheet.dart';
+import 'package:miru_alpha/ui/features/watch/video_player/widget/external_player.dart';
 import 'package:miru_alpha/ui/features/watch/video_player/widget/resume_offer.dart';
 import 'package:miru_alpha/ui/features/watch/widget/rotation_notice.dart';
 import 'package:miru_alpha/ui/features/watch/widget/watch_stage.dart';
@@ -23,6 +24,7 @@ import 'package:miru_alpha/ui/features/watch/video_player/widget/subtitle.dart';
 import 'package:miru_alpha/utils/core/device_util.dart';
 import 'package:miru_alpha/ui/features/watch/widget/player_chrome_scrim.dart';
 import 'package:miru_alpha/utils/core/i18n.dart';
+import 'package:miru_alpha/utils/watch/external_player.dart';
 import 'package:miru_alpha/utils/watch/watch_failure.dart';
 import 'package:video_player/video_player.dart';
 
@@ -99,6 +101,7 @@ class WatchVideoViewport extends HookConsumerWidget {
       ref.watch(vidPr.select((s) => s.v2watch)),
       player.mirrorUrl,
     );
+    final external = ref.watch(vidPr.select((s) => s.external));
     WatchStage stage(WatchFailure? failure) => WatchStage(
       meta: meta,
       episode: episodeName,
@@ -117,7 +120,9 @@ class WatchVideoViewport extends HookConsumerWidget {
     // loading picture stays until the video moves. Once only, seeking back to
     // the start is no loading; on a TV the picture is there, not here.
     final started = useRef(surface != null);
-    started.value |= ref.watch(vidPr.select((s) => s.position > Duration.zero));
+    started.value |= ref.watch(
+      vidPr.select((s) => s.position > Duration.zero && !s.external),
+    );
     started.value |= ref.watch(
       dlnaCastProvider.select((s) => s.castUrl != null),
     );
@@ -257,7 +262,16 @@ class WatchVideoViewport extends HookConsumerWidget {
                 fit: StackFit.expand,
                 children: [...previous, ?current],
               ),
-              child: started.value && playerError == null
+              child: external
+                  ? ExternalCanvas(
+                      vidPr: vidPr,
+                      epProvider: epProvider,
+                      title: title,
+                      episodeName: episodeName,
+                      onMirror: actions?.onMirror,
+                      onBack: onClose,
+                    )
+                  : started.value && playerError == null
                   ? const SizedBox.shrink()
                   : WatchStageCanvas(
                       key: started.value
@@ -433,7 +447,11 @@ class _ControlsOverlay extends ConsumerWidget {
                                 child: AnimatedOpacity(
                                   opacity: showTitle ? 1 : 0,
                                   duration: const Duration(milliseconds: 150),
-                                  child: const PortraitTitle(),
+                                  child: PortraitTitle(
+                                    after: ExternalPlayer.current() == .off
+                                        ? 2
+                                        : 3,
+                                  ),
                                 ),
                               ),
                               // Auto-rotation toggle: arms/disarms the
@@ -443,6 +461,12 @@ class _ControlsOverlay extends ConsumerWidget {
                                   enabled: autoRotate ?? false,
                                   onPress: onToggleAutoRotate!,
                                 ),
+                              ExternalPlayerButton(
+                                vidPr: vidPr,
+                                title: title,
+                                episodeName: episodeName,
+                                size: 20,
+                              ),
                               // Cast affordance: opens the DLNA renderer
                               // picker (SSDP search on the local network,
                               // dlna_dart). The portrait mock's trailing
@@ -538,12 +562,15 @@ class _ControlsOverlay extends ConsumerWidget {
 
 /// The portrait canvas' heading, shared with the loading and error screens.
 class PortraitTitle extends StatelessWidget {
-  const PortraitTitle({super.key});
+  const PortraitTitle({super.key, this.after = 2});
+
+  /// Buttons after it; one stands before.
+  final int after;
 
   @override
   Widget build(BuildContext context) => Padding(
-    // two buttons after it, one before: this keeps it on the middle
-    padding: const EdgeInsets.only(left: 44),
+    // keeps it on the middle
+    padding: EdgeInsets.only(left: 44.0 * (after - 1)),
     child: Text(
       'watch.now_playing'.i18n,
       textAlign: TextAlign.center,

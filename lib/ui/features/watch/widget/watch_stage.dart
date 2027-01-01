@@ -514,7 +514,11 @@ class WatchMirrorButton extends HookWidget {
     super.key,
     required this.mirrors,
     required this.onPick,
+    this.builder,
   });
+
+  /// What opens the menu; null = the stage's button.
+  final Widget Function(VoidCallback toggle)? builder;
 
   final List<pb.ExtensionMirrorGroup> mirrors;
   final ValueChanged<String> onPick;
@@ -550,7 +554,9 @@ class WatchMirrorButton extends HookWidget {
             ],
           ),
       ],
-      child: _button(context, 'watch.switch_mirror', controller.toggle),
+      child:
+          builder?.call(controller.toggle) ??
+          _button(context, 'watch.switch_mirror', controller.toggle),
     );
   }
 }

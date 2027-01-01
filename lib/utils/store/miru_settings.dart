@@ -504,6 +504,8 @@ class SettingKey {
   static const language = 'Language';
   static const novelFontSize = 'NovelFontSize';
   static const enableNSFW = 'EnableNSFW';
+
+  /// id of an `ExternalPlayer`
   static const videoPlayer = 'VideoPlayer';
   static const databaseVersion = 'DatabaseVersion';
 

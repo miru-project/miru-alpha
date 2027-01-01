@@ -16,6 +16,7 @@ import 'package:miru_alpha/provider/watch/video_player_provider.dart';
 import 'package:miru_alpha/provider/watch/watch_pip_provider.dart';
 import 'package:miru_alpha/provider/extension_provider.dart';
 import 'package:miru_alpha/provider/network_provider.dart';
+import 'package:miru_alpha/ui/features/watch/video_player/widget/external_player.dart';
 import 'package:miru_alpha/ui/features/watch/video_player/widget/resolved_playback.dart';
 import 'package:miru_alpha/ui/core/widget/eq_bars.dart';
 import 'package:miru_alpha/ui/features/watch/widget/rotation_notice.dart';
@@ -421,13 +422,21 @@ class _MobileWatchLoaded extends HookConsumerWidget {
     final fullscreen = screen.fullscreen;
     final videoType = (bangumi?.type ?? '').toUpperCase();
     final epState = ref.watch(epProvider);
+    useExternalPlayer(
+      ref,
+      vidPr: vidProvider,
+      epProvider: epProvider,
+      title: param.name,
+      episodeName: _episodeLabel(epState),
+    );
     // on a TV the picture is there, not here
     final casting = ref.watch(
       dlnaCastProvider.select((s) => s.castUrl != null),
     );
     final healthy = ref.watch(
       vidProvider.select(
-        (s) => s.duration > Duration.zero && s.playerError == null,
+        (s) =>
+            s.duration > Duration.zero && s.playerError == null && !s.external,
       ),
     );
     ref.watch(settingsRevisionProvider);

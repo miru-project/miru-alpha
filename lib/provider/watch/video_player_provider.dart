@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:io';
 
+import 'package:collection/collection.dart';
 import 'package:dio/dio.dart';
 import 'package:flutter/foundation.dart' show listEquals;
 import 'package:flutter/services.dart' show PlatformException, rootBundle;
@@ -14,6 +15,7 @@ import 'package:miru_alpha/provider/cast/dlna_cast_bridge.dart';
 import 'package:miru_alpha/provider/cast/dlna_cast_provider.dart';
 import 'package:miru_alpha/provider/network_provider.dart';
 import 'package:miru_alpha/ui/features/watch/watch_data.dart' as watch_data;
+import 'package:miru_alpha/utils/watch/external_player.dart';
 import 'package:miru_alpha/utils/watch/subtitle.dart';
 import 'package:miru_alpha/utils/watch/subtitle_style.dart';
 import 'package:miru_alpha/utils/watch/preferred_resolution.dart';
@@ -138,6 +140,9 @@ class VideoPlayerTickState {
   /// From the settings; a pick in the player is for this video only.
   final VideoUpscale upscale;
   final String resolution;
+
+  /// Another player has the stream: the engine is not started.
+  final bool external;
   VideoPlayerTickState({
     this.position = Duration.zero,
     this.isPlaying = false,
@@ -166,6 +171,7 @@ class VideoPlayerTickState {
     this.subtitleOn = false,
     this.upscale = VideoUpscale.off,
     this.resolution = PreferredResolution.none,
+    this.external = false,
   });
 
   VideoPlayerTickState copyWith({
@@ -201,6 +207,7 @@ class VideoPlayerTickState {
     bool? subtitleOn,
     VideoUpscale? upscale,
     String? resolution,
+    bool? external,
     pb_extension.ExtensionWatch? v2watch,
   }) {
     return VideoPlayerTickState(
@@ -233,6 +240,7 @@ class VideoPlayerTickState {
       subtitleOn: subtitleOn ?? this.subtitleOn,
       upscale: upscale ?? this.upscale,
       resolution: resolution ?? this.resolution,
+      external: external ?? this.external,
       v2watch: v2watch ?? this.v2watch,
     );
   }
@@ -316,6 +324,8 @@ class VideoPlayerNotifier extends _$VideoPlayerNotifier
       qualityMap: qualityMap,
       upscale: VideoUpscale.current(),
       resolution: PreferredResolution.current,
+      external:
+          ExternalPlayer.current() != .off && !DlnaCastBridge.instance.active,
       volume: DeviceUtil.isMobile
           ? 1
           : (MiruSettings.getSetting<double>(SettingKey.playerVolume) ?? 1)
@@ -471,37 +481,7 @@ class VideoPlayerNotifier extends _$VideoPlayerNotifier
         );
       }
     });
-    vidController.initialize().then(
-      (_) {
-        vidController.addListener(_updatePosition);
-        vidController.setVolume(state.muted ? 0 : state.volume);
-        vidController.play();
-        // mdk applies subtitle.* properties only once the player is initialized;
-        // a setProperty before init (the build-time call) is a silent no-op, so
-        // the persisted style is pushed here — this is what makes the colour/
-        // size survive a restart instead of rendering libass defaults.
-        _log.info(
-          'post-init applySubtitleStyle color=${SubtitleStyle.current().toMdkProperties()[SubtitleProperty.color]}',
-        );
-        applySubtitleStyleToEngine(vidController, ownFile: state.subtitleOn);
-        _applyUpscale();
-
-        state = state.copyWith(
-          isPlaying: true,
-          duration: vidController.value.duration,
-          buffered: vidController.value.buffered,
-        );
-      },
-      onError: (Object error, StackTrace stack) {
-        // nothing listens to the controller yet: said here or never
-        _log.warning('video open failed', error, stack);
-        if (!ref.mounted) return;
-        state = state.copyWith(
-          playerError:
-              vidController.value.errorDescription ?? _openError(error),
-        );
-      },
-    );
+    if (!state.external) _start();
     if (torrent != null || url == null || localPath != null) {
       return;
     }
@@ -534,6 +514,45 @@ class VideoPlayerNotifier extends _$VideoPlayerNotifier
           _log.warning('quality ladder fetch failed: $e');
           state = state.copyWith(qualityLoading: false);
         });
+  }
+
+  /// Where [_start] goes on.
+  Duration _from = Duration.zero;
+
+  /// The engine's first touch of the stream.
+  void _start() {
+    vidController.initialize().then(
+      (_) {
+        vidController.addListener(_updatePosition);
+        vidController.setVolume(state.muted ? 0 : state.volume);
+        vidController.play();
+        // mdk applies subtitle.* properties only once the player is initialized;
+        // a setProperty before init (the build-time call) is a silent no-op, so
+        // the persisted style is pushed here — this is what makes the colour/
+        // size survive a restart instead of rendering libass defaults.
+        _log.info(
+          'post-init applySubtitleStyle color=${SubtitleStyle.current().toMdkProperties()[SubtitleProperty.color]}',
+        );
+        applySubtitleStyleToEngine(vidController, ownFile: state.subtitleOn);
+        _applyUpscale();
+
+        state = state.copyWith(
+          isPlaying: true,
+          duration: vidController.value.duration,
+          buffered: vidController.value.buffered,
+        );
+        if (_from > Duration.zero) seek(_from);
+      },
+      onError: (Object error, StackTrace stack) {
+        // nothing listens to the controller yet: said here or never
+        _log.warning('video open failed', error, stack);
+        if (!ref.mounted) return;
+        state = state.copyWith(
+          playerError:
+              vidController.value.errorDescription ?? _openError(error),
+        );
+      },
+    );
   }
 
   List<double> get speedList => const [
@@ -770,6 +789,7 @@ class VideoPlayerNotifier extends _$VideoPlayerNotifier
 
   @override
   void play() {
+    if (state.external) return;
     vidController.play();
     state = state.copyWith(isPlaying: true);
     // Cast session live: the local play is the master action — mirror it.
@@ -792,6 +812,7 @@ class VideoPlayerNotifier extends _$VideoPlayerNotifier
   }
 
   void seek(Duration position) {
+    if (state.external) return;
     state = state.copyWith(position: position);
     _seekTarget = position;
     _seekAt = DateTime.now();
@@ -1131,6 +1152,75 @@ class VideoPlayerNotifier extends _$VideoPlayerNotifier
     // The old controller stays the bound surface until this state write
     // rebuilds the video consumer; dispose it after that frame.
     WidgetsBinding.instance.addPostFrameCallback((_) => old.dispose());
+  }
+
+  bool _opened = false;
+
+  /// True once: the stream is new and another player's.
+  bool takeExternal() {
+    if (!state.external || _opened) return false;
+    return _opened = true;
+  }
+
+  /// The engine takes the stream back, from where the other player left it.
+  void playHere() {
+    if (!state.external) return;
+    state = state.copyWith(external: false, position: Duration.zero);
+    _start();
+  }
+
+  /// Goes on in [player], and here from where it stopped. Throws when it
+  /// does not open; the video then plays here. [from]: instead of the start.
+  Future<void> openExternal(
+    ExternalPlayer player,
+    String title, {
+    Duration? from,
+  }) async {
+    final playing = state.isPlaying;
+    final on = state.subtitleOn ? state.selectedSubtitleIndex : 0;
+    final subtitles = state.subtitlesRaw;
+    if (from != null) _from = from;
+    if (playing) pause();
+    try {
+      final stopped = await player.open(
+        ExternalVideo(
+          title: title,
+          url: vidController.dataSource,
+          path: _familyLocalPath,
+          headers: _streamHeaders,
+          subtitles: [
+            for (final (i, it) in [
+              ...subtitles.indexed,
+            ].sorted((a, b) => (b.$1 == on ? 1 : 0) - (a.$1 == on ? 1 : 0)))
+              (
+                name: [
+                  it.title,
+                  it.language,
+                  '${i + 1}',
+                ].firstWhere((name) => name.isNotEmpty),
+                url: it.url,
+              ),
+          ],
+          position: state.external ? _from : state.position,
+        ),
+      );
+      if (stopped == null || !ref.mounted) return;
+      if (!state.external) return seek(stopped.position);
+      _from = stopped.position;
+      // both, or the history would count against nothing
+      if (stopped.duration > Duration.zero) {
+        state = state.copyWith(
+          position: stopped.position,
+          duration: stopped.duration,
+        );
+      }
+    } catch (_) {
+      if (ref.mounted) {
+        playHere();
+        if (playing) play();
+      }
+      rethrow;
+    }
   }
 
   /// Counts the stream switches: only the last one picked may land.
