@@ -127,6 +127,7 @@
     "overview": "概览"
   },
   "extension": {
+    "refresh_list": "刷新扩展列表",
     "name": "扩展",
     "installed": "已安装",
     "not_installed": "未安装",
@@ -1300,7 +1301,6 @@
       "anime": "动漫",
       "manga": "漫画"
     },
-    "sync_library": "同步媒体库",
     "library_empty_subtitle": "在浏览扩展时将动画、漫画或小说标记为收藏，建立你的个人书架。",
     "favorites_empty_cta": "浏览扩展"
   },
@@ -1577,12 +1577,15 @@
     "library": "资料库",
     "discover": "发现",
     "not_synced": "未同步",
-    "webdav_caption": "远程云存储",
+    "browse_extensions": "浏览扩展",
+    "manage_tags": "管理标签",
     "toggle": "切换侧栏 (Ctrl+B)",
     "frequent_extensions": "常用扩展",
     "tags": "标签"
   },
   "accessibility": {
+    "window_minimize": "最小化",
+    "window_maximize": "最大化",
     "reorder": "重新排序"
   }
 }

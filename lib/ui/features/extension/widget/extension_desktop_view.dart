@@ -244,6 +244,26 @@ class ExtensionDesktopView extends HookConsumerWidget {
                 );
 
                 final actions = <Widget>[
+                  FTooltip(
+                    tipBuilder: (_, _) => Text('extension.refresh_list'.i18n),
+                    child: FButton.icon(
+                      variant: .outline,
+                      size: .sm,
+                      semanticsLabel: 'extension.refresh_list'.i18n,
+                      onPress: viewModel.isLoading
+                          ? null
+                          : () {
+                              notifier.loadRepos(force: true);
+                              ref
+                                  .read(extensionPageProvider.notifier)
+                                  .loadRepos(force: true);
+                            },
+                      child: viewModel.isLoading
+                          ? const FCircularProgress()
+                          : const Icon(FLucideIcons.refreshCw),
+                    ),
+                  ),
+                  const SizedBox(width: 6),
                   // The repo-creation actions live behind one dropdown —
                   // four same-weight buttons on the header edge crowded the
                   // toolbar's search field (round-4 review).

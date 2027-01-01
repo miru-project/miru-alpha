@@ -210,6 +210,7 @@
     "failed_to_start_download": "Failed to start download"
   },
   "extension": {
+    "refresh_list": "Refresh extension list",
     "name": "Extension",
     "installed": "Installed",
     "not_installed": "Not Installed",
@@ -1368,7 +1369,6 @@
       "anime": "Anime",
       "manga": "Manga"
     },
-    "sync_library": "Sync Library",
     "library_empty_subtitle": "Mark anime, manga, or novels as favorites while browsing extensions to build your personal shelf.",
     "favorites_empty_cta": "Browse Extensions"
   },
@@ -1577,12 +1577,15 @@
     "library": "Library",
     "discover": "Discover",
     "not_synced": "Not Synced",
-    "webdav_caption": "Remote Cloud Storage",
+    "browse_extensions": "Browse extensions",
+    "manage_tags": "Manage tags",
     "toggle": "Toggle Sidebar (Ctrl+B)",
     "frequent_extensions": "Frequent Extensions",
     "tags": "Tags"
   },
   "accessibility": {
+    "window_minimize": "Minimize",
+    "window_maximize": "Maximize",
     "reorder": "Reorder"
   }
 }

@@ -27,7 +27,7 @@ class MiruSegment<T> {
 /// scrolls horizontally instead of squeezing labels.
 ///
 /// [dense] switches to the shell header's compact tab bar (refined mock):
-/// 24px segments (12px labels, `px-3 py-1`) in a `p-0.5` track, laid out at
+/// 24px segments (14px labels, `px-3`) in a `p-0.5` track, laid out at
 /// intrinsic width — no flex sizing, no scroll fallback.
 ///
 /// [intrinsicWidth] keeps the full-size segments (32px, 14px labels — forui's
@@ -47,6 +47,7 @@ class MiruSegmentedControl<T> extends StatelessWidget {
     this.trackColor,
     this.trackBorderColor,
     this.dense = false,
+    this.denseSegmentHeight = 24,
     this.intrinsicWidth = false,
     this.iconOnly = false,
   });
@@ -99,8 +100,11 @@ class MiruSegmentedControl<T> extends StatelessWidget {
   static const double minSegmentWidth = 78;
 
   /// The shell header's compact tab-bar geometry (refined mock): 24px
-  /// segments, 12px labels, intrinsic-width track.
+  /// segments, 14px labels, intrinsic-width track.
   final bool dense;
+
+  /// [dense] only; the track adds 4.
+  final double denseSegmentHeight;
 
   /// Full-size segments laid out at intrinsic width (see the class docs).
   final bool intrinsicWidth;
@@ -192,16 +196,21 @@ class MiruSegmentedControl<T> extends StatelessWidget {
     );
   }
 
+  TextStyle _labelStyle(BuildContext context) {
+    final body = context.theme.typography.body;
+    return dense ? body.sm : body.xs;
+  }
+
   /// The width one segment needs: its label measured at the style the segment
   /// actually renders, plus the leading glyph and the variant's horizontal
   /// padding.
   ///
   /// The measurement must use the SAME typography the builder paints with
-  /// (`body.xs` in both densities) — measuring `body.xs2` here while rendering
+  /// ([_labelStyle]) — measuring `body.xs2` here while rendering
   /// `body.xs` left every dense segment a few pixels short, which is what made
   /// the labels overflow their buttons.
   double _segmentWidth(BuildContext context, MiruSegment<T> segment) {
-    final style = context.theme.typography.body.xs;
+    final style = _labelStyle(context);
     // Icon-only segments measure the glyph alone; the label is still painted
     // for semantics but takes no width.
     if (iconOnly && segment.icon != null) {
@@ -265,27 +274,37 @@ class MiruSegmentedControl<T> extends StatelessWidget {
                   : null),
         style: .delta(
           contentStyle: FButtonContentStyleDelta.delta(
+            // dense sits in the top bar: unselected labels match its muted text
+            textStyle: dense && !selected
+                ? .delta([
+                    .all(.delta(color: context.theme.colors.mutedForeground)),
+                    .match({
+                      .hovered,
+                      .pressed,
+                    }, .delta(color: context.theme.colors.foreground)),
+                  ])
+                : null,
             // Default HTML ref: a `py-1.5` (6px) segment around the 20px
             // label-md line = 32px, inside a `p-1` + border track = 42px
             // total. FORUI's own touch `.sm` measures 42px per segment (v12
             // padding + 18px label + 40 min) — the content box, not the size
             // variant, is what pins the height: 18px label + 2×7 = 32.
             // Dense (shell header tab bar): the mock's `px-3 py-1` around a
-            // 12px label = 24px, inside a `p-0.5` track.
+            // label = 24px, inside a `p-0.5` track.
             //
             // Icon-only swaps to a fixed square-ish segment: a 16px glyph on
             // 9px horizontal / 7px vertical padding = 34x30, matching the
             // 36px track other toolbar controls sit at. The label padding
             // above leaves the glyphs floating in far too much space.
             constraints: BoxConstraints(
-              minHeight: iconOnly ? 30 : (dense ? 24 : 32),
+              minHeight: iconOnly ? 30 : (dense ? denseSegmentHeight : 32),
             ),
             padding: EdgeInsetsGeometryDelta.value(
               iconOnly
                   ? const EdgeInsets.symmetric(horizontal: 9, vertical: 7)
                   : EdgeInsets.symmetric(
                       horizontal: dense ? 12 : 10,
-                      vertical: dense ? 4 : 7,
+                      vertical: dense ? 2 : 7,
                     ),
             ),
           ),
@@ -302,7 +321,7 @@ class MiruSegmentedControl<T> extends StatelessWidget {
         // opts into shrinking: FButton's content row is not flexible, so a
         // bare Text overflows instead of ellipsising.
         builder: (context, style, textStyle, iconStyle, progressStyle, child) {
-          final labelStyle = context.theme.typography.body.xs.copyWith(
+          final labelStyle = _labelStyle(context).copyWith(
             fontWeight: selected ? FontWeight.w600 : FontWeight.w500,
             color: dimUnselectedText && !selected
                 ? textStyle.color?.withValues(alpha: 0.65)

@@ -1,5 +1,6 @@
 import 'package:flutter/widgets.dart';
 import 'package:forui/forui.dart';
+import 'package:miru_alpha/ui/features/main_page/shell_frame.dart';
 import 'package:go_router/go_router.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
 import 'package:miru_alpha/provider/download_provider.dart';
@@ -135,11 +136,10 @@ class DesktopSidebar extends HookConsumerWidget {
     // that silently drifts after a deep link or a top-bar navigation.
     final location = GoRouterState.of(context).uri.toString();
     final selected = sidebarIndexForLocation(location, sidebarNavItems);
-    final colors = context.theme.colors;
     final groups = ref.watch(
       favoritePageProvider.select((s) => s.favoriteGroups),
     );
-    // Collapsed icon rail (header toggle / Ctrl+B): 56px, icons only, no
+    // Collapsed icon rail (header toggle / Ctrl+B): 64px, icons only, no
     // labels/counts/shelves — tooltips carry the names.
     final collapsed = ref.watch(sidebarCollapsedProvider);
     // Frequent Extensions (mock): favorites grouped by source package,
@@ -151,101 +151,22 @@ class DesktopSidebar extends HookConsumerWidget {
 
     final expandedRail = SafeFSidebar(
       autofocus: true,
-      header: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 12),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            FDivider(
-              style: FDividerStyleDelta.delta(
-                padding: EdgeInsetsGeometryDelta.value(.only(bottom: 5)),
-              ),
+      // no divider: the window header's border is right above
+      header: const SizedBox(height: 6),
+      // WebDAV: a row like the rest. No sync backend yet, so it says so and a
+      // tap surfaces the WIP toast.
+      footer: FSidebarGroup(
+        children: [
+          FSidebarItem(
+            style: _rowStyle(context),
+            icon: const Icon(FLucideIcons.cloud),
+            label: _RowLabel(
+              text: 'common.webdav'.i18n,
+              badge: 'sidebar.not_synced'.i18n,
             ),
-          ],
-        ),
-      ),
-      footer: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            // Compact WebDAV pill (mock footer): icon tile + title + status
-            // caption. No backing sync state exists yet — no fabricated
-            // "Synced" badge; tap surfaces the WIP toast.
-            FTappable(
-              onPress: () {
-                iconsMessageToast(
-                  title: 'common.wip'.i18n,
-                  icon: FLucideIcons.construction,
-                );
-              },
-              child: Container(
-                padding: const EdgeInsets.symmetric(
-                  horizontal: 10,
-                  vertical: 8,
-                ),
-                decoration: BoxDecoration(
-                  color: context.theme.colors.muted.withAlpha(102),
-                  borderRadius: BorderRadius.circular(8),
-                  border: Border.fromBorderSide(
-                    BorderSide(color: context.theme.colors.border),
-                  ),
-                ),
-                child: Row(
-                  spacing: 10,
-                  children: [
-                    Container(
-                      width: 28,
-                      height: 28,
-                      decoration: BoxDecoration(
-                        color: context.theme.colors.muted.withAlpha(120),
-                        borderRadius: BorderRadius.circular(6),
-                      ),
-                      alignment: Alignment.center,
-                      child: Icon(
-                        FLucideIcons.cloud,
-                        size: 15,
-                        color: context.theme.colors.mutedForeground,
-                      ),
-                    ),
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Row(
-                            children: [
-                              Flexible(
-                                child: Text(
-                                  'common.webdav'.i18n,
-                                  maxLines: 1,
-                                  overflow: TextOverflow.ellipsis,
-                                  style: context.theme.typography.body.sm
-                                      .copyWith(fontWeight: FontWeight.w600),
-                                ),
-                              ),
-                              const SizedBox(width: 6),
-                              // The real state: no WebDAV account is
-                              // configured yet — never claim "Synced".
-                              SmallBadge(label: 'sidebar.not_synced'.i18n),
-                            ],
-                          ),
-                          Text(
-                            'sidebar.webdav_caption'.i18n,
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: context.theme.typography.body.sm.copyWith(
-                              color: context.theme.colors.mutedForeground,
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-            ),
-          ],
-        ),
+            onPress: _showWebdavWip,
+          ),
+        ],
       ),
       children: [
         _NavGroup(
@@ -265,43 +186,19 @@ class DesktopSidebar extends HookConsumerWidget {
         // browses the store.
         if (frequentExtensions.isNotEmpty)
           FSidebarGroup(
-            label: Text('sidebar.frequent_extensions'.i18n),
-            action: FTappable(
+            label: _GroupHeading('sidebar.frequent_extensions'.i18n),
+            action: _GroupAction(
+              label: 'sidebar.browse_extensions'.i18n,
               onPress: () => context.go('/extension'),
-              child: SizedBox(
-                width: 28,
-                height: 28,
-                child: Center(
-                  child: Icon(
-                    FLucideIcons.plus,
-                    size: 14,
-                    color: colors.mutedForeground,
-                  ),
-                ),
-              ),
             ),
             children: [
               for (final (meta, _) in frequentExtensions)
                 FSidebarItem(
-                  style: .delta(
-                    padding: .value(.symmetric(horizontal: 8, vertical: 6)),
-                  ),
-                  icon: ExtensionIcon(meta: meta),
-                  label: Row(
-                    children: [
-                      Expanded(
-                        child: Text(
-                          meta.name,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: context.theme.typography.body.sm.copyWith(
-                            fontWeight: FontWeight.w500,
-                          ),
-                        ),
-                      ),
-                      const SizedBox(width: 6),
-                      SmallBadge(label: searchExtensionTypeLabel(meta.type)),
-                    ],
+                  style: _rowStyle(context),
+                  icon: ExtensionIcon(meta: meta, size: 16),
+                  label: _RowLabel(
+                    text: meta.name,
+                    badge: searchExtensionTypeLabel(meta.type),
                   ),
                   onPress: () => context.push(
                     '/search/single',
@@ -314,49 +211,22 @@ class DesktopSidebar extends HookConsumerWidget {
         // count, count DESCENDING, unlimited length — the sidebar column
         // scrolls. "+" opens the tag manager.
         FSidebarGroup(
-          label: Text('sidebar.tags'.i18n),
-          // 28px hit target around the 14px glyph (Fitts: the bare icon was
-          // a 14x14 tap box), forui's own hover/press states.
-          action: FTappable(
+          label: _GroupHeading('sidebar.tags'.i18n),
+          action: _GroupAction(
+            label: 'sidebar.manage_tags'.i18n,
             onPress: () => showFavoriteGroupSheet(context),
-            child: SizedBox(
-              width: 28,
-              height: 28,
-              child: Center(
-                child: Icon(
-                  FLucideIcons.plus,
-                  size: 14,
-                  color: colors.mutedForeground,
-                ),
-              ),
-            ),
           ),
           children: [
             for (final (i, group) in sortedGroups.indexed)
               FSidebarItem(
-                style: .delta(
-                  padding: .value(.symmetric(horizontal: 8, vertical: 6)),
+                style: _rowStyle(context),
+                icon: Icon(
+                  FLucideIcons.tag,
+                  color: kShelfDotColors[i % kShelfDotColors.length],
                 ),
-                label: Row(
-                  children: [
-                    Icon(
-                      FLucideIcons.tag,
-                      size: 14,
-                      color: kShelfDotColors[i % kShelfDotColors.length],
-                    ),
-                    const SizedBox(width: 8),
-                    Expanded(
-                      child: Text(
-                        group.name,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                      ),
-                    ),
-                    const SizedBox(width: 8),
-                    // Same badge theme as the nav counts (one trailing
-                    // language for every sidebar row).
-                    SmallBadge(label: '${group.favorites.length}'),
-                  ],
+                label: _RowLabel(
+                  text: group.name,
+                  badge: '${group.favorites.length}',
                 ),
                 onPress: () {
                   final notifier = ref.read(favoritePageProvider.notifier);
@@ -376,11 +246,11 @@ class DesktopSidebar extends HookConsumerWidget {
     );
 
     // Discrete width switch (user directive 2026-11-13, "snappy"): the width
-    // JUMPS instead of animating. Interpolating 240→56 squeezed the expanded
+    // JUMPS instead of animating. Interpolating 240→64 squeezed the expanded
     // rail through intermediate widths and threw RenderFlex overflows every
     // expand; the morphing panel icon in the header carries the motion now.
     return SizedBox(
-      width: collapsed ? 56 : 240,
+      width: collapsed ? 64 : 240,
       child: collapsed ? _CollapsedRail(selected: selected) : expandedRail,
     );
   }
@@ -405,13 +275,11 @@ class _NavGroup extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return FSidebarGroup(
-      label: Text(label),
+      label: _GroupHeading(label),
       children: [
         for (var j = 0; j < items.length; j++) ...[
           FSidebarItem(
-            style: .delta(
-              padding: .value(.symmetric(horizontal: 8, vertical: 6)),
-            ),
+            style: _rowStyle(context),
             label: _NavLabel(index: startIndex + j),
             icon: Icon(items[j].icon),
             onPress: () {
@@ -425,11 +293,11 @@ class _NavGroup extends StatelessWidget {
   }
 }
 
-/// The collapsed 56px icon rail: nav icons (tooltips carry the names, the
+/// The collapsed 64px icon rail: nav icons (tooltips carry the names, the
 /// selected one keeps forui's secondary fill), a divider, then the Frequent
 /// Extensions as single extension icons (user directive 2026-11-13) — the
-/// same real-icon treatment as the expanded group — and the WebDAV icon with
-/// its emerald indicator dot at the bottom. Labels, counts and tags hide.
+/// same real-icon treatment as the expanded group — and the WebDAV icon at
+/// the bottom. Labels, counts and tags hide.
 class _CollapsedRail extends ConsumerWidget {
   const _CollapsedRail({required this.selected});
 
@@ -443,104 +311,87 @@ class _CollapsedRail extends ConsumerWidget {
     final frequent = frequentExtensionsFor(ref).take(4).toList();
     return Column(
       children: [
-        const SizedBox(height: 8),
-        for (final (i, item) in sidebarNavItems.indexed)
-          Padding(
-            padding: const EdgeInsets.symmetric(vertical: 2),
-            child: FTooltip(
-              tipAnchor: .centerLeft,
-              childAnchor: .centerRight,
-              tipBuilder: (_, _) => Text(item.text.i18n),
-              child: FButton.icon(
-                variant: selected == i ? .secondary : .ghost,
-                size: .sm,
-                semanticsLabel: item.text.i18n,
-                onPress: item.page != null
-                    ? () => context.go(item.page!)
-                    : null,
-                child: Icon(item.icon, size: 18),
-              ),
-            ),
-          ),
-        if (frequent.isNotEmpty) ...[
-          // The divider splits the nav menu from the extension icons.
-          FDivider(
-            style: FDividerStyleDelta.delta(
-              padding: EdgeInsetsGeometryDelta.value(
-                const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
-              ),
-            ),
-          ),
-          for (final (meta, _) in frequent)
-            Padding(
-              padding: const EdgeInsets.symmetric(vertical: 2),
-              child: FTooltip(
-                tipAnchor: .centerLeft,
-                childAnchor: .centerRight,
-                tipBuilder: (_, _) => Text(meta.name),
-                child: FButton.icon(
-                  variant: .ghost,
-                  size: .sm,
-                  semanticsLabel: meta.name,
-                  onPress: () => context.push(
-                    '/search/single',
-                    extra: SearchPageParam(meta: meta),
-                  ),
-                  child: ExtensionIcon(meta: meta),
-                ),
-              ),
-            ),
-        ],
-        const Spacer(),
-        Padding(
-          padding: const EdgeInsets.only(bottom: 10),
-          child: FTooltip(
-            tipAnchor: .centerLeft,
-            childAnchor: .centerRight,
-            tipBuilder: (_, _) => Text('common.webdav'.i18n),
-            child: Semantics(
-              button: true,
-              label: 'common.webdav'.i18n,
-              child: GestureDetector(
-                onTap: () => iconsMessageToast(
-                  title: 'common.wip'.i18n,
-                  icon: FLucideIcons.construction,
-                ),
-                child: Stack(
-                  clipBehavior: Clip.none,
-                  children: [
-                    Container(
-                      width: 28,
-                      height: 28,
-                      decoration: BoxDecoration(
-                        color: colors.muted.withAlpha(120),
-                        borderRadius: BorderRadius.circular(6),
-                      ),
-                      alignment: Alignment.center,
-                      child: Icon(
-                        FLucideIcons.cloud,
-                        size: 15,
-                        color: colors.mutedForeground,
+        // short windows: the icons scroll, WebDAV stays
+        Expanded(
+          child: SingleChildScrollView(
+            child: Column(
+              children: [
+                const SizedBox(height: 8),
+                for (final (i, item) in sidebarNavItems.indexed)
+                  Padding(
+                    padding: const EdgeInsets.symmetric(vertical: 2),
+                    child: FTooltip(
+                      tipAnchor: .centerLeft,
+                      childAnchor: .centerRight,
+                      tipBuilder: (_, _) => Text(item.text.i18n),
+                      child: FButton.icon(
+                        variant: selected == i ? .secondary : .ghost,
+                        size: .sm,
+                        style: selected == i
+                            ? .delta(
+                                decoration: .delta([
+                                  .all(
+                                    .shapeDelta(
+                                      color: shellSelectedColor(colors),
+                                    ),
+                                  ),
+                                ]),
+                              )
+                            : const .context(),
+                        semanticsLabel: item.text.i18n,
+                        onPress: item.page != null
+                            ? () => context.go(item.page!)
+                            : null,
+                        child: Icon(item.icon, size: 18),
                       ),
                     ),
-                    Positioned(
-                      top: -3,
-                      right: -3,
-                      child: Container(
-                        width: 9,
-                        height: 9,
-                        decoration: BoxDecoration(
-                          shape: BoxShape.circle,
-                          color: kSidebarEmerald,
-                          border: Border.fromBorderSide(
-                            BorderSide(color: colors.background, width: 1.5),
+                  ),
+                if (frequent.isNotEmpty) ...[
+                  // The divider splits the nav menu from the extension icons.
+                  FDivider(
+                    style: FDividerStyleDelta.delta(
+                      padding: EdgeInsetsGeometryDelta.value(
+                        const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                      ),
+                    ),
+                  ),
+                  for (final (meta, _) in frequent)
+                    Padding(
+                      padding: const EdgeInsets.symmetric(vertical: 2),
+                      child: FTooltip(
+                        tipAnchor: .centerLeft,
+                        childAnchor: .centerRight,
+                        tipBuilder: (_, _) => Text(meta.name),
+                        child: FButton.icon(
+                          variant: .ghost,
+                          size: .sm,
+                          semanticsLabel: meta.name,
+                          onPress: () => context.push(
+                            '/search/single',
+                            extra: SearchPageParam(meta: meta),
                           ),
+                          child: ExtensionIcon(meta: meta, size: 18),
                         ),
                       ),
                     ),
-                  ],
-                ),
-              ),
+                ],
+              ],
+            ),
+          ),
+        ),
+        Padding(
+          padding: const EdgeInsets.only(top: 4, bottom: 10),
+          child: FTooltip(
+            tipAnchor: .centerLeft,
+            childAnchor: .centerRight,
+            tipBuilder: (_, _) =>
+                Text('${'common.webdav'.i18n} · ${'sidebar.not_synced'.i18n}'),
+            child: FButton.icon(
+              variant: .ghost,
+              size: .sm,
+              semanticsLabel: 'common.webdav'.i18n,
+              onPress: _showWebdavWip,
+              child: const Icon(FLucideIcons.cloud, size: 18),
             ),
           ),
         ),
@@ -602,10 +453,8 @@ class SafeFSidebar extends StatelessWidget {
   }
 }
 
-/// The nav row's label: text + one right-aligned trailing badge, EVERY row
-/// wearing the same theme (user directive 2026-11-13): the shared
-/// [SmallBadge] with the neutral muted label — no per-row accent colors.
-/// The label row expands inside FSidebarItem, so the badge pins right.
+/// A nav destination's label; Download carries its active count, hidden at
+/// zero.
 class _NavLabel extends ConsumerWidget {
   const _NavLabel({required this.index});
 
@@ -614,53 +463,117 @@ class _NavLabel extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final item = sidebarNavItems[index];
+    final count = item.page == '/home/download'
+        ? ref
+                  .watch(downloadProvider)
+                  .whenOrNull(data: (state) => state.active.length) ??
+              0
+        : 0;
+    return _RowLabel(
+      text: item.text.i18n,
+      badge: switch (count) {
+        0 => null,
+        > 99 => '99+',
+        _ => '$count',
+      },
+    );
+  }
+}
+
+/// Every sidebar row's style: 32px pitch, the shell's selected/hover fill.
+FSidebarItemStyleDelta _rowStyle(BuildContext context) => .delta(
+  padding: .value(.symmetric(horizontal: 8, vertical: 6)),
+  backgroundColor: .delta([
+    .match({
+      .selected,
+      .hovered,
+      .pressed,
+    }, shellSelectedColor(context.theme.colors)),
+  ]),
+);
+
+/// Row text + one right-aligned badge, every row in the same muted theme
+/// (user directive 2026-11-13).
+class _RowLabel extends StatelessWidget {
+  const _RowLabel({required this.text, this.badge});
+
+  final String text;
+  final String? badge;
+
+  @override
+  Widget build(BuildContext context) {
     return Row(
       children: [
-        Expanded(child: Text(item.text.i18n)),
-        if (item.page == '/home/download') ...[
+        Expanded(
+          child: Text(text, maxLines: 1, overflow: TextOverflow.ellipsis),
+        ),
+        if (badge case final badge?) ...[
           const SizedBox(width: 8),
-          _NavCountBadge(
-            count: ref
-                .watch(downloadProvider)
-                .whenOrNull(data: (state) => state.active.length),
+          // as tall as the label line: the badge must not stretch its row
+          Align(
+            widthFactor: 1,
+            heightFactor: 16 / 24,
+            child: SmallBadge(
+              label: badge,
+              labelColor: context.theme.colors.mutedForeground,
+            ),
           ),
-        ] else if (item.page == '/home/favorite') ...[
-          // const SizedBox(width: 8),
-          // _NavCountBadge(
-          //   count: ref.watch(
-          //     favoritePageProvider.select((s) => s.favorites.length),
-          //   ),
-          // ),
-        ] else if (item.page == '/extension') ...[
-          // const SizedBox(width: 8),
-          // _NavCountBadge(
-          //   count: ref.watch(
-          //     extensionPageProvider.select((s) => s.installedPackages.length),
-          //   ),
-          // ),
         ],
       ],
     );
   }
 }
 
-/// Right-aligned nav count chip — the shared [SmallBadge] in the sidebar's
-/// ONE badge theme (neutral muted label on the secondary surface); hidden
-/// at zero / unresolved (no count noise).
-class _NavCountBadge extends StatelessWidget {
-  const _NavCountBadge({required this.count});
+/// Group heading, one height with or without a [_GroupAction] beside it.
+class _GroupHeading extends StatelessWidget {
+  const _GroupHeading(this.text);
 
-  final int? count;
+  final String text;
+
+  @override
+  Widget build(BuildContext context) => SizedBox(
+    height: _kHeadingHeight,
+    child: Align(alignment: Alignment.centerLeft, child: Text(text)),
+  );
+}
+
+const double _kHeadingHeight = 24;
+
+/// A group's "+": glyph flush with the badges' right edge.
+class _GroupAction extends StatelessWidget {
+  const _GroupAction({required this.label, required this.onPress});
+
+  final String label;
+  final VoidCallback onPress;
 
   @override
   Widget build(BuildContext context) {
-    if (count == null || count == 0) return const SizedBox.shrink();
-    return SmallBadge(
-      label: count! > 99 ? '99+' : '$count',
-      labelColor: context.theme.colors.mutedForeground,
+    final colors = context.theme.colors;
+    return FTooltip(
+      tipBuilder: (_, _) => Text(label),
+      child: FTappable(
+        semanticsLabel: label,
+        onPress: onPress,
+        builder: (_, states, _) => SizedBox(
+          width: 28,
+          height: _kHeadingHeight,
+          child: Align(
+            alignment: Alignment.centerRight,
+            child: Icon(
+              FLucideIcons.plus,
+              size: 16,
+              color: states.contains(FTappableVariant.hovered)
+                  ? colors.foreground
+                  : colors.mutedForeground,
+            ),
+          ),
+        ),
+      ),
     );
   }
 }
 
-/// The mock's emerald live-dot accent (shared with the banner).
-const kSidebarEmerald = Color(0xFF10B981);
+void _showWebdavWip() => iconsMessageToast(
+  title: 'common.wip'.i18n,
+  icon: FLucideIcons.construction,
+);

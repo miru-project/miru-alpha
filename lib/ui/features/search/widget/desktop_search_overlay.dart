@@ -43,7 +43,7 @@ class SearchTrigger extends HookConsumerWidget {
   /// Optional control rendered inside the field after the shortcut chip.
   final Widget? trailing;
 
-  /// The shell header's compact geometry: 28px-tall input, 12px label. The
+  /// The shell header's compact geometry: 32px-tall input. The
   /// window-bar trigger keeps the default (taller, blurred).
   final bool compact;
 
@@ -97,7 +97,7 @@ class SearchTrigger extends HookConsumerWidget {
 
     final colors = context.theme.colors;
     final typography = context.theme.typography;
-    final iconSize = compact ? 14.0 : 18.0;
+    final iconSize = compact ? 16.0 : 18.0;
     final shortcut = shortcutLabel(scope.isPageFilter ? 'F' : 'K');
 
     Widget body(Set<FTappableVariant> states) {
@@ -105,16 +105,21 @@ class SearchTrigger extends HookConsumerWidget {
       final focused = states.contains(FTappableVariant.focused);
       return AnimatedContainer(
         duration: const Duration(milliseconds: 120),
-        height: compact ? 28 : 36,
+        height: compact ? 32 : 36,
         padding: EdgeInsets.only(left: compact ? 8 : 12, right: 4),
         decoration: BoxDecoration(
-          color: hovered ? colors.secondary : colors.background,
+          // forui's own field colours; secondary means selected in the shell
+          color: colors.card,
           borderRadius: compact
-              ? context.theme.style.borderRadius.xs2
+              ? context.theme.style.borderRadius.sm
               : context.theme.style.borderRadius.md,
           border: Border.fromBorderSide(
             BorderSide(
-              color: focused || hasText ? colors.primary : colors.border,
+              color: focused || hasText
+                  ? colors.primary
+                  : hovered
+                  ? colors.mutedForeground
+                  : colors.border,
             ),
           ),
         ),
@@ -134,7 +139,7 @@ class SearchTrigger extends HookConsumerWidget {
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
                 style: typography.body.sm.copyWith(
-                  fontSize: compact ? 12 : null,
+                  fontWeight: compact ? FontWeight.w500 : null,
                   color: hasText ? colors.foreground : colors.mutedForeground,
                 ),
               ),
@@ -224,7 +229,7 @@ class _KbdChip extends StatelessWidget {
     return Container(
       padding: EdgeInsets.symmetric(horizontal: compact ? 4 : 6, vertical: 1),
       decoration: BoxDecoration(
-        color: colors.muted,
+        color: compact ? colors.background : colors.muted,
         borderRadius: BorderRadius.circular(4),
         border: Border.fromBorderSide(BorderSide(color: colors.border)),
       ),
@@ -232,7 +237,8 @@ class _KbdChip extends StatelessWidget {
         label,
         style: context.theme.typography.body.xs.copyWith(
           fontSize: compact ? 11 : null,
-          color: colors.foreground,
+          // never louder than the hint beside it
+          color: colors.mutedForeground,
           fontWeight: FontWeight.w500,
         ),
       ),

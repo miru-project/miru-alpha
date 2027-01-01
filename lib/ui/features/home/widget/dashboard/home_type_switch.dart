@@ -1,4 +1,5 @@
 import 'package:flutter/widgets.dart';
+import 'package:forui/forui.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
 import 'package:miru_alpha/model/model.dart';
 import 'package:miru_alpha/provider/home/home_dashboard_provider.dart';
@@ -26,6 +27,10 @@ class HomeTypeSwitch extends ConsumerWidget {
     final selected = ref.watch(homeDashboardProvider.select((s) => s.type));
     return MiruSegmentedControl<ExtensionType>(
       dense: dense,
+      // 32 with the track: level with the header search
+      denseSegmentHeight: 28,
+      // a filter, so the selected one is primary; secondary = view or place
+      trackColor: dense ? context.theme.colors.card : null,
       segments: [
         for (final option in _options)
           MiruSegment(value: option, label: searchExtensionTypeLabel(option)),

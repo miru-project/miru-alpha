@@ -22,7 +22,6 @@ import 'package:miru_alpha/ui/features/setting/settings_dialog.dart';
 import 'package:miru_alpha/provider/search/search_page_provider.dart';
 import 'package:miru_alpha/provider/search/search_page_single_provider.dart';
 import 'package:miru_alpha/provider/shell/shell_ui_provider.dart';
-import 'package:miru_alpha/provider/extension_page_notifier_provider.dart';
 import 'package:window_manager/window_manager.dart';
 import 'package:miru_alpha/utils/core/miru_directory.dart';
 import 'package:miru_alpha/utils/store/miru_settings.dart';
@@ -30,7 +29,9 @@ import 'package:file_picker/file_picker.dart';
 
 import 'dev_tool/widget/dev_tool_panel.dart';
 import 'main_page/desktop_sidebar.dart';
+import 'main_page/shell_frame.dart';
 import 'main_page/shell_nav.dart';
+import 'main_page/window_buttons.dart';
 
 import 'package:miru_alpha/provider/home/favorite_selection_provider.dart';
 import 'package:miru_alpha/ui/features/favorite/widget/favorite_selection_bar.dart';
@@ -60,7 +61,17 @@ bool headerShowsFormatPills(String location) => const {
   '/home/download/library/series',
 }.contains(Uri.parse(location).path);
 
-/// The unified 44px header (refined desktop mock): brand + Desktop tag, the
+/// Header search width: about a quarter of the bar, 224 to 400.
+@visibleForTesting
+double headerSearchWidth(double bar) => (bar * .26).clamp(224.0, 400.0);
+
+/// Toggle glyph centred over the sidebar's icons.
+const double _kHeaderLeft = 18;
+
+/// Expanded sidebar (240) + page gutter (24).
+const double _kHeaderLead = 264;
+
+/// The unified 44px header (refined desktop mock): brand, the
 /// route-scoped context slot, the command search, sync + settings and the
 /// window controls — one bar owning window drag (mock Chunk A).
 class _UnifiedHeader extends ConsumerWidget {
@@ -76,115 +87,95 @@ class _UnifiedHeader extends ConsumerWidget {
     );
     final sidebarCollapsed = ref.watch(sidebarCollapsedProvider);
     return DecoratedBox(
-      decoration: BoxDecoration(
-        color: colors.background,
-        border: Border.fromBorderSide(BorderSide(color: colors.border)),
-      ),
+      // no line below: the sidebar continues it, the page panel has the edge
+      decoration: BoxDecoration(color: colors.background),
       child: WindowDragBar(
         child: SizedBox(
           height: 44,
           child: Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 12),
-            child: Row(
-              children: [
-                // Sidebar collapse toggle (mock: dock_to_left, Ctrl+B) —
-                // occupies the slot the old traffic dots held. The key is
-                // the tests' tap target: the morphing glyph paints via
-                // CustomPaint, so find.byIcon cannot see it.
-                Padding(
-                  key: const Key('sidebarToggle'),
-                  padding: const EdgeInsets.only(right: 4),
-                  child: _HeaderIconButton(
-                    onTap: () =>
-                        ref.read(sidebarCollapsedProvider.notifier).toggle(),
-                    child: _PanelToggleIcon(collapsed: sidebarCollapsed),
-                  ),
-                ),
-                IgnorePointer(
-                  child: Row(
-                    crossAxisAlignment: CrossAxisAlignment.baseline,
-                    textBaseline: TextBaseline.alphabetic,
-                    children: [
-                      Text(
-                        'common.miru'.i18n,
-                        style: context.theme.typography.body.md.copyWith(
-                          fontWeight: FontWeight.w700,
+            // right 0: close reaches the window corner
+            padding: const EdgeInsets.only(left: _kHeaderLeft),
+            child: LayoutBuilder(
+              builder: (context, bar) => Row(
+                children: [
+                  // as wide as the sidebar + page gutter: what follows starts
+                  // on the page's left edge
+                  SizedBox(
+                    width: _kHeaderLead - _kHeaderLeft,
+                    child: Row(
+                      children: [
+                        // Sidebar collapse toggle (mock: dock_to_left, Ctrl+B) —
+                        // occupies the slot the old traffic dots held. The key is
+                        // the tests' tap target: the morphing glyph paints via
+                        // CustomPaint, so find.byIcon cannot see it.
+                        KeyedSubtree(
+                          key: const Key('sidebarToggle'),
+                          child: ShellIconButton(
+                            label: 'sidebar.toggle'.i18n,
+                            size: 28,
+                            onPress: () => ref
+                                .read(sidebarCollapsedProvider.notifier)
+                                .toggle(),
+                            child: _PanelToggleIcon(
+                              collapsed: sidebarCollapsed,
+                            ),
+                          ),
                         ),
-                      ),
-                      const SizedBox(width: 3),
-                      Text(
-                        'common.alpha'.i18n,
-                        style: context.theme.typography.body.md.copyWith(
-                          fontWeight: FontWeight.w700,
-                          color: colors.mutedForeground,
+                        const SizedBox(width: 2),
+                        IgnorePointer(
+                          child: Row(
+                            mainAxisSize: MainAxisSize.min,
+                            crossAxisAlignment: CrossAxisAlignment.baseline,
+                            textBaseline: TextBaseline.alphabetic,
+                            children: [
+                              Text(
+                                'common.miru'.i18n,
+                                style: context.theme.typography.body.md
+                                    .copyWith(fontWeight: FontWeight.w600),
+                              ),
+                              const SizedBox(width: 3),
+                              Text(
+                                'common.alpha'.i18n,
+                                style: context.theme.typography.body.md
+                                    .copyWith(
+                                      fontWeight: FontWeight.w600,
+                                      color: colors.mutedForeground,
+                                    ),
+                              ),
+                            ],
+                          ),
                         ),
-                      ),
-                    ],
+                      ],
+                    ),
                   ),
-                ),
-                const SizedBox(width: 8),
-                const IgnorePointer(child: SmallBadge(label: 'Desktop')),
-                const SizedBox(width: 12),
-                // Format pills live in the header now (mock: global scope
-                // above the canvas) — on the library pages only; elsewhere the
-                // center slot is empty.
-                if (showPills) ...[
+                  // Format pills: on the library pages only
+                  if (showPills) const HomeTypeSwitch(dense: true),
                   const SizedBox(width: 12),
-                  const HomeTypeSwitch(dense: true),
+                  // grows with the window; the rest stays a drag area
+                  Expanded(
+                    child: Align(
+                      alignment: Alignment.centerRight,
+                      child: SizedBox(
+                        width: headerSearchWidth(bar.maxWidth),
+                        child: const SearchTrigger(compact: true),
+                      ),
+                    ),
+                  ),
+                  const SizedBox(width: 12),
+                  ShellIconButton(
+                    label: 'common.settings'.i18n,
+                    // VSCode-style modal (user directive 2026-11-12) — the
+                    // /settings/<name> routes stay as deep-link fallbacks.
+                    onPress: () => showSettingsDialog(context),
+                    child: const Icon(FLucideIcons.settings),
+                  ),
+                  const SizedBox(width: 8),
+                  _VerticalDivider(),
+                  const SizedBox(width: 4),
+                  // Window controls (mock right cluster).
+                  const WindowButtons(),
                 ],
-                const Spacer(),
-                const SizedBox(width: 12),
-                // Compact command search (refined mock): fixed 224x28 input trigger —
-                // the overlay it opens is unchanged.
-                const SizedBox(width: 224, child: SearchTrigger(compact: true)),
-                const SizedBox(width: 12),
-                // Sync CTA (mock: library sync moved from the sidebar into
-                // the header dock) — the extension store's own refresh.
-                _HeaderIconButton(
-                  icon: FLucideIcons.refreshCw,
-                  semanticLabel: 'home.sync_library'.i18n,
-                  onTap: () => ref
-                      .read(extensionPageProvider.notifier)
-                      .loadRepos(force: true),
-                ),
-                const SizedBox(width: 4),
-                _HeaderIconButton(
-                  icon: FLucideIcons.settings,
-                  // VSCode-style modal (user directive 2026-11-12) — the
-                  // /settings/<name> routes stay as deep-link fallbacks.
-                  onTap: () => showSettingsDialog(context),
-                ),
-                const SizedBox(width: 8),
-                _VerticalDivider(),
-                const SizedBox(width: 4),
-                // Window controls (mock right cluster).
-                _WindowDot(
-                  color: colors.mutedForeground.withAlpha(179),
-                  onTap: () => WindowManager.instance.getCurrent()?.minimize(),
-                  square: true,
-                  icon: FLucideIcons.minus,
-                ),
-                _WindowDot(
-                  color: colors.mutedForeground.withAlpha(179),
-                  onTap: () {
-                    final window = WindowManager.instance.getCurrent();
-                    if (window == null) return;
-                    if (window.isMaximized) {
-                      window.unmaximize();
-                    } else {
-                      window.maximize();
-                    }
-                  },
-                  square: true,
-                  icon: FLucideIcons.square,
-                ),
-                _WindowDot(
-                  color: const Color(0xCCC6412F),
-                  onTap: () => WindowManager.instance.getCurrent()?.close(),
-                  square: true,
-                  icon: FLucideIcons.x,
-                ),
-              ],
+              ),
             ),
           ),
         ),
@@ -200,34 +191,6 @@ class _VerticalDivider extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Container(width: 1, height: 16, color: context.theme.colors.border);
-  }
-}
-
-/// 36px ghost icon button for the header's utility cluster — forui's own
-/// hover/press states instead of a hand-rolled container.
-class _HeaderIconButton extends StatelessWidget {
-  const _HeaderIconButton({
-    required this.onTap,
-    this.icon,
-    this.child,
-    this.semanticLabel,
-  });
-
-  final VoidCallback onTap;
-
-  /// Glyph used when no custom [child] is supplied.
-  final IconData? icon;
-  final Widget? child;
-  final String? semanticLabel;
-
-  @override
-  Widget build(BuildContext context) {
-    return FButton.icon(
-      variant: .ghost,
-      size: .sm,
-      onPress: onTap,
-      child: child ?? Icon(icon, size: 18, semanticLabel: semanticLabel),
-    );
   }
 }
 
@@ -277,48 +240,9 @@ class _PanelToggleIcon extends HookWidget {
           child: Icon(
             showOpen ? FLucideIcons.panelLeftOpen : FLucideIcons.panelLeftClose,
             size: 18,
-            semanticLabel: 'sidebar.toggle'.i18n,
           ),
         );
       },
-    );
-  }
-}
-
-/// One header control: either a 12px traffic dot or a square window button
-/// (mock: a dot cluster left AND min/max/close buttons right).
-class _WindowDot extends StatelessWidget {
-  const _WindowDot({
-    required this.color,
-    this.onTap,
-    this.square = false,
-    this.icon,
-  });
-
-  final Color color;
-  final VoidCallback? onTap;
-  final bool square;
-  final IconData? icon;
-
-  @override
-  Widget build(BuildContext context) {
-    return GestureDetector(
-      onTap: onTap,
-      child: MouseRegion(
-        cursor: SystemMouseCursors.click,
-        child: square
-            ? Container(
-                width: 24,
-                height: 28,
-                alignment: Alignment.center,
-                child: Icon(icon, size: 13, color: color),
-              )
-            : Container(
-                width: 12,
-                height: 12,
-                decoration: BoxDecoration(shape: BoxShape.circle, color: color),
-              ),
-      ),
     );
   }
 }
@@ -566,26 +490,30 @@ class _MainPageState extends ConsumerState<MainPage>
                     child: FScaffold(
                       key: messengerKey,
                       sidebar: const DesktopSidebar(),
-                      child: Stack(
-                        // Expand: only positioned children + a closed
-                        // overlay would otherwise size the Stack to zero
-                        // and blank the whole branch (seen live at
-                        // 1300x800 after the header merge).
-                        fit: StackFit.expand,
-                        children: [
-                          // Positioned.fill: the routed shell must fill the
-                          // canvas — an Expanded here would be a Flex child
-                          // inside a Stack (ParentData crash on branch
-                          // activation).
-                          Positioned.fill(
-                            child: FTheme(
-                              data: themeData,
-                              child: widget.child ?? const SizedBox(),
+                      // the panel pads inside its edge
+                      childPad: false,
+                      child: ShellPagePanel(
+                        child: Stack(
+                          // Expand: only positioned children + a closed
+                          // overlay would otherwise size the Stack to zero
+                          // and blank the whole branch (seen live at
+                          // 1300x800 after the header merge).
+                          fit: StackFit.expand,
+                          children: [
+                            // Positioned.fill: the routed shell must fill the
+                            // canvas — an Expanded here would be a Flex child
+                            // inside a Stack (ParentData crash on branch
+                            // activation).
+                            Positioned.fill(
+                              child: FTheme(
+                                data: themeData,
+                                child: widget.child ?? const SizedBox(),
+                              ),
                             ),
-                          ),
-                          if (!DeviceUtil.isMobile)
-                            const _DesktopSearchOverlay(),
-                        ],
+                            if (!DeviceUtil.isMobile)
+                              const _DesktopSearchOverlay(),
+                          ],
+                        ),
                       ),
                     ),
                   ),

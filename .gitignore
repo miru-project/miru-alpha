@@ -69,6 +69,7 @@ miru
 src/miru_core/miru-core
 flutter_*.png
 .agents
+design-plans/
 .agent
 # Ignore mingw
 /src/miru_core/mingw64
