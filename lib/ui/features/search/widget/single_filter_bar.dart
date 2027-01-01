@@ -42,7 +42,7 @@ _Control _controlFor(ExtensionFilterView v, {bool rowsOnly = false}) =>
       _ when rowsOnly => _Control.rows,
       // one value: always the forui tile-group list (owner's call); a search
       // bar is added above it when there are too many options
-      _ when _single(v) => _Control.rows,
+      _ when isSingleFilter(v) => _Control.rows,
       // menu, long multi-select: the forui searchable multi-select field
       // (picked tags in the field, search popover) - mockup D Tags
       _ when v.options.length > _kInlineMax => _Control.search,
@@ -53,15 +53,16 @@ _Control _controlFor(ExtensionFilterView v, {bool rowsOnly = false}) =>
 
 /// One value at a time: selects, and multi-selects declared 0/0 (the app's
 /// existing [ExtensionFilterView.isSingleSelect] rule).
-bool _single(ExtensionFilterView v) =>
+bool isSingleFilter(ExtensionFilterView v) =>
     v.kind == ExtensionFilter_Kind.select || v.isSingleSelect;
 
 /// Multi-select cap; 0 = no cap.
-int _maxOf(ExtensionFilterView v) => _single(v) ? 1 : math.max(0, v.max);
+int filterMaxOf(ExtensionFilterView v) =>
+    isSingleFilter(v) ? 1 : math.max(0, v.max);
 
 /// Multi-select floor; 0 = none.
-int _minOf(ExtensionFilterView v) =>
-    _single(v) || v.kind != ExtensionFilter_Kind.multiSelect
+int filterMinOf(ExtensionFilterView v) =>
+    isSingleFilter(v) || v.kind != ExtensionFilter_Kind.multiSelect
     ? 0
     : math.max(0, v.min);
 
@@ -73,7 +74,7 @@ List<String> _pinnedFirst(List<String> keys, List<String> pins) => [
     if (!pins.contains(k)) k,
 ];
 
-bool _usable(ExtensionFilter? f) =>
+bool isUsableFilter(ExtensionFilter? f) =>
     f != null && f.whichKind() != ExtensionFilter_Kind.notSet;
 
 /// "Genre" while at its default; "Adventure +2" / "Airing" once moved off it;
@@ -98,7 +99,7 @@ String singleFilterChipLabel(ExtensionFilter filter, List<String> value) {
 }
 
 /// Staged commit: state first, then one publish (createFilter + refetch).
-Future<void> _commit(
+Future<void> commitFilterSelection(
   SearchPageSingleProvider notifier,
   Map<String, List<String>> next,
 ) async {
@@ -122,7 +123,7 @@ class SingleFilterBar extends HookConsumerWidget {
     useValueListenable(MiruSettings.revision);
     final keys = _pinnedFirst([
       for (final k in state.filterOrder)
-        if (_usable(state.filter[k])) k,
+        if (isUsableFilter(state.filter[k])) k,
     ], MiruSettings.getPinnedFilters(state.pkg));
     if (keys.isEmpty) return const SizedBox.shrink();
 
@@ -170,7 +171,7 @@ class SingleFilterHeaderAction extends ConsumerWidget {
     final state = ref.watch(searchPageSingleProviderProvider);
     final keys = [
       for (final k in state.filterOrder)
-        if (_usable(state.filter[k])) k,
+        if (isUsableFilter(state.filter[k])) k,
     ];
     if (keys.isEmpty) return const SizedBox.shrink();
     final active = keys.where((k) => !state.isFilterAtDefault(k)).length;
@@ -226,7 +227,7 @@ class _FilterMenu extends HookConsumerWidget {
     final notifier = ref.read(searchPageSingleProviderProvider.notifier);
     final declared = [
       for (final k in state.filterOrder)
-        if (_usable(state.filter[k])) k,
+        if (isUsableFilter(state.filter[k])) k,
     ];
     // pin = layout preference: saved at once, not part of the staged draft
     final pins = useState(MiruSettings.getPinnedFilters(state.pkg));
@@ -274,7 +275,7 @@ class _FilterMenu extends HookConsumerWidget {
     final active = keys.where((k) => !atDefault(k)).length;
     final belowMin = keys.any((k) {
       final view = ExtensionFilterView.from(state.filter[k]!);
-      return (draft.value[k]?.length ?? 0) < _minOf(view);
+      return (draft.value[k]?.length ?? 0) < filterMinOf(view);
     });
     final applyLabel = active == 0
         ? 'search.show_all_results'.i18n
@@ -288,11 +289,11 @@ class _FilterMenu extends HookConsumerWidget {
       final view = ExtensionFilterView.from(filter);
       final value = draft.value[key] ?? const <String>[];
       final count = value.length;
-      final min = _minOf(view), max = _maxOf(view);
+      final min = filterMinOf(view), max = filterMaxOf(view);
       final String? hint;
       if (min > 0 && count < min) {
         hint = 'search.pick_at_least'.i18n.fill({'count': '$min'});
-      } else if (!_single(view) &&
+      } else if (!isSingleFilter(view) &&
           max > 0 &&
           max < view.options.length &&
           view.kind == ExtensionFilter_Kind.multiSelect) {
@@ -509,7 +510,10 @@ class _FilterMenu extends HookConsumerWidget {
               onPress: invalid.value.isEmpty && !belowMin
                   ? () {
                       Navigator.of(context).pop();
-                      _commit(notifier, {...state.selected, ...draft.value});
+                      commitFilterSelection(notifier, {
+                        ...state.selected,
+                        ...draft.value,
+                      });
                     }
                   : null,
               builder: _fitLabel,
@@ -625,9 +629,9 @@ class _FilterControl extends StatelessWidget {
   final ValueChanged<bool>? onValidity;
 
   List<String> _toggle(String key) {
-    if (_single(view)) return value.contains(key) ? [] : [key];
+    if (isSingleFilter(view)) return value.contains(key) ? [] : [key];
     if (value.contains(key)) return [...value]..remove(key);
-    final max = _maxOf(view);
+    final max = filterMaxOf(view);
     if (max > 0 && value.length >= max) return value;
     return [...value, key];
   }
@@ -645,7 +649,7 @@ class _FilterControl extends StatelessWidget {
         clearable: (v) => v.text.isNotEmpty,
         style: SearchDeltas.field,
       ),
-      _Control.range => _RangePicker(
+      _Control.range => FilterRangePicker(
         range: filter.range,
         value: value,
         onChanged: onChanged,
@@ -689,7 +693,7 @@ class _FilterControl extends StatelessWidget {
 /// first.
 /// Menu only: many multi-select options as the forui searchable field
 /// (mockup D Tags): picked options sit in the field as removable tags, the
-/// popover has a search box and the option list. The cap ([_maxOf]) holds.
+/// popover has a search box and the option list. The cap ([filterMaxOf]) holds.
 class _MultiSearchField extends StatelessWidget {
   const _MultiSearchField({
     required this.view,
@@ -711,7 +715,7 @@ class _MultiSearchField extends StatelessWidget {
       ];
     }
 
-    final max = _maxOf(view);
+    final max = filterMaxOf(view);
     // keyed by option key: FMultiSelect.search maps label -> value, so two
     // options sharing a label (real sources do this) lose a key and its
     // content builder null-crashes
@@ -842,8 +846,9 @@ class _TileRows extends HookWidget {
 /// bounds, From > To) shows under the fields, is never emitted, and keeps
 /// Apply disabled. Slider linear for spans <= 100, sqrt beyond (long count
 /// ranges like episodes 1-500 would crush typical values into 3 %).
-class _RangePicker extends HookWidget {
-  const _RangePicker({
+class FilterRangePicker extends HookWidget {
+  const FilterRangePicker({
+    super.key,
     required this.range,
     required this.value,
     required this.onChanged,

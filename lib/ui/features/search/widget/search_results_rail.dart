@@ -50,11 +50,11 @@ class SearchResultsRail extends ConsumerWidget {
         SizedBox(
           width: 150,
           child: FSelect<String?>(
-            control: .managed(
-              initial: state.selectedLang,
+            control: .lifted(
+              value: state.selectedLang,
               onChange: (v) => notifier.setSelectedLang(v),
             ),
-            hint: 'search.lang'.i18n,
+            hint: '${'search.lang'.i18n}: ${'common.all'.i18n}',
             items: {
               '${'search.lang'.i18n}: ${'common.all'.i18n}': null,
               for (final lang
@@ -70,8 +70,8 @@ class SearchResultsRail extends ConsumerWidget {
         SizedBox(
           width: 170,
           child: FSelect<SearchSortMode>(
-            control: .managed(
-              initial: state.sort,
+            control: .lifted(
+              value: state.sort,
               onChange: (v) => notifier.setSort(v ?? state.sort),
             ),
             hint: 'search.sort_label'.i18n,

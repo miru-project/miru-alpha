@@ -211,9 +211,13 @@ class MiruSegmentedControl<T> extends StatelessWidget {
     final painter = TextPainter(
       text: TextSpan(
         text: segment.label,
-        style: style.copyWith(fontWeight: FontWeight.w600),
+        // the painted Text inherits these (e.g. the ambient letter
+        // spacing); measuring without them clipped the label
+        style: DefaultTextStyle.of(context).style
+            .merge(style.copyWith(fontWeight: FontWeight.w600)),
       ),
       textDirection: TextDirection.ltr,
+      textScaler: MediaQuery.textScalerOf(context),
     )..layout();
     final glyph = (segment.icon != null || selectionMarkers)
         ? (dense ? 12.0 : 14.0) + 4

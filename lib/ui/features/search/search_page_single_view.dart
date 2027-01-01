@@ -5,6 +5,7 @@ import 'package:hooks_riverpod/hooks_riverpod.dart';
 import 'package:miru_alpha/utils/router/push_tab.dart';
 import 'package:miru_alpha/model/extension_meta_data.dart';
 import 'package:miru_alpha/ui/features/search/widget/search_field.dart';
+import 'package:miru_alpha/ui/features/search/widget/desktop_filter_bar.dart';
 import 'package:miru_alpha/ui/features/search/widget/single_filter_bar.dart';
 import 'package:miru_alpha/ui/features/search/widget/search_forui.dart';
 import 'package:miru_alpha/provider/extension_provider.dart';
@@ -94,6 +95,15 @@ class SearchPageSingleView extends HookConsumerWidget {
       return () => Future.microtask(() => notifier.setExtension(null));
     }, [meta.packageName]);
 
+    // desktop header folds with the grid; new results start at the top
+    final titleFold = useValueNotifier(0.0);
+    useEffect(() {
+      Future.microtask(() {
+        if (context.mounted) titleFold.value = 0;
+      });
+      return null;
+    }, [singleState.query, singleState.appliedFilter]);
+
     void submit(String value) {
       final trimmed = value.trim();
       ref.read(searchPageSingleProviderProvider.notifier).setQuery(trimmed);
@@ -146,9 +156,32 @@ class SearchPageSingleView extends HookConsumerWidget {
           ),
         ),
       ],
-      // Desktop keeps the window-edge global bar only: grid, no inline
-      // search field, no hide-on-scroll. Mobile gets the collapsible bar.
-      desktopBody: _buildGrid(scrollController),
+      // Desktop searches from the window-edge global bar: no inline field.
+      desktopBody: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          CollapsingPageTitle(
+            offset: titleFold,
+            child: DesktopSingleHeader(meta: meta),
+          ),
+          // outside the grid: stays put (and keeps its open menu) while
+          // results scroll or reload
+          const DesktopFilterBar(
+            padding: EdgeInsets.fromLTRB(
+              DesktopSearchGrid.gutter,
+              8,
+              DesktopSearchGrid.gutter,
+              8,
+            ),
+          ),
+          Expanded(
+            child: ScrollOffsetReporter(
+              offset: titleFold,
+              child: _buildGrid(scrollController),
+            ),
+          ),
+        ],
+      ),
       body: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
@@ -237,10 +270,8 @@ class SearchPageSingleView extends HookConsumerWidget {
                 res: data,
               ),
               error: (err, stack) => ErrorDisplay.grpc(err: err, stack: stack),
-              loading: () => SearchGridLoadingWidget(
-                scrollController: scrollController,
-                meta: meta,
-              ),
+              loading: () =>
+                  SearchGridLoadingWidget(scrollController: scrollController),
             );
           },
         );

@@ -185,7 +185,6 @@ class SearchGridView extends HookConsumerWidget {
         return CustomScrollView(
           controller: scrollController,
           slivers: [
-            SliverToBoxAdapter(child: DesktopSingleHeader(meta: meta)),
             SliverFillRemaining(
               hasScrollBody: false,
               child: _EmptyResults(
@@ -216,7 +215,6 @@ class SearchGridView extends HookConsumerWidget {
         child: CustomScrollView(
           controller: scrollController,
           slivers: [
-            SliverToBoxAdapter(child: DesktopSingleHeader(meta: meta)),
             SliverPadding(
               padding: desktopGrid.padding,
               sliver: SliverGrid.builder(

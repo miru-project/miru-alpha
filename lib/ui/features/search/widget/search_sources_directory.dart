@@ -159,11 +159,11 @@ class SearchSourcesDirectory extends HookConsumerWidget {
               SizedBox(
                 width: 150,
                 child: FSelect<ExtensionType?>(
-                  control: .managed(
-                    initial: state.selectedType,
+                  control: .lifted(
+                    value: state.selectedType,
                     onChange: notifier.setContentType,
                   ),
-                  hint: 'search.media_label'.i18n,
+                  hint: '${'search.media_label'.i18n}: ${'common.all'.i18n}',
                   items: {
                     '${'search.media_label'.i18n}: ${'common.all'.i18n}': null,
                     for (final t in kSearchContentTypes)
@@ -175,8 +175,8 @@ class SearchSourcesDirectory extends HookConsumerWidget {
               SizedBox(
                 width: 170,
                 child: FSelect<SearchSourceSort>(
-                  control: .managed(
-                    initial: state.sourceSort,
+                  control: .lifted(
+                    value: state.sourceSort,
                     onChange: (v) =>
                         notifier.setSourceSort(v ?? SearchSourceSort.pinned),
                   ),
@@ -201,7 +201,16 @@ class SearchSourcesDirectory extends HookConsumerWidget {
               ),
             ];
             if (wide) {
-              return Row(children: [tabs, const Spacer(), ...controls]);
+              return Row(
+                children: [
+                  tabs,
+                  const Spacer(),
+                  for (final (i, c) in controls.indexed) ...[
+                    if (i > 0) const SizedBox(width: 6),
+                    c,
+                  ],
+                ],
+              );
             }
             return Wrap(
               spacing: 6,

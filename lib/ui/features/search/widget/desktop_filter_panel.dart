@@ -14,7 +14,6 @@ final desktopFilterMenusOpen = ValueNotifier<int>(0);
 
 /// Up to this many options render as toggle buttons; more become a
 /// searchable select (a 240-tag wall of chips is unscannable).
-@visibleForTesting
 const kFilterChipLimit = 12;
 
 /// Desktop single-source filters: one form row per filter — label column,
@@ -104,7 +103,7 @@ class _FilterRow extends StatelessWidget {
         value: value,
         onChange: (from, to) => notifier.setRangeFilter(filterKey, from, to),
       ),
-      ExtensionFilter_Kind.text => _TextControl(
+      ExtensionFilter_Kind.text => FilterTextControl(
         hint: view.hint,
         value: value.isEmpty ? '' : value.first,
         onChange: (v) => notifier.setTextFilter(filterKey, v),
@@ -434,13 +433,16 @@ class _RangeControl extends StatelessWidget {
 
 /// Free text: an sm forui field, staged on every keystroke (no
 /// commit-on-Enter trap — Apply always sees what is typed).
-class _TextControl extends HookWidget {
-  const _TextControl({
+class FilterTextControl extends HookWidget {
+  const FilterTextControl({
+    super.key,
     required this.hint,
     required this.value,
     required this.onChange,
+    this.autofocus = false,
   });
 
+  final bool autofocus;
   final String hint;
   final String value;
   final ValueChanged<String> onChange;
@@ -455,6 +457,7 @@ class _TextControl extends HookWidget {
     }, [value]);
     return FTextField(
       size: .sm,
+      autofocus: autofocus,
       control: .managed(
         controller: controller,
         onChange: (v) => onChange(v.text),
