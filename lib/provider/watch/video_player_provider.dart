@@ -417,6 +417,11 @@ class VideoPlayerNotifier extends _$VideoPlayerNotifier
   Duration? _seekTarget;
   DateTime _seekAt = DateTime.fromMillisecondsSinceEpoch(0);
 
+  /// Every jump starts a download the next one throws away: repeated taps,
+  /// keys and drags only load where they end.
+  static const _seekSettle = Duration(milliseconds: 300);
+  Timer? _seekTimer;
+
   /// Engine position within this band of [_seekTarget] counts as landed.
   static const _seekArrivalBand = Duration(milliseconds: 900);
 
@@ -468,6 +473,7 @@ class VideoPlayerNotifier extends _$VideoPlayerNotifier
   void _init() {
     ref.onDispose(() {
       _hideTimer?.cancel();
+      _seekTimer?.cancel();
       _saveVolume();
       final controller = vidController;
       controller.removeListener(_updatePosition);
@@ -507,7 +513,7 @@ class VideoPlayerNotifier extends _$VideoPlayerNotifier
           duration: vidController.value.duration,
           buffered: vidController.value.buffered,
         );
-        if (_from > Duration.zero) seek(_from);
+        if (_from > Duration.zero) _seek(_from, Duration.zero);
       },
       onError: (Object error, StackTrace stack) {
         // nothing listens to the controller yet: said here or never
@@ -688,7 +694,10 @@ class VideoPlayerNotifier extends _$VideoPlayerNotifier
     // pre-seek position snapped the thumb backwards mid-rebuffer. Only
     // non-position fields move during the hold; errors still surface.
     if (_seekTarget != null) {
-      final arrived = (v.position - _seekTarget!).abs() <= _seekArrivalBand;
+      // not yet sent: near the target is where it was before
+      final arrived =
+          !(_seekTimer?.isActive ?? false) &&
+          (v.position - _seekTarget!).abs() <= _seekArrivalBand;
       if (!arrived && DateTime.now().difference(_seekAt) < _seekHoldCap) {
         final errorNow = v.hasError ? v.errorDescription : null;
         if (v.isPlaying == state.isPlaying &&
@@ -777,12 +786,22 @@ class VideoPlayerNotifier extends _$VideoPlayerNotifier
     DlnaCastBridge.instance.pipePause();
   }
 
-  void seek(Duration position) {
+  /// The bar moves at once, the video when no other jump follows.
+  void seek(Duration position) => _seek(position, _seekSettle);
+
+  void _seek(Duration position, Duration settle) {
     if (state.external) return;
     state = state.copyWith(position: position);
     _seekTarget = position;
     _seekAt = DateTime.now();
-    vidController.seekTo(position);
+    _seekTimer?.cancel();
+    final controller = vidController;
+    _seekTimer = Timer(settle, () {
+      // another video meanwhile
+      if (controller != vidController) return;
+      _seekAt = DateTime.now();
+      controller.seekTo(position);
+    });
     DlnaCastBridge.instance.pipeSeek(position);
   }
 
