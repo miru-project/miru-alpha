@@ -258,7 +258,8 @@ class _App extends ConsumerState<App> with WidgetsBindingObserver {
         'video.decoders': Platform.isAndroid
             ? ['AMediaCodec', 'FFmpeg']
             : ['D3D11', 'NVDEC', 'FFmpeg'],
-        'player': {'buffer': '2000+600000'},
+        // ms: play from 2 s on, read up to 30 s ahead
+        'player': {'buffer': '2000+30000'},
         // mdk's own verbosity: fvp's default 'all' logs every frame, 'info'
         // every buffering step. Applied after fvp's own log:"all", so it wins.
         'global': {'log': 'warning'},
