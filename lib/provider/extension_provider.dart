@@ -19,10 +19,13 @@ part 'extension_provider.g.dart';
 /// the chosen mirror failed. Carries the resolved [v2watch] so the error UI
 /// can offer the remaining mirrors as a fallback ("Switch Mirror").
 class WatchMirrorException implements Exception {
-  const WatchMirrorException(this.v2watch, this.cause);
+  const WatchMirrorException(this.v2watch, this.cause, {this.mirrorUrl});
 
   final pb_extension.ExtensionWatch v2watch;
   final Object cause;
+
+  /// The one that failed.
+  final String? mirrorUrl;
 
   @override
   String toString() => 'Mirror resolution failed: $cause';
@@ -75,8 +78,12 @@ class WatchSession extends _$WatchSession {
     await _fetch();
   }
 
-  /// Re-requests the current args — the error state's retry.
-  Future<void> retry() => _fetch();
+  /// Asks the extension again. A stream that stopped playing is still in the
+  /// cache: its link is dead, a new one is needed.
+  Future<void> retry() {
+    if (_watchUrl case final url?) WatchChapterCache.evict(url);
+    return _fetch();
+  }
 
   Future<void> _fetch() async {
     final watchUrl = _watchUrl;
@@ -196,6 +203,28 @@ Future<proto.Download?> findFinishedDownload({
 
 /// The content pipeline the session runs: download short-circuit, extension
 /// watch call, V2 mirror resolution.
+/// The mirror with [url], whichever group it is in, else the extension's own
+/// default. Null when it has none.
+pb_extension.ExtensionMirror? pickMirror(
+  pb_extension.ExtensionWatch watch,
+  String? url,
+) {
+  for (final group in watch.groups) {
+    for (final mirror in group.mirrors) {
+      if (mirror.url == url) return mirror;
+    }
+  }
+  if (watch.groups.isEmpty) return null;
+  final mirrors = watch.groups
+      .firstWhere(
+        (group) => watch.hasDefaultGroup() && group.title == watch.defaultGroup,
+        orElse: () => watch.groups.first,
+      )
+      .mirrors;
+  final index = watch.hasDefaultIndex() ? watch.defaultIndex : 0;
+  return mirrors.elementAtOrNull(index < 0 ? 0 : index) ?? mirrors.firstOrNull;
+}
+
 Future<WatchResult> resolveWatch({
   required String watchUrl,
   required String detailUrl,
@@ -215,40 +244,21 @@ Future<WatchResult> resolveWatch({
     meta,
   );
   if (meta.api == "2" && watchResult is pb_extension.ExtensionWatch) {
-    if (watchResult.groups.isNotEmpty) {
-      final group = watchResult.groups.firstWhere(
-        (e) =>
-            watchResult.hasDefaultGroup() &&
-            e.title == watchResult.defaultGroup,
-        orElse: () => watchResult.groups.first,
-      );
-      if (group.mirrors.isNotEmpty) {
-        pb_extension.ExtensionMirror mirror;
-        if (mirrorUrl != null) {
-          mirror = group.mirrors.firstWhere(
-            (m) => m.url == mirrorUrl,
-            orElse: () => group.mirrors.first,
-          );
-        } else {
-          final index = watchResult.hasDefaultIndex()
-              ? watchResult.defaultIndex
-              : 0;
-          mirror = (index >= 0 && index < group.mirrors.length)
-              ? group.mirrors[index]
-              : group.mirrors.first;
-        }
-
-        try {
-          final resolved = await MiruCoreEndpoint.mirror(
-            meta.packageName,
-            mirror.url,
-          );
-          return WatchResult(data: resolved, v2watch: watchResult);
-        } catch (e) {
-          // The mirror list itself resolved — surface it so the error UI
-          // can offer another mirror instead of a dead-end retry.
-          throw WatchMirrorException(watchResult, e);
-        }
+    if (pickMirror(watchResult, mirrorUrl) case final mirror?) {
+      try {
+        final resolved = await MiruCoreEndpoint.mirror(
+          meta.packageName,
+          mirror.url,
+        );
+        return WatchResult(
+          data: resolved,
+          v2watch: watchResult,
+          mirrorUrl: mirror.url,
+        );
+      } catch (e) {
+        // The mirror list itself resolved — surface it so the error UI
+        // can offer another mirror instead of a dead-end retry.
+        throw WatchMirrorException(watchResult, e, mirrorUrl: mirror.url);
       }
     }
     throw Exception("Can't find mirror link in extension V2");
