@@ -7,6 +7,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:miru_alpha/ui/features/watch/widget/watch_pip_host.dart';
+import 'package:miru_alpha/utils/watch/video_decoders.dart';
 import 'package:miru_alpha/utils/core/i18n.dart';
 import 'package:forui/forui.dart';
 import 'package:fvp/fvp.dart';
@@ -254,10 +255,10 @@ class _App extends ConsumerState<App> with WidgetsBindingObserver {
     registerWith(
       options: {
         'platforms': ['windows', 'linux', 'macos', 'android', 'ios'],
-        // the phone's hardware decoder first, software when it can't
-        'video.decoders': Platform.isAndroid
-            ? ['AMediaCodec', 'FFmpeg']
-            : ['D3D11', 'NVDEC', 'FFmpeg'],
+        'video.decoders': videoDecoders(
+          Platform.operatingSystem,
+          Platform.environment,
+        ),
         // ms: play from 2 s on, read up to 30 s ahead
         'player': {'buffer': '2000+30000'},
         // mdk's own verbosity: fvp's default 'all' logs every frame, 'info'

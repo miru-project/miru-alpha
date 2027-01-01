@@ -92,6 +92,8 @@ development live in `.agents/` (`rules.md`, `ui.md`, `network.md`,
   PCI address to `~/.config/miru.alpha/gpu`; `linux/gpu_pick.cc` sets the
   driver variables from it before GTK starts. A start that never draws a
   frame puts it back to automatic.
+- **Decoders**: `lib/utils/watch/video_decoders.dart`, first one that works.
+  Linux decodes on the card that draws: VAAPI, or NVDEC when NVIDIA does.
 - **Quality switching**: HLS master playlists are switched by re-opening
   the chosen variant rather than mid-stream trickery; mirrors switch by
   re-requesting another mirror's URL.
